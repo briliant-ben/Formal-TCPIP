@@ -102,7 +102,9 @@ typedef struct fsa_reass_machine {
 typedef void (*fsa_reass_emit_fn)(void *ctx, int msg_id, const fsa_val_t *fields, int nfields);
 
 int fsa_reass_init(fsa_reass_machine_t *m);
+#if FSA_REASS_CHECK_INVARIANTS || !defined(FSA_SYSTEM_MODULE)
 int fsa_reass_check_invariants(const fsa_reass_machine_t *m);
+#endif
 int64_t fsa_reass_next_due_ms(const fsa_reass_machine_t *m);
 int fsa_reass_step_ws(fsa_reass_machine_t *m, int64_t now_ms, int event, const fsa_val_t *args, int nargs, fsa_reass_emit_fn on_emit, void *ctx, fsa_arena_t *arena, fsa_reass_machine_t *saved_buf, int *last_rule_out);
 int fsa_reass_tick_one_ws(fsa_reass_machine_t *m, int64_t up_to_ms, fsa_reass_emit_fn on_emit, void *ctx, fsa_arena_t *arena, fsa_reass_machine_t *saved_buf, int *last_rule_out);

@@ -76,7 +76,9 @@ typedef struct fsa_stack_actor_machine {
 typedef void (*fsa_stack_actor_emit_fn)(void *ctx, int msg_id, const fsa_val_t *fields, int nfields);
 
 int fsa_stack_actor_init(fsa_stack_actor_machine_t *m);
+#if FSA_STACK_ACTOR_CHECK_INVARIANTS || !defined(FSA_SYSTEM_MODULE)
 int fsa_stack_actor_check_invariants(const fsa_stack_actor_machine_t *m);
+#endif
 int64_t fsa_stack_actor_next_due_ms(const fsa_stack_actor_machine_t *m);
 int fsa_stack_actor_step_ws(fsa_stack_actor_machine_t *m, int64_t now_ms, int event, const fsa_val_t *args, int nargs, fsa_stack_actor_emit_fn on_emit, void *ctx, fsa_arena_t *arena, fsa_stack_actor_machine_t *saved_buf, int *last_rule_out);
 int fsa_stack_actor_tick_one_ws(fsa_stack_actor_machine_t *m, int64_t up_to_ms, fsa_stack_actor_emit_fn on_emit, void *ctx, fsa_arena_t *arena, fsa_stack_actor_machine_t *saved_buf, int *last_rule_out);

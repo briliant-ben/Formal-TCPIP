@@ -101,7 +101,9 @@ typedef struct fsa_dhcp_machine {
 typedef void (*fsa_dhcp_emit_fn)(void *ctx, int msg_id, const fsa_val_t *fields, int nfields);
 
 int fsa_dhcp_init(fsa_dhcp_machine_t *m);
+#if FSA_DHCP_CHECK_INVARIANTS || !defined(FSA_SYSTEM_MODULE)
 int fsa_dhcp_check_invariants(const fsa_dhcp_machine_t *m);
+#endif
 int64_t fsa_dhcp_next_due_ms(const fsa_dhcp_machine_t *m);
 int fsa_dhcp_step_ws(fsa_dhcp_machine_t *m, int64_t now_ms, int event, const fsa_val_t *args, int nargs, fsa_dhcp_emit_fn on_emit, void *ctx, fsa_arena_t *arena, fsa_dhcp_machine_t *saved_buf, int *last_rule_out);
 int fsa_dhcp_tick_one_ws(fsa_dhcp_machine_t *m, int64_t up_to_ms, fsa_dhcp_emit_fn on_emit, void *ctx, fsa_arena_t *arena, fsa_dhcp_machine_t *saved_buf, int *last_rule_out);

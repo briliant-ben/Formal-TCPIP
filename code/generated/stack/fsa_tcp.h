@@ -142,7 +142,9 @@ typedef struct fsa_tcp_machine {
 typedef void (*fsa_tcp_emit_fn)(void *ctx, int msg_id, const fsa_val_t *fields, int nfields);
 
 int fsa_tcp_init(fsa_tcp_machine_t *m);
+#if FSA_TCP_CHECK_INVARIANTS || !defined(FSA_SYSTEM_MODULE)
 int fsa_tcp_check_invariants(const fsa_tcp_machine_t *m);
+#endif
 int64_t fsa_tcp_next_due_ms(const fsa_tcp_machine_t *m);
 int fsa_tcp_step_ws(fsa_tcp_machine_t *m, int64_t now_ms, int event, const fsa_val_t *args, int nargs, fsa_tcp_emit_fn on_emit, void *ctx, fsa_arena_t *arena, fsa_tcp_machine_t *saved_buf, int *last_rule_out);
 int fsa_tcp_tick_one_ws(fsa_tcp_machine_t *m, int64_t up_to_ms, fsa_tcp_emit_fn on_emit, void *ctx, fsa_arena_t *arena, fsa_tcp_machine_t *saved_buf, int *last_rule_out);

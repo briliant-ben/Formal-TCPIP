@@ -79,7 +79,9 @@ typedef struct fsa_sys_port_machine {
 typedef void (*fsa_sys_port_emit_fn)(void *ctx, int msg_id, const fsa_val_t *fields, int nfields);
 
 int fsa_sys_port_init(fsa_sys_port_machine_t *m);
+#if FSA_SYS_PORT_CHECK_INVARIANTS || !defined(FSA_SYSTEM_MODULE)
 int fsa_sys_port_check_invariants(const fsa_sys_port_machine_t *m);
+#endif
 int64_t fsa_sys_port_next_due_ms(const fsa_sys_port_machine_t *m);
 int fsa_sys_port_step_ws(fsa_sys_port_machine_t *m, int64_t now_ms, int event, const fsa_val_t *args, int nargs, fsa_sys_port_emit_fn on_emit, void *ctx, fsa_arena_t *arena, fsa_sys_port_machine_t *saved_buf, int *last_rule_out);
 int fsa_sys_port_tick_one_ws(fsa_sys_port_machine_t *m, int64_t up_to_ms, fsa_sys_port_emit_fn on_emit, void *ctx, fsa_arena_t *arena, fsa_sys_port_machine_t *saved_buf, int *last_rule_out);

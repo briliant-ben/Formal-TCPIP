@@ -3,7 +3,7 @@
 ## 1. 10-Module Generated Stack (`formal/stack/`)
 
 [stack/framework.json](stack/framework.json) pins `Formal-Spec-Agent` commit
-`a11c5e860d0e8552332caf42a0ba9f305bad889e` and Lean `4.35.0` across all 10
+`ba31499af2aa0b55d3134c3a6f317534e7923047` and Lean `4.35.0` across all 10
 modules in `model/{arch,stack}/` (`243` raw firings, `145` conflict groups).
 Run the hermetic verifier from this checkout:
 

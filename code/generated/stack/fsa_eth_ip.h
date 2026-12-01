@@ -97,7 +97,9 @@ typedef struct fsa_eth_ip_machine {
 typedef void (*fsa_eth_ip_emit_fn)(void *ctx, int msg_id, const fsa_val_t *fields, int nfields);
 
 int fsa_eth_ip_init(fsa_eth_ip_machine_t *m);
+#if FSA_ETH_IP_CHECK_INVARIANTS || !defined(FSA_SYSTEM_MODULE)
 int fsa_eth_ip_check_invariants(const fsa_eth_ip_machine_t *m);
+#endif
 int64_t fsa_eth_ip_next_due_ms(const fsa_eth_ip_machine_t *m);
 int fsa_eth_ip_step_ws(fsa_eth_ip_machine_t *m, int64_t now_ms, int event, const fsa_val_t *args, int nargs, fsa_eth_ip_emit_fn on_emit, void *ctx, fsa_arena_t *arena, fsa_eth_ip_machine_t *saved_buf, int *last_rule_out);
 int fsa_eth_ip_tick_one_ws(fsa_eth_ip_machine_t *m, int64_t up_to_ms, fsa_eth_ip_emit_fn on_emit, void *ctx, fsa_arena_t *arena, fsa_eth_ip_machine_t *saved_buf, int *last_rule_out);

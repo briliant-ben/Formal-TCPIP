@@ -71,7 +71,9 @@ typedef struct fsa_frame_pool_machine {
 typedef void (*fsa_frame_pool_emit_fn)(void *ctx, int msg_id, const fsa_val_t *fields, int nfields);
 
 int fsa_frame_pool_init(fsa_frame_pool_machine_t *m);
+#if FSA_FRAME_POOL_CHECK_INVARIANTS || !defined(FSA_SYSTEM_MODULE)
 int fsa_frame_pool_check_invariants(const fsa_frame_pool_machine_t *m);
+#endif
 int64_t fsa_frame_pool_next_due_ms(const fsa_frame_pool_machine_t *m);
 int fsa_frame_pool_step_ws(fsa_frame_pool_machine_t *m, int64_t now_ms, int event, const fsa_val_t *args, int nargs, fsa_frame_pool_emit_fn on_emit, void *ctx, fsa_arena_t *arena, fsa_frame_pool_machine_t *saved_buf, int *last_rule_out);
 int fsa_frame_pool_tick_one_ws(fsa_frame_pool_machine_t *m, int64_t up_to_ms, fsa_frame_pool_emit_fn on_emit, void *ctx, fsa_arena_t *arena, fsa_frame_pool_machine_t *saved_buf, int *last_rule_out);

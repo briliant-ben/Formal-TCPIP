@@ -27,100 +27,141 @@ static const uint8_t fsa_dns_event_kinds[4][4] = {
 static const int fsa_dns_timer_events[2] = { 2, 3 };
 static const char *const fsa_dns_timer_names[2] = { "retry_timer", "ttl_timer" };
 
-static fsa_slice_t fsa_dns_expr_0(const fsa_dns_machine_t *m, const fsa_val_t *ev, fsa_arena_t *arena, int *err) {
-    (void)m; (void)ev; (void)arena; (void)err;
-    return fsa_slice_sub(ev[2].bytes, INT64_C(0), INT64_C(255), FSA_DNS_BYTE_CAP, err);
+static int64_t fsa_dns_expr_0(const fsa_dns_machine_t *m, const fsa_val_t *ev, const fsa_rt_ctx_t *rt) {
+    (void)m; (void)ev; (void)rt;
+    return ((int64_t)(fsa_slice_make(m->bdata[2], m->blen[2])).len);
 }
-static int64_t fsa_dns_expr_1(const fsa_dns_machine_t *m, const fsa_val_t *ev, fsa_arena_t *arena, int *err) {
-    (void)m; (void)ev; (void)arena; (void)err;
-    return fsa_add(INT64_C(12), ((int64_t)(fsa_slice_make(m->bdata[2], m->blen[2])).len), err);
+static fsa_slice_t fsa_dns_expr_1(const fsa_dns_machine_t *m, const fsa_val_t *ev, const fsa_rt_ctx_t *rt) {
+    (void)m; (void)ev; (void)rt;
+    return fsa_rt_slice(rt, ev[0].bytes, INT64_C(0), INT64_C(4));
 }
-static fsa_slice_t fsa_dns_expr_2(const fsa_dns_machine_t *m, const fsa_val_t *ev, fsa_arena_t *arena, int *err) {
-    (void)m; (void)ev; (void)arena; (void)err;
-    return fsa_pack16be(arena, fsa_mul(fsa_slice_at_or_zero(ev[0].bytes, INT64_C(3), FSA_DNS_BYTE_CAP, err), INT64_C(16), err), FSA_DNS_BYTE_CAP, err);
+static fsa_slice_t fsa_dns_expr_2(const fsa_dns_machine_t *m, const fsa_val_t *ev, const fsa_rt_ctx_t *rt) {
+    (void)m; (void)ev; (void)rt;
+    return fsa_rt_slice(rt, ev[1].bytes, INT64_C(0), INT64_C(4));
 }
-static int64_t fsa_dns_expr_4(const fsa_dns_machine_t *m, const fsa_val_t *ev, fsa_arena_t *arena, int *err) {
-    (void)m; (void)ev; (void)arena; (void)err;
-    return fsa_add(fsa_add(fsa_dns_expr_1(m, ev, arena, err), INT64_C(4), err), INT64_C(2), err);
+static fsa_slice_t fsa_dns_expr_3(const fsa_dns_machine_t *m, const fsa_val_t *ev, const fsa_rt_ctx_t *rt) {
+    (void)m; (void)ev; (void)rt;
+    return fsa_rt_slice(rt, ev[2].bytes, INT64_C(0), INT64_C(255));
 }
-static int64_t fsa_dns_expr_5(const fsa_dns_machine_t *m, const fsa_val_t *ev, fsa_arena_t *arena, int *err) {
-    (void)m; (void)ev; (void)arena; (void)err;
-    return fsa_slice_at_or_zero(ev[0].bytes, fsa_add(fsa_dns_expr_1(m, ev, arena, err), INT64_C(4), err), FSA_DNS_BYTE_CAP, err);
+static int64_t fsa_dns_expr_4(const fsa_dns_machine_t *m, const fsa_val_t *ev, const fsa_rt_ctx_t *rt) {
+    (void)m; (void)ev; (void)rt;
+    return fsa_rt_add(rt, INT64_C(12), fsa_dns_expr_0(m, ev, rt));
 }
-static int64_t fsa_dns_expr_6(const fsa_dns_machine_t *m, const fsa_val_t *ev, fsa_arena_t *arena, int *err) {
-    (void)m; (void)ev; (void)arena; (void)err;
-    return fsa_add(fsa_add(fsa_dns_expr_1(m, ev, arena, err), INT64_C(4), err), ((int64_t)(fsa_slice_make(m->bdata[2], m->blen[2])).len), err);
+static fsa_slice_t fsa_dns_expr_5(const fsa_dns_machine_t *m, const fsa_val_t *ev, const fsa_rt_ctx_t *rt) {
+    (void)m; (void)ev; (void)rt;
+    return fsa_rt_p16(rt, fsa_rt_mul(rt, fsa_rt_at(rt, ev[0].bytes, INT64_C(3)), INT64_C(16)));
 }
-static int64_t fsa_dns_expr_7(const fsa_dns_machine_t *m, const fsa_val_t *ev, fsa_arena_t *arena, int *err) {
-    (void)m; (void)ev; (void)arena; (void)err;
-    return ((((int64_t)(ev[0].bytes).len) >= INT64_C(28)) && (fsa_slice_at_or_zero(ev[0].bytes, INT64_C(2), FSA_DNS_BYTE_CAP, err) >= INT64_C(128)));
+static int64_t fsa_dns_expr_6(const fsa_dns_machine_t *m, const fsa_val_t *ev, const fsa_rt_ctx_t *rt) {
+    (void)m; (void)ev; (void)rt;
+    return fsa_rt_add(rt, fsa_dns_expr_4(m, ev, rt), INT64_C(4));
 }
-static int64_t fsa_dns_expr_12(const fsa_dns_machine_t *m, const fsa_val_t *ev, fsa_arena_t *arena, int *err) {
-    (void)m; (void)ev; (void)arena; (void)err;
-    return fsa_sub(fsa_slice_at_or_zero(ev[0].bytes, INT64_C(3), FSA_DNS_BYTE_CAP, err), fsa_mul(INT64_C(16), fsa_slice_at_or_zero(fsa_dns_expr_2(m, ev, arena, err), INT64_C(0), FSA_DNS_BYTE_CAP, err), err), err);
+static int64_t fsa_dns_expr_8(const fsa_dns_machine_t *m, const fsa_val_t *ev, const fsa_rt_ctx_t *rt) {
+    (void)m; (void)ev; (void)rt;
+    return fsa_rt_add(rt, fsa_dns_expr_6(m, ev, rt), INT64_C(2));
 }
-static int64_t fsa_dns_expr_14(const fsa_dns_machine_t *m, const fsa_val_t *ev, fsa_arena_t *arena, int *err) {
-    (void)m; (void)ev; (void)arena; (void)err;
-    return ((fsa_dns_expr_5(m, ev, arena, err) >= INT64_C(192)) ? fsa_dns_expr_4(m, ev, arena, err) : fsa_dns_expr_6(m, ev, arena, err));
+static int64_t fsa_dns_expr_9(const fsa_dns_machine_t *m, const fsa_val_t *ev, const fsa_rt_ctx_t *rt) {
+    (void)m; (void)ev; (void)rt;
+    return fsa_rt_at(rt, ev[0].bytes, fsa_dns_expr_6(m, ev, rt));
 }
-static int64_t fsa_dns_expr_18(const fsa_dns_machine_t *m, const fsa_val_t *ev, fsa_arena_t *arena, int *err) {
-    (void)m; (void)ev; (void)arena; (void)err;
-    return ((fsa_dns_expr_7(m, ev, arena, err) && (fsa_dns_expr_12(m, ev, arena, err) == INT64_C(0))) && (fsa_read_u16be(ev[0].bytes, INT64_C(6), FSA_DNS_BYTE_CAP, err) >= INT64_C(1)));
+static int64_t fsa_dns_expr_10(const fsa_dns_machine_t *m, const fsa_val_t *ev, const fsa_rt_ctx_t *rt) {
+    (void)m; (void)ev; (void)rt;
+    return fsa_rt_add(rt, fsa_dns_expr_6(m, ev, rt), fsa_dns_expr_0(m, ev, rt));
 }
-static int64_t fsa_dns_expr_20(const fsa_dns_machine_t *m, const fsa_val_t *ev, fsa_arena_t *arena, int *err) {
-    (void)m; (void)ev; (void)arena; (void)err;
-    return (fsa_read_u16be(ev[0].bytes, fsa_add(fsa_dns_expr_14(m, ev, arena, err), INT64_C(2), err), FSA_DNS_BYTE_CAP, err) == INT64_C(1));
+static int64_t fsa_dns_expr_11(const fsa_dns_machine_t *m, const fsa_val_t *ev, const fsa_rt_ctx_t *rt) {
+    (void)m; (void)ev; (void)rt;
+    return ((((int64_t)(ev[0].bytes).len) >= INT64_C(28)) && (fsa_rt_at(rt, ev[0].bytes, INT64_C(2)) >= INT64_C(128)));
 }
-static int64_t fsa_dns_expr_21(const fsa_dns_machine_t *m, const fsa_val_t *ev, fsa_arena_t *arena, int *err) {
-    (void)m; (void)ev; (void)arena; (void)err;
-    return (fsa_read_u16be(ev[0].bytes, fsa_add(fsa_dns_expr_14(m, ev, arena, err), INT64_C(8), err), FSA_DNS_BYTE_CAP, err) == INT64_C(4));
+static int64_t fsa_dns_expr_12(const fsa_dns_machine_t *m, const fsa_val_t *ev, const fsa_rt_ctx_t *rt) {
+    (void)m; (void)ev; (void)rt;
+    return fsa_rt_mul(rt, INT64_C(16), fsa_rt_at(rt, fsa_dns_expr_5(m, ev, rt), INT64_C(0)));
 }
-static int64_t fsa_dns_expr_22(const fsa_dns_machine_t *m, const fsa_val_t *ev, fsa_arena_t *arena, int *err) {
-    (void)m; (void)ev; (void)arena; (void)err;
-    return ((fsa_dns_expr_18(m, ev, arena, err) && (fsa_read_u16be(ev[0].bytes, INT64_C(0), FSA_DNS_BYTE_CAP, err) == m->v[0])) && (fsa_dns_expr_14(m, ev, arena, err) >= INT64_C(0)));
+static int64_t fsa_dns_expr_16(const fsa_dns_machine_t *m, const fsa_val_t *ev, const fsa_rt_ctx_t *rt) {
+    (void)m; (void)ev; (void)rt;
+    return fsa_rt_sub(rt, fsa_rt_at(rt, ev[0].bytes, INT64_C(3)), fsa_dns_expr_12(m, ev, rt));
 }
-static int64_t fsa_dns_expr_24(const fsa_dns_machine_t *m, const fsa_val_t *ev, fsa_arena_t *arena, int *err) {
-    (void)m; (void)ev; (void)arena; (void)err;
-    return (fsa_dns_expr_22(m, ev, arena, err) && (fsa_add(fsa_dns_expr_14(m, ev, arena, err), INT64_C(14), err) <= ((int64_t)(ev[0].bytes).len)));
+static int64_t fsa_dns_expr_17(const fsa_dns_machine_t *m, const fsa_val_t *ev, const fsa_rt_ctx_t *rt) {
+    (void)m; (void)ev; (void)rt;
+    return ((fsa_dns_expr_9(m, ev, rt) >= INT64_C(192)) ? fsa_dns_expr_8(m, ev, rt) : fsa_dns_expr_10(m, ev, rt));
 }
-static int64_t fsa_dns_expr_25(const fsa_dns_machine_t *m, const fsa_val_t *ev, fsa_arena_t *arena, int *err) {
-    (void)m; (void)ev; (void)arena; (void)err;
-    return fsa_min(INT64_C(86400), fsa_read_u32be(ev[0].bytes, fsa_add(fsa_dns_expr_14(m, ev, arena, err), INT64_C(4), err), FSA_DNS_BYTE_CAP, err));
+static int64_t fsa_dns_expr_20(const fsa_dns_machine_t *m, const fsa_val_t *ev, const fsa_rt_ctx_t *rt) {
+    (void)m; (void)ev; (void)rt;
+    return (fsa_rt_add(rt, fsa_dns_expr_17(m, ev, rt), INT64_C(14)) <= ((int64_t)(ev[0].bytes).len));
 }
-static int64_t fsa_dns_expr_26(const fsa_dns_machine_t *m, const fsa_val_t *ev, fsa_arena_t *arena, int *err) {
-    (void)m; (void)ev; (void)arena; (void)err;
-    return (fsa_dns_expr_24(m, ev, arena, err) && (fsa_read_u16be(ev[0].bytes, fsa_dns_expr_14(m, ev, arena, err), FSA_DNS_BYTE_CAP, err) == INT64_C(1)));
+static int64_t fsa_dns_expr_22(const fsa_dns_machine_t *m, const fsa_val_t *ev, const fsa_rt_ctx_t *rt) {
+    (void)m; (void)ev; (void)rt;
+    return ((fsa_dns_expr_11(m, ev, rt) && (fsa_dns_expr_16(m, ev, rt) == INT64_C(0))) && (fsa_rt_u16be(rt, ev[0].bytes, INT64_C(6)) >= INT64_C(1)));
 }
-static fsa_slice_t fsa_dns_tmpl_0(const fsa_dns_machine_t *m, const fsa_val_t *ev, fsa_arena_t *arena, int *err) {
-    (void)m; (void)ev; (void)arena; (void)err;
+static int64_t fsa_dns_expr_23(const fsa_dns_machine_t *m, const fsa_val_t *ev, const fsa_rt_ctx_t *rt) {
+    (void)m; (void)ev; (void)rt;
+    return (fsa_dns_expr_22(m, ev, rt) && (fsa_rt_u16be(rt, ev[0].bytes, INT64_C(0)) == m->v[0]));
+}
+static int64_t fsa_dns_expr_25(const fsa_dns_machine_t *m, const fsa_val_t *ev, const fsa_rt_ctx_t *rt) {
+    (void)m; (void)ev; (void)rt;
+    return fsa_rt_u16be(rt, ev[0].bytes, fsa_rt_add(rt, fsa_dns_expr_17(m, ev, rt), INT64_C(2)));
+}
+static int64_t fsa_dns_expr_26(const fsa_dns_machine_t *m, const fsa_val_t *ev, const fsa_rt_ctx_t *rt) {
+    (void)m; (void)ev; (void)rt;
+    return fsa_rt_u16be(rt, ev[0].bytes, fsa_rt_add(rt, fsa_dns_expr_17(m, ev, rt), INT64_C(8)));
+}
+static int64_t fsa_dns_expr_28(const fsa_dns_machine_t *m, const fsa_val_t *ev, const fsa_rt_ctx_t *rt) {
+    (void)m; (void)ev; (void)rt;
+    return ((fsa_dns_expr_23(m, ev, rt) && (fsa_dns_expr_17(m, ev, rt) >= INT64_C(0))) && fsa_dns_expr_20(m, ev, rt));
+}
+static int64_t fsa_dns_expr_29(const fsa_dns_machine_t *m, const fsa_val_t *ev, const fsa_rt_ctx_t *rt) {
+    (void)m; (void)ev; (void)rt;
+    return fsa_rt_u32be(rt, ev[0].bytes, fsa_rt_add(rt, fsa_dns_expr_17(m, ev, rt), INT64_C(4)));
+}
+static int64_t fsa_dns_expr_30(const fsa_dns_machine_t *m, const fsa_val_t *ev, const fsa_rt_ctx_t *rt) {
+    (void)m; (void)ev; (void)rt;
+    return (fsa_dns_expr_28(m, ev, rt) && (fsa_rt_u16be(rt, ev[0].bytes, fsa_dns_expr_17(m, ev, rt)) == INT64_C(1)));
+}
+static int64_t fsa_dns_expr_31(const fsa_dns_machine_t *m, const fsa_val_t *ev, const fsa_rt_ctx_t *rt) {
+    (void)m; (void)ev; (void)rt;
+    return ((fsa_dns_expr_30(m, ev, rt) && (fsa_dns_expr_25(m, ev, rt) == INT64_C(1))) && (fsa_dns_expr_26(m, ev, rt) == INT64_C(4)));
+}
+static fsa_slice_t fsa_dns_tmpl_0(const fsa_dns_machine_t *m, const fsa_val_t *ev, const fsa_rt_ctx_t *rt) {
+    (void)m; (void)ev; (void)rt;
     int64_t _tcse_0 = ((int64_t)(fsa_slice_make(m->bdata[2], m->blen[2])).len);
-    int64_t _tcse_1 = fsa_add(fsa_add(INT64_C(12), _tcse_0, err), INT64_C(4), err);
-    return fsa_slice_sub(ev[0].bytes, fsa_add(((fsa_slice_at_or_zero(ev[0].bytes, _tcse_1, FSA_DNS_BYTE_CAP, err) >= INT64_C(192)) ? fsa_add(_tcse_1, INT64_C(2), err) : fsa_add(_tcse_1, _tcse_0, err)), INT64_C(10), err), INT64_C(4), FSA_DNS_BYTE_CAP, err);
+    int64_t _tcse_1 = fsa_rt_add(rt, INT64_C(12), _tcse_0);
+    int64_t _tcse_2 = fsa_rt_add(rt, _tcse_1, INT64_C(4));
+    return fsa_rt_slice(rt, ev[0].bytes, fsa_rt_add(rt, ((fsa_rt_at(rt, ev[0].bytes, _tcse_2) >= INT64_C(192)) ? fsa_rt_add(rt, _tcse_2, INT64_C(2)) : fsa_rt_add(rt, _tcse_2, _tcse_0)), INT64_C(10)), INT64_C(4));
 }
 
-static int fsa_dns_check_inv_err(const fsa_dns_machine_t *m, fsa_arena_t *arena, int *err) {
+#if FSA_DNS_CHECK_INVARIANTS || !defined(FSA_SYSTEM_MODULE)
+static int fsa_dns_check_inv_err(const fsa_dns_machine_t *m, const fsa_rt_ctx_t *rt) {
     const fsa_val_t *ev = NULL;
-    (void)m; (void)ev; (void)arena; (void)err;
-    if (!(((((((int64_t)(fsa_slice_make(m->bdata[0], m->blen[0])).len) == INT64_C(4)) && (((int64_t)(fsa_slice_make(m->bdata[1], m->blen[1])).len) == INT64_C(4))) && (((int64_t)(fsa_slice_make(m->bdata[3], m->blen[3])).len) == INT64_C(4))) && (((int64_t)(fsa_slice_make(m->bdata[2], m->blen[2])).len) <= INT64_C(255))))) { if (!*err) *err = FSA_ERR_INVARIANT; return 0; }
-    if (*err) return 0;
-    if (!(((m->v[1] >= INT64_C(0)) && (m->v[1] <= INT64_C(3))))) { if (!*err) *err = FSA_ERR_INVARIANT; return 0; }
-    if (*err) return 0;
-    return *err == FSA_OK;
+    (void)m; (void)ev; (void)rt;
+    if (!(((((((int64_t)(fsa_slice_make(m->bdata[0], m->blen[0])).len) == INT64_C(4)) && (((int64_t)(fsa_slice_make(m->bdata[1], m->blen[1])).len) == INT64_C(4))) && (((int64_t)(fsa_slice_make(m->bdata[3], m->blen[3])).len) == INT64_C(4))) && (fsa_dns_expr_0(m, ev, rt) <= INT64_C(255))))) { if (!*rt->err) *rt->err = FSA_ERR_INVARIANT; return 0; }
+    if (*rt->err) return 0;
+    if (!(((m->v[1] >= INT64_C(0)) && (m->v[1] <= INT64_C(3))))) { if (!*rt->err) *rt->err = FSA_ERR_INVARIANT; return 0; }
+    if (*rt->err) return 0;
+    return *rt->err == FSA_OK;
 }
 
 int fsa_dns_check_invariants(const fsa_dns_machine_t *m) {
     int err = FSA_OK;
     uint8_t scratch[FSA_DNS_STEP_SCRATCH_BYTES];
     fsa_arena_t arena = { scratch, 0U, FSA_DNS_STEP_SCRATCH_BYTES };
+    fsa_rt_ctx_t rt = { &arena, &err, FSA_DNS_BYTE_CAP };
     if (!m) return -FSA_ERR_INVALID_ARG;
-    if (!fsa_dns_check_inv_err(m, &arena, &err)) return err ? -err : -FSA_ERR_INVARIANT;
+    if (!fsa_dns_check_inv_err(m, &rt)) return err ? -err : -FSA_ERR_INVARIANT;
     return FSA_OK;
 }
+#endif
 
 int fsa_dns_init(fsa_dns_machine_t *m) {
     int err = FSA_OK;
     if (!m) return -FSA_ERR_INVALID_ARG;
     memset(m, 0, sizeof(*m));
+    fsa_arena_t _init_arena = { NULL, 0U, 0U };
+    fsa_rt_ctx_t _init_rt = { &_init_arena, &err, FSA_DNS_BYTE_CAP };
+    const fsa_rt_ctx_t *rt = &_init_rt;
+    (void)rt;
+    (void)fsa_dns_lit_0;
+    (void)fsa_dns_lit_1;
+    (void)fsa_dns_lit_2;
+    (void)fsa_dns_lit_3;
+    (void)fsa_dns_lit_4;
     m->state = 0;
     m->v[0] = INT64_C(0);
     m->v[1] = INT64_C(0);
@@ -129,7 +170,11 @@ int fsa_dns_init(fsa_dns_machine_t *m) {
     fsa_buf_assign(m->bdata[1], &m->blen[1], FSA_DNS_BYTE_CAP, fsa_slice_make((const uint8_t[]){0,0,0,0}, 4U), &err);
     fsa_buf_assign(m->bdata[3], &m->blen[3], FSA_DNS_BYTE_CAP, fsa_slice_make((const uint8_t[]){0,0,0,0}, 4U), &err);
     if (err) return -err;
+#if FSA_DNS_CHECK_INVARIANTS || !defined(FSA_SYSTEM_MODULE)
     return fsa_dns_check_invariants(m);
+#else
+    return FSA_OK;
+#endif
 }
 
 typedef struct {
@@ -137,72 +182,72 @@ typedef struct {
     int nfields;
     fsa_val_t fields[4];
 } fsa_dns_pending_emit_t;
-static void fsa_dns_pe_bytes(fsa_dns_pending_emit_t *pe, int j, fsa_slice_t bs, int has_cb, fsa_arena_t *arena, int *err) {
-    if ((size_t)bs.len > (size_t)FSA_DNS_BYTE_CAP) { if (!*err) *err = FSA_ERR_BYTE_CAP; }
-    else if (has_cb) { pe->fields[j] = fsa_val_bytes(NULL, 0); pe->fields[j].bytes = fsa_arena_copy(arena, bs, FSA_DNS_BYTE_CAP, err); }
-}
+typedef struct {
+    fsa_dns_pending_emit_t *emits;
+    int *nemits;
+    int has_cb;
+    const fsa_rt_ctx_t *rt;
+} fsa_dns_emit_ctx_t;
 static void fsa_dns_flush_emits(const fsa_dns_pending_emit_t *emits, int nemits, fsa_dns_emit_fn on_emit, void *ctx) {
     if (!on_emit) return;
     for (int k = 0; k < nemits; k++) {
         on_emit(ctx, emits[k].msg_id, emits[k].fields, emits[k].nfields);
     }
 }
-static void fsa_dns_push_msg_0(fsa_dns_pending_emit_t *pe, int has_cb, fsa_arena_t *arena, int *err, fsa_slice_t a0, fsa_slice_t a1, int64_t a2, fsa_slice_t a3) {
-    (void)has_cb; (void)arena;
-    if (*err) return;
+static void fsa_dns_push_msg_0(fsa_dns_emit_ctx_t *ec, fsa_slice_t a0, fsa_slice_t a1, int64_t a2, fsa_slice_t a3) {
+    if (*ec->rt->err) return;
+    fsa_dns_pending_emit_t *pe = &ec->emits[(*ec->nemits)++];
     pe->msg_id = 0;
     pe->nfields = 4;
-    fsa_dns_pe_bytes(pe, 0, a0, has_cb, arena, err);
-    fsa_dns_pe_bytes(pe, 1, a1, has_cb, arena, err);
+    fsa_rt_pe_bytes(ec->rt, &pe->fields[0], a0, ec->has_cb);
+    fsa_rt_pe_bytes(ec->rt, &pe->fields[1], a1, ec->has_cb);
     pe->fields[2] = fsa_val_int(a2);
-    fsa_dns_pe_bytes(pe, 3, a3, has_cb, arena, err);
+    fsa_rt_pe_bytes(ec->rt, &pe->fields[3], a3, ec->has_cb);
 }
-static void fsa_dns_push_msg_1(fsa_dns_pending_emit_t *pe, int has_cb, fsa_arena_t *arena, int *err, fsa_slice_t a0, fsa_slice_t a1, int64_t a2) {
-    (void)has_cb; (void)arena;
-    if (*err) return;
+static void fsa_dns_push_msg_1(fsa_dns_emit_ctx_t *ec, fsa_slice_t a0, fsa_slice_t a1, int64_t a2) {
+    if (*ec->rt->err) return;
+    fsa_dns_pending_emit_t *pe = &ec->emits[(*ec->nemits)++];
     pe->msg_id = 1;
     pe->nfields = 3;
-    fsa_dns_pe_bytes(pe, 0, a0, has_cb, arena, err);
-    fsa_dns_pe_bytes(pe, 1, a1, has_cb, arena, err);
+    fsa_rt_pe_bytes(ec->rt, &pe->fields[0], a0, ec->has_cb);
+    fsa_rt_pe_bytes(ec->rt, &pe->fields[1], a1, ec->has_cb);
     pe->fields[2] = fsa_val_int(a2);
 }
-static void fsa_dns_push_msg_2(fsa_dns_pending_emit_t *pe, int has_cb, fsa_arena_t *arena, int *err, fsa_slice_t a0) {
-    (void)has_cb; (void)arena;
-    if (*err) return;
+static void fsa_dns_push_msg_2(fsa_dns_emit_ctx_t *ec, fsa_slice_t a0) {
+    if (*ec->rt->err) return;
+    fsa_dns_pending_emit_t *pe = &ec->emits[(*ec->nemits)++];
     pe->msg_id = 2;
     pe->nfields = 1;
-    fsa_dns_pe_bytes(pe, 0, a0, has_cb, arena, err);
+    fsa_rt_pe_bytes(ec->rt, &pe->fields[0], a0, ec->has_cb);
 }
-static void fsa_dns_etmpl_0(const fsa_dns_machine_t *m, const fsa_val_t *ev, fsa_dns_pending_emit_t *pe, int has_cb, fsa_arena_t *arena, int *err, fsa_slice_t _p0, fsa_slice_t _p1, int64_t _p2, fsa_slice_t _p3) {
-    (void)m; (void)ev; (void)has_cb; (void)arena; (void)_p0; (void)_p1; (void)_p2; (void)_p3;
-    if (*err) return;
-    fsa_slice_t _tcse_0 = fsa_pack16be(arena, INT64_C(53), FSA_DNS_BYTE_CAP, err);
-    fsa_slice_t _tcse_1 = fsa_pack16be(arena, INT64_C(53001), FSA_DNS_BYTE_CAP, err);
-    fsa_slice_t _tcse_2 = fsa_concat4(arena, fsa_pack16be(arena, _p2, FSA_DNS_BYTE_CAP, err), fsa_slice_make(fsa_dns_lit_0, 10U), _p3, fsa_slice_make(fsa_dns_lit_1, 4U), FSA_DNS_BYTE_CAP, err);
-    int64_t _tcse_3 = fsa_add(INT64_C(8), ((int64_t)(_tcse_2).len), err);
-    fsa_slice_t _tcse_4 = fsa_pack16be(arena, _tcse_3, FSA_DNS_BYTE_CAP, err);
-    fsa_slice_t _tcse_5 = fsa_concat(arena, fsa_concat4(arena, fsa_concat4(arena, _tcse_1, _tcse_0, _tcse_4, fsa_slice_make(fsa_dns_lit_3, 2U), FSA_DNS_BYTE_CAP, err), fsa_pack16be(arena, _p2, FSA_DNS_BYTE_CAP, err), fsa_slice_make(fsa_dns_lit_0, 10U), _p3, FSA_DNS_BYTE_CAP, err), fsa_slice_make(fsa_dns_lit_1, 4U), FSA_DNS_BYTE_CAP, err);
-    fsa_slice_t _tcse_6 = fsa_pack16be(arena, ((int64_t)(_tcse_5).len), FSA_DNS_BYTE_CAP, err);
-    fsa_slice_t _tcse_7 = fsa_concat3(arena, fsa_concat4(arena, fsa_concat4(arena, fsa_concat4(arena, _p0, _p1, fsa_slice_make(fsa_dns_lit_2, 2U), _tcse_6, FSA_DNS_BYTE_CAP, err), _tcse_1, _tcse_0, _tcse_4, FSA_DNS_BYTE_CAP, err), fsa_slice_make(fsa_dns_lit_3, 2U), fsa_pack16be(arena, _p2, FSA_DNS_BYTE_CAP, err), fsa_slice_make(fsa_dns_lit_0, 10U), FSA_DNS_BYTE_CAP, err), _p3, fsa_slice_make(fsa_dns_lit_1, 4U), FSA_DNS_BYTE_CAP, err);
+static void fsa_dns_etmpl_0(const fsa_dns_machine_t *m, const fsa_val_t *ev, fsa_dns_emit_ctx_t *ec, fsa_slice_t _p0, fsa_slice_t _p1, int64_t _p2, fsa_slice_t _p3) {
+    const fsa_rt_ctx_t *rt = ec->rt;
+    (void)m; (void)ev; (void)rt; (void)_p0; (void)_p1; (void)_p2; (void)_p3;
+    if (*rt->err) return;
+    fsa_slice_t _tcse_0 = fsa_rt_catv(rt, (const fsa_slice_t[]){ fsa_rt_p16(rt, _p2), fsa_slice_make(fsa_dns_lit_0, 10U), _p3, fsa_slice_make(fsa_dns_lit_1, 4U) }, 4U);
+    int64_t _tcse_1 = fsa_rt_add(rt, INT64_C(8), ((int64_t)(_tcse_0).len));
+    fsa_slice_t _tcse_2 = fsa_rt_catv(rt, (const fsa_slice_t[]){ fsa_rt_p16(rt, INT64_C(53001)), fsa_rt_p16(rt, INT64_C(53)), fsa_rt_p16(rt, _tcse_1), fsa_slice_make(fsa_dns_lit_3, 2U), fsa_rt_p16(rt, _p2), fsa_slice_make(fsa_dns_lit_0, 10U), _p3, fsa_slice_make(fsa_dns_lit_1, 4U) }, 8U);
+    fsa_slice_t _tcse_3 = fsa_rt_p16(rt, ((int64_t)(_tcse_2).len));
+    fsa_slice_t _tcse_4 = fsa_rt_catv(rt, (const fsa_slice_t[]){ _p0, _p1, fsa_slice_make(fsa_dns_lit_2, 2U), _tcse_3, fsa_rt_p16(rt, INT64_C(53001)), fsa_rt_p16(rt, INT64_C(53)), fsa_rt_p16(rt, _tcse_1), fsa_slice_make(fsa_dns_lit_3, 2U), fsa_rt_p16(rt, _p2), fsa_slice_make(fsa_dns_lit_0, 10U), _p3, fsa_slice_make(fsa_dns_lit_1, 4U) }, 12U);
     fsa_slice_t _ef0 = _p0;
     fsa_slice_t _ef1 = _p1;
     int64_t _ef2 = INT64_C(17);
-    fsa_slice_t _ef3 = fsa_concat(arena, fsa_concat4(arena, fsa_concat4(arena, _tcse_1, _tcse_0, _tcse_4, fsa_pack16be(arena, ((fsa_checksum16(_tcse_7, FSA_DNS_BYTE_CAP, err) == INT64_C(0)) ? INT64_C(65535) : fsa_checksum16(_tcse_7, FSA_DNS_BYTE_CAP, err)), FSA_DNS_BYTE_CAP, err), FSA_DNS_BYTE_CAP, err), fsa_pack16be(arena, _p2, FSA_DNS_BYTE_CAP, err), fsa_slice_make(fsa_dns_lit_0, 10U), _p3, FSA_DNS_BYTE_CAP, err), fsa_slice_make(fsa_dns_lit_1, 4U), FSA_DNS_BYTE_CAP, err);
-    fsa_dns_push_msg_0(pe, has_cb, arena, err, _ef0, _ef1, _ef2, _ef3);
+    fsa_slice_t _ef3 = fsa_rt_catv(rt, (const fsa_slice_t[]){ fsa_rt_p16(rt, INT64_C(53001)), fsa_rt_p16(rt, INT64_C(53)), fsa_rt_p16(rt, _tcse_1), fsa_rt_p16(rt, ((fsa_rt_csum(rt, _tcse_4) == INT64_C(0)) ? INT64_C(65535) : fsa_rt_csum(rt, _tcse_4))), fsa_rt_p16(rt, _p2), fsa_slice_make(fsa_dns_lit_0, 10U), _p3, fsa_slice_make(fsa_dns_lit_1, 4U) }, 8U);
+    fsa_dns_push_msg_0(ec, _ef0, _ef1, _ef2, _ef3);
 }
 
-static void fsa_dns_arm_tmr(fsa_dns_machine_t *m, int ti, int64_t delay, int *err) {
-    if (delay <= 0) { if (!*err) *err = FSA_ERR_TIMER_DELAY; return; }
-    m->due[ti] = fsa_add(m->now_ms, delay, err);
-    if (!*err) m->active[ti] = 1U;
+static void fsa_dns_arm_tmr(fsa_dns_machine_t *m, int ti, int64_t delay, const fsa_rt_ctx_t *rt) {
+    if (delay <= 0) { if (!*rt->err) *rt->err = FSA_ERR_TIMER_DELAY; return; }
+    m->due[ti] = fsa_rt_add(rt, m->now_ms, delay);
+    if (!*rt->err) m->active[ti] = 1U;
 }
 
-static int fsa_dns_eval_guard(const fsa_dns_machine_t *m, const fsa_val_t *ev, int gidx, fsa_arena_t *arena, int *err) {
-    (void)m; (void)ev; (void)arena; (void)err;
+static int fsa_dns_eval_guard(const fsa_dns_machine_t *m, const fsa_val_t *ev, int gidx, const fsa_rt_ctx_t *rt) {
+    (void)m; (void)ev; (void)rt;
     switch (gidx) {
         case 0: return (((((((((int64_t)(ev[0].bytes).len) == INT64_C(4)) && (((int64_t)(ev[1].bytes).len) == INT64_C(4))) && (((int64_t)(ev[2].bytes).len) >= INT64_C(2))) && (((int64_t)(ev[2].bytes).len) <= INT64_C(255))) && (ev[3].i64 >= INT64_C(1))) && (ev[3].i64 <= INT64_C(65535)))) != 0;
-        case 1: return (((fsa_dns_expr_26(m, ev, arena, err) && fsa_dns_expr_20(m, ev, arena, err)) && fsa_dns_expr_21(m, ev, arena, err))) != 0;
-        case 2: return ((!((fsa_dns_expr_26(m, ev, arena, err) && fsa_dns_expr_20(m, ev, arena, err)) && fsa_dns_expr_21(m, ev, arena, err)))) != 0;
+        case 1: return (fsa_dns_expr_31(m, ev, rt)) != 0;
+        case 2: return ((!fsa_dns_expr_31(m, ev, rt))) != 0;
         case 3: return ((!(m->v[1] >= INT64_C(3)))) != 0;
         case 4: return ((m->v[1] >= INT64_C(3))) != 0;
         case 5: return (1) != 0;
@@ -210,97 +255,96 @@ static int fsa_dns_eval_guard(const fsa_dns_machine_t *m, const fsa_val_t *ev, i
     }
 }
 
-static int fsa_dns_run_action(fsa_dns_machine_t *m, const fsa_val_t *ev, int aidx, int next_st, fsa_arena_t *arena, fsa_dns_emit_fn on_emit, void *ctx, int *err) {
-    (void)m; (void)ev; (void)arena; (void)on_emit; (void)ctx; (void)err;
+static int fsa_dns_run_action(fsa_dns_machine_t *m, const fsa_val_t *ev, int aidx, int next_st, fsa_dns_emit_fn on_emit, void *ctx, const fsa_rt_ctx_t *rt) {
+    (void)m; (void)ev; (void)on_emit; (void)ctx; (void)rt;
     fsa_dns_pending_emit_t emits[1];
     int nemits = 0;
     memset(emits, 0, sizeof(emits));
-    fsa_dns_pending_emit_t *emits_p = emits;
-    int *nemits_p = &nemits;
-    int has_cb = (on_emit != NULL);
-    (void)emits_p; (void)nemits_p; (void)has_cb;
+    fsa_dns_emit_ctx_t _ec_val = { emits, &nemits, on_emit != NULL, rt };
+    fsa_dns_emit_ctx_t *ec = &_ec_val;
+    (void)ec;
     switch (aidx) {
         case 0: {
-            fsa_buf_assign(m->bdata[0], &m->blen[0], FSA_DNS_BYTE_CAP, fsa_slice_sub(ev[0].bytes, INT64_C(0), INT64_C(4), FSA_DNS_BYTE_CAP, err), err);
-            if (*err) return 0;
-            fsa_buf_assign(m->bdata[1], &m->blen[1], FSA_DNS_BYTE_CAP, fsa_slice_sub(ev[1].bytes, INT64_C(0), INT64_C(4), FSA_DNS_BYTE_CAP, err), err);
-            if (*err) return 0;
-            fsa_buf_assign(m->bdata[2], &m->blen[2], FSA_DNS_BYTE_CAP, fsa_dns_expr_0(m, ev, arena, err), err);
-            if (*err) return 0;
+            fsa_rt_assign(rt, m->bdata[0], &m->blen[0], fsa_dns_expr_1(m, ev, rt));
+            if (*rt->err) return 0;
+            fsa_rt_assign(rt, m->bdata[1], &m->blen[1], fsa_dns_expr_2(m, ev, rt));
+            if (*rt->err) return 0;
+            fsa_rt_assign(rt, m->bdata[2], &m->blen[2], fsa_dns_expr_3(m, ev, rt));
+            if (*rt->err) return 0;
             m->v[0] = ev[3].i64;
             m->v[1] = INT64_C(0);
-            fsa_dns_arm_tmr(m, 0, INT64_C(1000), err);
-            if (*err) return 0;
-            if (!*err) {
-                fsa_slice_t _tep_0 = fsa_slice_sub(ev[0].bytes, INT64_C(0), INT64_C(4), FSA_DNS_BYTE_CAP, err);
-                fsa_slice_t _tep_1 = fsa_slice_sub(ev[1].bytes, INT64_C(0), INT64_C(4), FSA_DNS_BYTE_CAP, err);
+            fsa_dns_arm_tmr(m, 0, INT64_C(1000), rt);
+            if (*rt->err) return 0;
+            if (!*rt->err) {
+                fsa_slice_t _tep_0 = fsa_dns_expr_1(m, ev, rt);
+                fsa_slice_t _tep_1 = fsa_dns_expr_2(m, ev, rt);
                 int64_t _tep_2 = ev[3].i64;
-                fsa_slice_t _tep_3 = fsa_dns_expr_0(m, ev, arena, err);
-                fsa_dns_etmpl_0(m, ev, &emits_p[(*nemits_p)++], has_cb, arena, err, _tep_0, _tep_1, _tep_2, _tep_3);
+                fsa_slice_t _tep_3 = fsa_dns_expr_3(m, ev, rt);
+                fsa_dns_etmpl_0(m, ev, ec, _tep_0, _tep_1, _tep_2, _tep_3);
             }
-            if (*err) return 0;
+            if (*rt->err) return 0;
             break;
         }
         case 1: {
             m->active[0] = 0U;
-            fsa_buf_assign(m->bdata[3], &m->blen[3], FSA_DNS_BYTE_CAP, fsa_dns_tmpl_0(m, ev, arena, err), err);
-            if (*err) return 0;
-            m->v[2] = ((INT64_C(1) >= fsa_dns_expr_25(m, ev, arena, err)) ? INT64_C(1) : fsa_dns_expr_25(m, ev, arena, err));
-            if (*err) return 0;
-            fsa_dns_arm_tmr(m, 1, INT64_C(60000), err);
-            if (*err) return 0;
-            if (!*err) {
+            fsa_rt_assign(rt, m->bdata[3], &m->blen[3], fsa_dns_tmpl_0(m, ev, rt));
+            if (*rt->err) return 0;
+            m->v[2] = ((INT64_C(1) >= fsa_min(INT64_C(86400), fsa_dns_expr_29(m, ev, rt))) ? INT64_C(1) : fsa_min(INT64_C(86400), fsa_dns_expr_29(m, ev, rt)));
+            if (*rt->err) return 0;
+            fsa_dns_arm_tmr(m, 1, INT64_C(60000), rt);
+            if (*rt->err) return 0;
+            if (!*rt->err) {
                 fsa_slice_t _ef0 = fsa_slice_make(m->bdata[2], m->blen[2]);
-                fsa_slice_t _ef1 = fsa_dns_tmpl_0(m, ev, arena, err);
+                fsa_slice_t _ef1 = fsa_dns_tmpl_0(m, ev, rt);
                 int64_t _ef2 = m->v[2];
-                fsa_dns_push_msg_1(&emits_p[(*nemits_p)++], has_cb, arena, err, _ef0, _ef1, _ef2);
+                fsa_dns_push_msg_1(ec, _ef0, _ef1, _ef2);
             }
-            if (*err) return 0;
+            if (*rt->err) return 0;
             break;
         }
         case 2: {
             break;
         }
         case 3: {
-            m->v[1] = fsa_add(m->v[1], INT64_C(1), err);
-            if (*err) return 0;
-            fsa_dns_arm_tmr(m, 0, INT64_C(1000), err);
-            if (*err) return 0;
-            if (!*err) {
+            m->v[1] = fsa_rt_add(rt, m->v[1], INT64_C(1));
+            if (*rt->err) return 0;
+            fsa_dns_arm_tmr(m, 0, INT64_C(1000), rt);
+            if (*rt->err) return 0;
+            if (!*rt->err) {
                 fsa_slice_t _tep_0 = fsa_slice_make(m->bdata[0], m->blen[0]);
                 fsa_slice_t _tep_1 = fsa_slice_make(m->bdata[1], m->blen[1]);
                 int64_t _tep_2 = m->v[0];
                 fsa_slice_t _tep_3 = fsa_slice_make(m->bdata[2], m->blen[2]);
-                fsa_dns_etmpl_0(m, ev, &emits_p[(*nemits_p)++], has_cb, arena, err, _tep_0, _tep_1, _tep_2, _tep_3);
+                fsa_dns_etmpl_0(m, ev, ec, _tep_0, _tep_1, _tep_2, _tep_3);
             }
-            if (*err) return 0;
+            if (*rt->err) return 0;
             break;
         }
         case 4: {
             m->v[1] = INT64_C(0);
-            if (!*err) {
+            if (!*rt->err) {
                 fsa_slice_t _ef0 = fsa_slice_make(m->bdata[2], m->blen[2]);
-                fsa_dns_push_msg_2(&emits_p[(*nemits_p)++], has_cb, arena, err, _ef0);
+                fsa_dns_push_msg_2(ec, _ef0);
             }
-            if (*err) return 0;
+            if (*rt->err) return 0;
             break;
         }
         case 5: {
-            fsa_buf_assign(m->bdata[3], &m->blen[3], FSA_DNS_BYTE_CAP, fsa_slice_make(fsa_dns_lit_4, 4U), err);
-            if (*err) return 0;
-            fsa_buf_assign(m->bdata[2], &m->blen[2], FSA_DNS_BYTE_CAP, fsa_slice_make(NULL, 0U), err);
-            if (*err) return 0;
+            fsa_rt_assign(rt, m->bdata[3], &m->blen[3], fsa_slice_make(fsa_dns_lit_4, 4U));
+            if (*rt->err) return 0;
+            fsa_rt_assign(rt, m->bdata[2], &m->blen[2], fsa_slice_make(NULL, 0U));
+            if (*rt->err) return 0;
             break;
         }
-        default: *err = FSA_ERR_INVALID_ARG; return 0;
+        default: *rt->err = FSA_ERR_INVALID_ARG; return 0;
     }
-    if (*err) return 0;
+    if (*rt->err) return 0;
     m->state = next_st;
 #if FSA_DNS_CHECK_INVARIANTS
-    if (!fsa_dns_check_inv_err(m, arena, err)) return 0;
+    if (!fsa_dns_check_inv_err(m, rt)) return 0;
 #endif
     fsa_dns_flush_emits(emits, nemits, on_emit, ctx);
-    return *err == FSA_OK;
+    return *rt->err == FSA_OK;
 }
 
 static const uint16_t fsa_dns_rule_gidx[] = { 0U, 1U, 2U, 3U, 4U, 5U, 5U, 5U, 5U, 5U };
@@ -314,12 +358,12 @@ static const int16_t fsa_dns_se_bkt[3][4] = {
     { -1, 3, 4, 5 },
     { -1, -1, 6, 7 },
 };
-static void fsa_dns_eval_bucket(const fsa_dns_machine_t *m, const fsa_val_t *ev, fsa_arena_t *arena, uint32_t saved_used, const uint16_t *rlist, int n, int *match, int *count, int *err) {
+static void fsa_dns_eval_bucket(const fsa_dns_machine_t *m, const fsa_val_t *ev, uint32_t saved_used, const uint16_t *rlist, int n, int *match, int *count, const fsa_rt_ctx_t *rt) {
     (void)count;
     for (int i = 0; i < n; i++) {
         uint16_t r = rlist[i];
-        arena->used = saved_used;
-        if (fsa_dns_eval_guard(m, ev, (int)fsa_dns_rule_gidx[r], arena, err)) {
+        rt->arena->used = saved_used;
+        if (fsa_dns_eval_guard(m, ev, (int)fsa_dns_rule_gidx[r], rt)) {
 #if FSA_DNS_CHECK_CONFLICTS
             *match = (int)r;
             (*count)++;
@@ -331,29 +375,29 @@ static void fsa_dns_eval_bucket(const fsa_dns_machine_t *m, const fsa_val_t *ev,
     }
 }
 
-static int fsa_dns_fire(fsa_dns_machine_t *m, int event, const fsa_val_t *ev, int expiring, fsa_arena_t *arena, fsa_dns_emit_fn on_emit, void *ctx, int *last_rule_out, int *err) {
+static int fsa_dns_fire(fsa_dns_machine_t *m, int event, const fsa_val_t *ev, int expiring, fsa_dns_emit_fn on_emit, void *ctx, int *last_rule_out, const fsa_rt_ctx_t *rt) {
     (void)event; (void)ev; (void)on_emit; (void)ctx; (void)last_rule_out;
     int match = -1;
     int count = 0;
     int handled = 0;
     (void)count;
-    uint32_t saved_used = arena->used;
+    uint32_t saved_used = rt->arena->used;
     if (!handled && m->state >= 0 && m->state < 3 && event >= 0 && event < 4) {
         int16_t bid = fsa_dns_se_bkt[m->state][event];
         if (bid >= 0) {
-            fsa_dns_eval_bucket(m, ev, arena, saved_used, &fsa_dns_bkt_rules[fsa_dns_bkt_off[bid]], (int)fsa_dns_bkt_len[bid], &match, &count, err);
+            fsa_dns_eval_bucket(m, ev, saved_used, &fsa_dns_bkt_rules[fsa_dns_bkt_off[bid]], (int)fsa_dns_bkt_len[bid], &match, &count, rt);
         }
     }
-    if (*err) return 0;
+    if (*rt->err) return 0;
 #if FSA_DNS_CHECK_CONFLICTS
-    if (count != 1) { *err = count ? FSA_ERR_CONFLICT : FSA_ERR_UNCOVERED; return 0; }
+    if (count != 1) { *rt->err = count ? FSA_ERR_CONFLICT : FSA_ERR_UNCOVERED; return 0; }
 #else
-    if (match < 0) { *err = FSA_ERR_UNCOVERED; return 0; }
+    if (match < 0) { *rt->err = FSA_ERR_UNCOVERED; return 0; }
 #endif
     if (expiring >= 0) m->active[expiring] = 0U;
     if (last_rule_out) *last_rule_out = match;
-    arena->used = saved_used;
-    return fsa_dns_run_action(m, ev, (int)fsa_dns_rule_aidx[match], (int)fsa_dns_rule_to_state[match], arena, on_emit, ctx, err);
+    rt->arena->used = saved_used;
+    return fsa_dns_run_action(m, ev, (int)fsa_dns_rule_aidx[match], (int)fsa_dns_rule_to_state[match], on_emit, ctx, rt);
 }
 
 int64_t fsa_dns_next_due_ms(const fsa_dns_machine_t *m) {
@@ -365,8 +409,8 @@ int64_t fsa_dns_next_due_ms(const fsa_dns_machine_t *m) {
     return next >= 0 ? m->due[next] : -1;
 }
 
-static int fsa_dns_advance_one(fsa_dns_machine_t *m, int64_t at_ms, fsa_arena_t *arena, fsa_dns_emit_fn on_emit, void *ctx, int *last_rule_out, int *err) {
-    if (at_ms < m->now_ms) { *err = FSA_ERR_NONMONOTONIC; return -1; }
+static int fsa_dns_advance_one(fsa_dns_machine_t *m, int64_t at_ms, fsa_dns_emit_fn on_emit, void *ctx, int *last_rule_out, const fsa_rt_ctx_t *rt) {
+    if (at_ms < m->now_ms) { *rt->err = FSA_ERR_NONMONOTONIC; return -1; }
     int next = -1;
     for (int i = 0; i < 2; i++) {
         if (m->active[i] && (next < 0 || m->due[i] < m->due[next] ||
@@ -377,16 +421,16 @@ static int fsa_dns_advance_one(fsa_dns_machine_t *m, int64_t at_ms, fsa_arena_t 
         return 0;
     }
     m->now_ms = m->due[next];
-    arena->used = 0U;
-    if (!fsa_dns_fire(m, fsa_dns_timer_events[next], NULL, next, arena, on_emit, ctx, last_rule_out, err)) return -1;
+    rt->arena->used = 0U;
+    if (!fsa_dns_fire(m, fsa_dns_timer_events[next], NULL, next, on_emit, ctx, last_rule_out, rt)) return -1;
     return 1;
 }
 
-static int fsa_dns_advance(fsa_dns_machine_t *m, int64_t at_ms, fsa_arena_t *arena, fsa_dns_emit_fn on_emit, void *ctx, int *err) {
+static int fsa_dns_advance(fsa_dns_machine_t *m, int64_t at_ms, fsa_dns_emit_fn on_emit, void *ctx, const fsa_rt_ctx_t *rt) {
     int steps = 0;
     for (;;) {
-        if (steps >= 4096) { int64_t nd = fsa_dns_next_due_ms(m); if (nd >= 0 && nd <= at_ms) { *err = FSA_ERR_TIMER_STEPS; return 0; } }
-        int rc = fsa_dns_advance_one(m, at_ms, arena, on_emit, ctx, NULL, err);
+        if (steps >= 4096) { int64_t nd = fsa_dns_next_due_ms(m); if (nd >= 0 && nd <= at_ms) { *rt->err = FSA_ERR_TIMER_STEPS; return 0; } }
+        int rc = fsa_dns_advance_one(m, at_ms, on_emit, ctx, NULL, rt);
         if (rc < 0) return 0;
         if (rc == 0) break;
         steps++;
@@ -398,6 +442,7 @@ int fsa_dns_step_ws(fsa_dns_machine_t *m, int64_t now_ms, int event, const fsa_v
     int err = FSA_OK;
     fsa_val_t ev_norm[4];
     if (!m || !arena || !arena->buf) return -FSA_ERR_INVALID_ARG;
+    fsa_rt_ctx_t rt = { arena, &err, FSA_DNS_BYTE_CAP };
 #if FSA_DNS_ATOMIC_ROLLBACK
     if (!saved_buf) return -FSA_ERR_INVALID_ARG;
 #endif
@@ -410,14 +455,14 @@ int fsa_dns_step_ws(fsa_dns_machine_t *m, int64_t now_ms, int event, const fsa_v
 #else
     (void)saved_buf;
 #endif
-    if (!fsa_dns_advance(m, now_ms, arena, on_emit, ctx, &err)) goto fail;
+    if (!fsa_dns_advance(m, now_ms, on_emit, ctx, &rt)) goto fail;
     arena->used = 0U;
     if (event >= 0) {
-        if (!fsa_dns_fire(m, event, ev_norm, -1, arena, on_emit, ctx, last_rule_out, &err)) goto fail;
+        if (!fsa_dns_fire(m, event, ev_norm, -1, on_emit, ctx, last_rule_out, &rt)) goto fail;
     }
 #if FSA_DNS_CHECK_INVARIANTS
     else {
-        if (!fsa_dns_check_inv_err(m, arena, &err)) goto fail;
+        if (!fsa_dns_check_inv_err(m, &rt)) goto fail;
     }
 #endif
     return FSA_OK;
@@ -431,6 +476,7 @@ fail:
 int fsa_dns_tick_one_ws(fsa_dns_machine_t *m, int64_t up_to_ms, fsa_dns_emit_fn on_emit, void *ctx, fsa_arena_t *arena, fsa_dns_machine_t *saved_buf, int *last_rule_out) {
     int err = FSA_OK;
     if (!m || !arena || !arena->buf) return -FSA_ERR_INVALID_ARG;
+    fsa_rt_ctx_t rt = { arena, &err, FSA_DNS_BYTE_CAP };
     if (last_rule_out) *last_rule_out = -1;
 #if FSA_DNS_ATOMIC_ROLLBACK
     if (!saved_buf) return -FSA_ERR_INVALID_ARG;
@@ -438,7 +484,7 @@ int fsa_dns_tick_one_ws(fsa_dns_machine_t *m, int64_t up_to_ms, fsa_dns_emit_fn 
 #else
     (void)saved_buf;
 #endif
-    int rc = fsa_dns_advance_one(m, up_to_ms, arena, on_emit, ctx, last_rule_out, &err);
+    int rc = fsa_dns_advance_one(m, up_to_ms, on_emit, ctx, last_rule_out, &rt);
     if (rc < 0) {
 #if FSA_DNS_ATOMIC_ROLLBACK
         *m = *saved_buf;

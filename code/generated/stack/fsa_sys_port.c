@@ -23,41 +23,52 @@ static const uint8_t fsa_sys_port_event_kinds[8][1] = {
     { 0 },
 };
 
-static int fsa_sys_port_check_inv_err(const fsa_sys_port_machine_t *m, fsa_arena_t *arena, int *err) {
+#if FSA_SYS_PORT_CHECK_INVARIANTS || !defined(FSA_SYSTEM_MODULE)
+static int fsa_sys_port_check_inv_err(const fsa_sys_port_machine_t *m, const fsa_rt_ctx_t *rt) {
     const fsa_val_t *ev = NULL;
-    (void)m; (void)ev; (void)arena; (void)err;
-    if (!(((m->v[0] >= INT64_C(0)) && (m->v[0] <= INT64_C(256))))) { if (!*err) *err = FSA_ERR_INVARIANT; return 0; }
-    if (*err) return 0;
-    if (!(((m->v[1] >= INT64_C(0)) && (m->v[1] <= INT64_C(256))))) { if (!*err) *err = FSA_ERR_INVARIANT; return 0; }
-    if (*err) return 0;
-    if (!(((m->v[2] >= INT64_C(0)) && (m->v[2] <= INT64_C(64))))) { if (!*err) *err = FSA_ERR_INVARIANT; return 0; }
-    if (*err) return 0;
-    return *err == FSA_OK;
+    (void)m; (void)ev; (void)rt;
+    if (!(((m->v[0] >= INT64_C(0)) && (m->v[0] <= INT64_C(256))))) { if (!*rt->err) *rt->err = FSA_ERR_INVARIANT; return 0; }
+    if (*rt->err) return 0;
+    if (!(((m->v[1] >= INT64_C(0)) && (m->v[1] <= INT64_C(256))))) { if (!*rt->err) *rt->err = FSA_ERR_INVARIANT; return 0; }
+    if (*rt->err) return 0;
+    if (!(((m->v[2] >= INT64_C(0)) && (m->v[2] <= INT64_C(64))))) { if (!*rt->err) *rt->err = FSA_ERR_INVARIANT; return 0; }
+    if (*rt->err) return 0;
+    return *rt->err == FSA_OK;
 }
 
 int fsa_sys_port_check_invariants(const fsa_sys_port_machine_t *m) {
     int err = FSA_OK;
     uint8_t scratch[FSA_SYS_PORT_STEP_SCRATCH_BYTES];
     fsa_arena_t arena = { scratch, 0U, FSA_SYS_PORT_STEP_SCRATCH_BYTES };
+    fsa_rt_ctx_t rt = { &arena, &err, FSA_SYS_PORT_BYTE_CAP };
     if (!m) return -FSA_ERR_INVALID_ARG;
-    if (!fsa_sys_port_check_inv_err(m, &arena, &err)) return err ? -err : -FSA_ERR_INVARIANT;
+    if (!fsa_sys_port_check_inv_err(m, &rt)) return err ? -err : -FSA_ERR_INVARIANT;
     return FSA_OK;
 }
+#endif
 
 int fsa_sys_port_init(fsa_sys_port_machine_t *m) {
     int err = FSA_OK;
     if (!m) return -FSA_ERR_INVALID_ARG;
     memset(m, 0, sizeof(*m));
+    fsa_arena_t _init_arena = { NULL, 0U, 0U };
+    fsa_rt_ctx_t _init_rt = { &_init_arena, &err, FSA_SYS_PORT_BYTE_CAP };
+    const fsa_rt_ctx_t *rt = &_init_rt;
+    (void)rt;
     m->state = 0;
     m->v[0] = INT64_C(0);
     m->v[1] = INT64_C(0);
     m->v[2] = INT64_C(0);
     if (err) return -err;
+#if FSA_SYS_PORT_CHECK_INVARIANTS || !defined(FSA_SYSTEM_MODULE)
     return fsa_sys_port_check_invariants(m);
+#else
+    return FSA_OK;
+#endif
 }
 
-static int fsa_sys_port_eval_guard(const fsa_sys_port_machine_t *m, const fsa_val_t *ev, int gidx, fsa_arena_t *arena, int *err) {
-    (void)m; (void)ev; (void)arena; (void)err;
+static int fsa_sys_port_eval_guard(const fsa_sys_port_machine_t *m, const fsa_val_t *ev, int gidx, const fsa_rt_ctx_t *rt) {
+    (void)m; (void)ev; (void)rt;
     switch (gidx) {
         case 0: return (1) != 0;
         case 1: return ((!(m->v[0] >= INT64_C(256)))) != 0;
@@ -70,50 +81,50 @@ static int fsa_sys_port_eval_guard(const fsa_sys_port_machine_t *m, const fsa_va
     }
 }
 
-static int fsa_sys_port_run_action(fsa_sys_port_machine_t *m, const fsa_val_t *ev, int aidx, int next_st, fsa_arena_t *arena, fsa_sys_port_emit_fn on_emit, void *ctx, int *err) {
-    (void)m; (void)ev; (void)arena; (void)on_emit; (void)ctx; (void)err;
+static int fsa_sys_port_run_action(fsa_sys_port_machine_t *m, const fsa_val_t *ev, int aidx, int next_st, fsa_sys_port_emit_fn on_emit, void *ctx, const fsa_rt_ctx_t *rt) {
+    (void)m; (void)ev; (void)on_emit; (void)ctx; (void)rt;
     switch (aidx) {
         case 0: {
             break;
         }
         case 1: {
-            m->v[0] = fsa_add(m->v[0], INT64_C(1), err);
-            if (*err) return 0;
+            m->v[0] = fsa_rt_add(rt, m->v[0], INT64_C(1));
+            if (*rt->err) return 0;
             break;
         }
         case 2: {
-            m->v[0] = fsa_sub(m->v[0], INT64_C(1), err);
-            if (*err) return 0;
+            m->v[0] = fsa_rt_sub(rt, m->v[0], INT64_C(1));
+            if (*rt->err) return 0;
             break;
         }
         case 3: {
-            m->v[1] = fsa_add(m->v[1], INT64_C(1), err);
-            if (*err) return 0;
+            m->v[1] = fsa_rt_add(rt, m->v[1], INT64_C(1));
+            if (*rt->err) return 0;
             break;
         }
         case 4: {
-            m->v[1] = fsa_sub(m->v[1], INT64_C(1), err);
-            if (*err) return 0;
+            m->v[1] = fsa_rt_sub(rt, m->v[1], INT64_C(1));
+            if (*rt->err) return 0;
             break;
         }
         case 5: {
-            m->v[2] = fsa_add(m->v[2], INT64_C(1), err);
-            if (*err) return 0;
+            m->v[2] = fsa_rt_add(rt, m->v[2], INT64_C(1));
+            if (*rt->err) return 0;
             break;
         }
         case 6: {
-            m->v[2] = fsa_sub(m->v[2], INT64_C(1), err);
-            if (*err) return 0;
+            m->v[2] = fsa_rt_sub(rt, m->v[2], INT64_C(1));
+            if (*rt->err) return 0;
             break;
         }
-        default: *err = FSA_ERR_INVALID_ARG; return 0;
+        default: *rt->err = FSA_ERR_INVALID_ARG; return 0;
     }
-    if (*err) return 0;
+    if (*rt->err) return 0;
     m->state = next_st;
 #if FSA_SYS_PORT_CHECK_INVARIANTS
-    if (!fsa_sys_port_check_inv_err(m, arena, err)) return 0;
+    if (!fsa_sys_port_check_inv_err(m, rt)) return 0;
 #endif
-    return *err == FSA_OK;
+    return *rt->err == FSA_OK;
 }
 
 static const uint16_t fsa_sys_port_rule_gidx[] = { 0U, 0U, 0U, 1U, 2U, 3U, 4U, 5U, 6U };
@@ -127,12 +138,12 @@ static const int16_t fsa_sys_port_se_bkt[3][8] = {
     { -1, 1, 2, 3, 4, 5, 6, 7 },
     { 8, -1, -1, -1, -1, -1, -1, -1 },
 };
-static void fsa_sys_port_eval_bucket(const fsa_sys_port_machine_t *m, const fsa_val_t *ev, fsa_arena_t *arena, uint32_t saved_used, const uint16_t *rlist, int n, int *match, int *count, int *err) {
+static void fsa_sys_port_eval_bucket(const fsa_sys_port_machine_t *m, const fsa_val_t *ev, uint32_t saved_used, const uint16_t *rlist, int n, int *match, int *count, const fsa_rt_ctx_t *rt) {
     (void)count;
     for (int i = 0; i < n; i++) {
         uint16_t r = rlist[i];
-        arena->used = saved_used;
-        if (fsa_sys_port_eval_guard(m, ev, (int)fsa_sys_port_rule_gidx[r], arena, err)) {
+        rt->arena->used = saved_used;
+        if (fsa_sys_port_eval_guard(m, ev, (int)fsa_sys_port_rule_gidx[r], rt)) {
 #if FSA_SYS_PORT_CHECK_CONFLICTS
             *match = (int)r;
             (*count)++;
@@ -144,50 +155,51 @@ static void fsa_sys_port_eval_bucket(const fsa_sys_port_machine_t *m, const fsa_
     }
 }
 
-static int fsa_sys_port_fire(fsa_sys_port_machine_t *m, int event, const fsa_val_t *ev, int expiring, fsa_arena_t *arena, fsa_sys_port_emit_fn on_emit, void *ctx, int *last_rule_out, int *err) {
+static int fsa_sys_port_fire(fsa_sys_port_machine_t *m, int event, const fsa_val_t *ev, int expiring, fsa_sys_port_emit_fn on_emit, void *ctx, int *last_rule_out, const fsa_rt_ctx_t *rt) {
     (void)event; (void)ev; (void)on_emit; (void)ctx; (void)last_rule_out;
     int match = -1;
     int count = 0;
     int handled = 0;
     (void)count;
-    uint32_t saved_used = arena->used;
+    uint32_t saved_used = rt->arena->used;
     if (!handled && m->state >= 0 && m->state < 3 && event >= 0 && event < 8) {
         int16_t bid = fsa_sys_port_se_bkt[m->state][event];
         if (bid >= 0) {
-            fsa_sys_port_eval_bucket(m, ev, arena, saved_used, &fsa_sys_port_bkt_rules[fsa_sys_port_bkt_off[bid]], (int)fsa_sys_port_bkt_len[bid], &match, &count, err);
+            fsa_sys_port_eval_bucket(m, ev, saved_used, &fsa_sys_port_bkt_rules[fsa_sys_port_bkt_off[bid]], (int)fsa_sys_port_bkt_len[bid], &match, &count, rt);
         }
     }
-    if (*err) return 0;
+    if (*rt->err) return 0;
 #if FSA_SYS_PORT_CHECK_CONFLICTS
-    if (count != 1) { *err = count ? FSA_ERR_CONFLICT : FSA_ERR_UNCOVERED; return 0; }
+    if (count != 1) { *rt->err = count ? FSA_ERR_CONFLICT : FSA_ERR_UNCOVERED; return 0; }
 #else
-    if (match < 0) { *err = FSA_ERR_UNCOVERED; return 0; }
+    if (match < 0) { *rt->err = FSA_ERR_UNCOVERED; return 0; }
 #endif
     (void)expiring;
     if (last_rule_out) *last_rule_out = match;
-    arena->used = saved_used;
-    return fsa_sys_port_run_action(m, ev, (int)fsa_sys_port_rule_aidx[match], (int)fsa_sys_port_rule_to_state[match], arena, on_emit, ctx, err);
+    rt->arena->used = saved_used;
+    return fsa_sys_port_run_action(m, ev, (int)fsa_sys_port_rule_aidx[match], (int)fsa_sys_port_rule_to_state[match], on_emit, ctx, rt);
 }
 
 int64_t fsa_sys_port_next_due_ms(const fsa_sys_port_machine_t *m) {
     (void)m; return -1;
 }
 
-static int fsa_sys_port_advance_one(fsa_sys_port_machine_t *m, int64_t at_ms, fsa_arena_t *arena, fsa_sys_port_emit_fn on_emit, void *ctx, int *last_rule_out, int *err) {
-    if (at_ms < m->now_ms) { *err = FSA_ERR_NONMONOTONIC; return -1; }
-    (void)arena; (void)on_emit; (void)ctx; (void)last_rule_out; (void)err;
+static int fsa_sys_port_advance_one(fsa_sys_port_machine_t *m, int64_t at_ms, fsa_sys_port_emit_fn on_emit, void *ctx, int *last_rule_out, const fsa_rt_ctx_t *rt) {
+    if (at_ms < m->now_ms) { *rt->err = FSA_ERR_NONMONOTONIC; return -1; }
+    (void)on_emit; (void)ctx; (void)last_rule_out; (void)rt;
     m->now_ms = at_ms;
     return 0;
 }
 
-static int fsa_sys_port_advance(fsa_sys_port_machine_t *m, int64_t at_ms, fsa_arena_t *arena, fsa_sys_port_emit_fn on_emit, void *ctx, int *err) {
-    return fsa_sys_port_advance_one(m, at_ms, arena, on_emit, ctx, NULL, err) >= 0;
+static int fsa_sys_port_advance(fsa_sys_port_machine_t *m, int64_t at_ms, fsa_sys_port_emit_fn on_emit, void *ctx, const fsa_rt_ctx_t *rt) {
+    return fsa_sys_port_advance_one(m, at_ms, on_emit, ctx, NULL, rt) >= 0;
 }
 
 int fsa_sys_port_step_ws(fsa_sys_port_machine_t *m, int64_t now_ms, int event, const fsa_val_t *args, int nargs, fsa_sys_port_emit_fn on_emit, void *ctx, fsa_arena_t *arena, fsa_sys_port_machine_t *saved_buf, int *last_rule_out) {
     int err = FSA_OK;
     fsa_val_t ev_norm[1];
     if (!m || !arena || !arena->buf) return -FSA_ERR_INVALID_ARG;
+    fsa_rt_ctx_t rt = { arena, &err, FSA_SYS_PORT_BYTE_CAP };
 #if FSA_SYS_PORT_ATOMIC_ROLLBACK
     if (!saved_buf) return -FSA_ERR_INVALID_ARG;
 #endif
@@ -200,14 +212,14 @@ int fsa_sys_port_step_ws(fsa_sys_port_machine_t *m, int64_t now_ms, int event, c
 #else
     (void)saved_buf;
 #endif
-    if (!fsa_sys_port_advance(m, now_ms, arena, on_emit, ctx, &err)) goto fail;
+    if (!fsa_sys_port_advance(m, now_ms, on_emit, ctx, &rt)) goto fail;
     arena->used = 0U;
     if (event >= 0) {
-        if (!fsa_sys_port_fire(m, event, ev_norm, -1, arena, on_emit, ctx, last_rule_out, &err)) goto fail;
+        if (!fsa_sys_port_fire(m, event, ev_norm, -1, on_emit, ctx, last_rule_out, &rt)) goto fail;
     }
 #if FSA_SYS_PORT_CHECK_INVARIANTS
     else {
-        if (!fsa_sys_port_check_inv_err(m, arena, &err)) goto fail;
+        if (!fsa_sys_port_check_inv_err(m, &rt)) goto fail;
     }
 #endif
     return FSA_OK;
@@ -221,6 +233,7 @@ fail:
 int fsa_sys_port_tick_one_ws(fsa_sys_port_machine_t *m, int64_t up_to_ms, fsa_sys_port_emit_fn on_emit, void *ctx, fsa_arena_t *arena, fsa_sys_port_machine_t *saved_buf, int *last_rule_out) {
     int err = FSA_OK;
     if (!m || !arena || !arena->buf) return -FSA_ERR_INVALID_ARG;
+    fsa_rt_ctx_t rt = { arena, &err, FSA_SYS_PORT_BYTE_CAP };
     if (last_rule_out) *last_rule_out = -1;
 #if FSA_SYS_PORT_ATOMIC_ROLLBACK
     if (!saved_buf) return -FSA_ERR_INVALID_ARG;
@@ -228,7 +241,7 @@ int fsa_sys_port_tick_one_ws(fsa_sys_port_machine_t *m, int64_t up_to_ms, fsa_sy
 #else
     (void)saved_buf;
 #endif
-    int rc = fsa_sys_port_advance_one(m, up_to_ms, arena, on_emit, ctx, last_rule_out, &err);
+    int rc = fsa_sys_port_advance_one(m, up_to_ms, on_emit, ctx, last_rule_out, &rt);
     if (rc < 0) {
 #if FSA_SYS_PORT_ATOMIC_ROLLBACK
         *m = *saved_buf;

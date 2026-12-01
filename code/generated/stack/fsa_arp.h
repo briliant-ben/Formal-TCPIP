@@ -98,7 +98,9 @@ typedef struct fsa_arp_machine {
 typedef void (*fsa_arp_emit_fn)(void *ctx, int msg_id, const fsa_val_t *fields, int nfields);
 
 int fsa_arp_init(fsa_arp_machine_t *m);
+#if FSA_ARP_CHECK_INVARIANTS || !defined(FSA_SYSTEM_MODULE)
 int fsa_arp_check_invariants(const fsa_arp_machine_t *m);
+#endif
 int64_t fsa_arp_next_due_ms(const fsa_arp_machine_t *m);
 int fsa_arp_step_ws(fsa_arp_machine_t *m, int64_t now_ms, int event, const fsa_val_t *args, int nargs, fsa_arp_emit_fn on_emit, void *ctx, fsa_arena_t *arena, fsa_arp_machine_t *saved_buf, int *last_rule_out);
 int fsa_arp_tick_one_ws(fsa_arp_machine_t *m, int64_t up_to_ms, fsa_arp_emit_fn on_emit, void *ctx, fsa_arena_t *arena, fsa_arp_machine_t *saved_buf, int *last_rule_out);

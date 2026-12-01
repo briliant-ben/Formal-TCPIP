@@ -23,6 +23,9 @@ jobs:
           if command -v tcpdump >/dev/null 2>&1; then
             tcpdump -nn -r /tmp/tcpip-ci-live/live-capture.pcap 2>&1 | tee -a case-tests.log
           fi
+      - name: Annotate standalone-case failure tail
+        if: failure()
+        run: tail -n 25 case-tests.log 2>/dev/null | sed 's/^/::error::/' || true
       - name: Preserve actual result
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
@@ -140,6 +143,9 @@ jobs:
           echo '```text' >> "$GITHUB_STEP_SUMMARY"
           tail -n 120 stack-c99.log >> "$GITHUB_STEP_SUMMARY" 2>/dev/null || echo "(no stack-c99.log)" >> "$GITHUB_STEP_SUMMARY"
           echo '```' >> "$GITHUB_STEP_SUMMARY"
+      - name: Annotate tcpip-stack-c99 failure tail
+        if: failure()
+        run: tail -n 25 stack-c99.log 2>/dev/null | sed 's/^/::error::/' || true
       - name: Upload generated stack logs & PCAP artifacts
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02

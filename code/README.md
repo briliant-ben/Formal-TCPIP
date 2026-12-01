@@ -5,10 +5,10 @@
 [generated/stack/](generated/stack/) is generated directly from
 `model/tcpip-stack-system.json` and the 10 IR `0.6` models via `Formal-Spec-Agent`
 `system-codegen` (`fsa-system-v1` + `c99-lib-v1`), pinned in
-[stack_framework.json](stack_framework.json) (`a11c5e860d0e8552332caf42a0ba9f305bad889e`):
+[stack_framework.json](stack_framework.json) (`ba31499af2aa0b55d3134c3a6f317534e7923047`):
 
 - `fsa_lib_runtime.h` + `tcpip_stack.{h,c}`: shared runtime primitives, static inter-module event bus, slot allocators, and software-architecture hooks.
-- `fsa_{sys_port,frame_pool,stack_actor,eth_ip,arp,reass,udp,tcp,dhcp,dns}.{h,c}`: generated C99 state machines (`84,490 B` / `82.51 KiB` total `-Os` `.text` across all 11 `.o` files).
+- `fsa_{sys_port,frame_pool,stack_actor,eth_ip,arp,reass,udp,tcp,dhcp,dns}.{h,c}`: generated C99 state machines (`73,378 B` / `71.66 KiB` arm64 and `86,304 B` / `84.28 KiB` x86_64 total `-Os` `__TEXT` across all 11 `.o` files).
 - [host_runtime.h](host_runtime.h) & [host_runtime.c](host_runtime.c): thin protocol-agnostic OS/wire/PCAP adapter supporting `FSA_HOST_NO_SYS=1`, POSIX `pthread` actor mode (`FSA_HOST_NO_SYS=0`), and `FSA_HOST_FREERTOS`.
 
 ```sh

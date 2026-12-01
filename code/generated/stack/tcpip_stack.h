@@ -112,70 +112,263 @@ int tcpip_stack_init(tcpip_stack_system_t *sys, tcpip_stack_host_output_fn on_ou
 int tcpip_stack_shutdown(tcpip_stack_system_t *sys, int64_t now_ms);
 int tcpip_stack_tick(tcpip_stack_system_t *sys, int64_t now_ms);
 int64_t tcpip_stack_next_due_ms(const tcpip_stack_system_t *sys);
+int tcpip_stack_run_ep(tcpip_stack_system_t *sys, int64_t now_ms, int hook_kind, int mod_id, int slot, int event, const fsa_val_t *args, int nargs);
 
-int tcpip_stack_alloc_sys_port(tcpip_stack_system_t *sys);
-int tcpip_stack_get_sys_port_state(const tcpip_stack_system_t *sys, int slot);
-int64_t tcpip_stack_get_sys_port_var_int(const tcpip_stack_system_t *sys, int slot, int var_idx);
-int tcpip_stack_alloc_frame_pool(tcpip_stack_system_t *sys);
-int tcpip_stack_get_frame_pool_state(const tcpip_stack_system_t *sys, int slot);
-int64_t tcpip_stack_get_frame_pool_var_int(const tcpip_stack_system_t *sys, int slot, int var_idx);
-int tcpip_stack_alloc_stack_actor(tcpip_stack_system_t *sys);
-int tcpip_stack_get_stack_actor_state(const tcpip_stack_system_t *sys, int slot);
-int64_t tcpip_stack_get_stack_actor_var_int(const tcpip_stack_system_t *sys, int slot, int var_idx);
-int tcpip_stack_alloc_eth_ipv4_icmp(tcpip_stack_system_t *sys);
-int tcpip_stack_get_eth_ipv4_icmp_state(const tcpip_stack_system_t *sys, int slot);
-int64_t tcpip_stack_get_eth_ipv4_icmp_var_int(const tcpip_stack_system_t *sys, int slot, int var_idx);
-uint16_t tcpip_stack_get_eth_ipv4_icmp_var_bytes(const tcpip_stack_system_t *sys, int slot, int bvar_idx, uint8_t *dst, uint16_t cap);
-int tcpip_stack_alloc_arp_neighbor(tcpip_stack_system_t *sys);
-int tcpip_stack_get_arp_neighbor_state(const tcpip_stack_system_t *sys, int slot);
-int64_t tcpip_stack_get_arp_neighbor_var_int(const tcpip_stack_system_t *sys, int slot, int var_idx);
-uint16_t tcpip_stack_get_arp_neighbor_var_bytes(const tcpip_stack_system_t *sys, int slot, int bvar_idx, uint8_t *dst, uint16_t cap);
-int tcpip_stack_alloc_ipv4_reass(tcpip_stack_system_t *sys);
-int tcpip_stack_get_ipv4_reass_state(const tcpip_stack_system_t *sys, int slot);
-int64_t tcpip_stack_get_ipv4_reass_var_int(const tcpip_stack_system_t *sys, int slot, int var_idx);
-uint16_t tcpip_stack_get_ipv4_reass_var_bytes(const tcpip_stack_system_t *sys, int slot, int bvar_idx, uint8_t *dst, uint16_t cap);
-int tcpip_stack_alloc_udp_endpoint(tcpip_stack_system_t *sys);
-int tcpip_stack_get_udp_endpoint_state(const tcpip_stack_system_t *sys, int slot);
-int64_t tcpip_stack_get_udp_endpoint_var_int(const tcpip_stack_system_t *sys, int slot, int var_idx);
-uint16_t tcpip_stack_get_udp_endpoint_var_bytes(const tcpip_stack_system_t *sys, int slot, int bvar_idx, uint8_t *dst, uint16_t cap);
-int tcpip_stack_alloc_tcp_connection(tcpip_stack_system_t *sys);
-int tcpip_stack_get_tcp_connection_state(const tcpip_stack_system_t *sys, int slot);
-int64_t tcpip_stack_get_tcp_connection_var_int(const tcpip_stack_system_t *sys, int slot, int var_idx);
-uint16_t tcpip_stack_get_tcp_connection_var_bytes(const tcpip_stack_system_t *sys, int slot, int bvar_idx, uint8_t *dst, uint16_t cap);
-int tcpip_stack_alloc_dhcpv4_client(tcpip_stack_system_t *sys);
-int tcpip_stack_get_dhcpv4_client_state(const tcpip_stack_system_t *sys, int slot);
-int64_t tcpip_stack_get_dhcpv4_client_var_int(const tcpip_stack_system_t *sys, int slot, int var_idx);
-uint16_t tcpip_stack_get_dhcpv4_client_var_bytes(const tcpip_stack_system_t *sys, int slot, int bvar_idx, uint8_t *dst, uint16_t cap);
-int tcpip_stack_alloc_dns_resolver(tcpip_stack_system_t *sys);
-int tcpip_stack_get_dns_resolver_state(const tcpip_stack_system_t *sys, int slot);
-int64_t tcpip_stack_get_dns_resolver_var_int(const tcpip_stack_system_t *sys, int slot, int var_idx);
-uint16_t tcpip_stack_get_dns_resolver_var_bytes(const tcpip_stack_system_t *sys, int slot, int bvar_idx, uint8_t *dst, uint16_t cap);
+static inline uint16_t tcpip_stack_copy_bytes(const uint8_t *src, uint16_t len, uint8_t *dst, uint16_t cap) {
+    uint16_t n = len < cap ? len : cap;
+    if (dst && n > 0U) memcpy(dst, src, n);
+    return n;
+}
 
-int tcpip_stack_init_if(tcpip_stack_system_t *sys, int64_t now_ms, const uint8_t *ip_ptr, uint16_t ip_len, const uint8_t *mask_ptr, uint16_t mask_len, const uint8_t *gw_ptr, uint16_t gw_len, const uint8_t *mac_ptr, uint16_t mac_len, int64_t mtu);
-int tcpip_stack_rx_frame(tcpip_stack_system_t *sys, int64_t now_ms, const uint8_t *frame_ptr, uint16_t frame_len);
-int tcpip_stack_tx_ip(tcpip_stack_system_t *sys, int64_t now_ms, const uint8_t *src_ip_ptr, uint16_t src_ip_len, const uint8_t *dst_ip_ptr, uint16_t dst_ip_len, int64_t proto, const uint8_t *payload_ptr, uint16_t payload_len);
-int tcpip_stack_udp_bind(tcpip_stack_system_t *sys, int64_t now_ms, int slot, const uint8_t *local_ip_ptr, uint16_t local_ip_len, int64_t local_port);
-int tcpip_stack_udp_connect(tcpip_stack_system_t *sys, int64_t now_ms, int slot, const uint8_t *remote_ip_ptr, uint16_t remote_ip_len, int64_t remote_port);
-int tcpip_stack_udp_sendto(tcpip_stack_system_t *sys, int64_t now_ms, int slot, const uint8_t *src_ip_ptr, uint16_t src_ip_len, const uint8_t *dst_ip_ptr, uint16_t dst_ip_len, int64_t dst_port, const uint8_t *data_ptr, uint16_t data_len);
-int tcpip_stack_udp_send(tcpip_stack_system_t *sys, int64_t now_ms, int slot, const uint8_t *src_ip_ptr, uint16_t src_ip_len, const uint8_t *data_ptr, uint16_t data_len);
-int tcpip_stack_udp_close(tcpip_stack_system_t *sys, int64_t now_ms, int slot);
-int tcpip_stack_tcp_listen(tcpip_stack_system_t *sys, int64_t now_ms, int slot, const uint8_t *local_ip_ptr, uint16_t local_ip_len, int64_t local_port);
-int tcpip_stack_tcp_connect(tcpip_stack_system_t *sys, int64_t now_ms, int slot, const uint8_t *local_ip_ptr, uint16_t local_ip_len, int64_t local_port, const uint8_t *remote_ip_ptr, uint16_t remote_ip_len, int64_t remote_port, uint32_t iss);
-int tcpip_stack_tcp_send(tcpip_stack_system_t *sys, int64_t now_ms, int slot, const uint8_t *data_ptr, uint16_t data_len);
-int tcpip_stack_tcp_pump(tcpip_stack_system_t *sys, int64_t now_ms, int slot);
-int tcpip_stack_tcp_recved(tcpip_stack_system_t *sys, int64_t now_ms, int slot, int64_t len);
-int tcpip_stack_tcp_close(tcpip_stack_system_t *sys, int64_t now_ms, int slot);
-int tcpip_stack_tcp_abort(tcpip_stack_system_t *sys, int64_t now_ms, int slot);
-int tcpip_stack_dhcp_start(tcpip_stack_system_t *sys, int64_t now_ms, const uint8_t *mac_ptr, uint16_t mac_len, int64_t xid);
-int tcpip_stack_dns_resolve(tcpip_stack_system_t *sys, int64_t now_ms, int slot, const uint8_t *src_ip_ptr, uint16_t src_ip_len, const uint8_t *server_ip_ptr, uint16_t server_ip_len, const uint8_t *qname_wire_ptr, uint16_t qname_wire_len, int64_t txid);
-int tcpip_stack_pool_alloc(tcpip_stack_system_t *sys, int64_t now_ms);
-int tcpip_stack_pool_free(tcpip_stack_system_t *sys, int64_t now_ms);
-int tcpip_stack_pool_reset(tcpip_stack_system_t *sys, int64_t now_ms);
-int tcpip_stack_port_sem_alloc(tcpip_stack_system_t *sys, int64_t now_ms);
-int tcpip_stack_port_sem_free(tcpip_stack_system_t *sys, int64_t now_ms);
-int tcpip_stack_port_mbox_alloc(tcpip_stack_system_t *sys, int64_t now_ms);
-int tcpip_stack_port_mbox_free(tcpip_stack_system_t *sys, int64_t now_ms);
-int tcpip_stack_port_thread_spawn(tcpip_stack_system_t *sys, int64_t now_ms);
-int tcpip_stack_port_thread_join(tcpip_stack_system_t *sys, int64_t now_ms);
+static inline int tcpip_stack_alloc_sys_port(tcpip_stack_system_t *sys) {
+    (void)sys; return 0;
+}
+static inline int tcpip_stack_get_sys_port_state(const tcpip_stack_system_t *sys, int slot) {
+    if (!sys || slot < 0 || slot >= 1) return -1;
+    return sys->m_sys_port[slot].state;
+}
+static inline int64_t tcpip_stack_get_sys_port_var_int(const tcpip_stack_system_t *sys, int slot, int var_idx) {
+    if (!sys || slot < 0 || slot >= 1 || var_idx < 0 || var_idx >= FSA_SYS_PORT_NUM_SCALAR_VARS) return 0;
+    return sys->m_sys_port[slot].v[var_idx];
+}
+static inline int tcpip_stack_alloc_frame_pool(tcpip_stack_system_t *sys) {
+    (void)sys; return 0;
+}
+static inline int tcpip_stack_get_frame_pool_state(const tcpip_stack_system_t *sys, int slot) {
+    if (!sys || slot < 0 || slot >= 1) return -1;
+    return sys->m_frame_pool[slot].state;
+}
+static inline int64_t tcpip_stack_get_frame_pool_var_int(const tcpip_stack_system_t *sys, int slot, int var_idx) {
+    if (!sys || slot < 0 || slot >= 1 || var_idx < 0 || var_idx >= FSA_FRAME_POOL_NUM_SCALAR_VARS) return 0;
+    return sys->m_frame_pool[slot].v[var_idx];
+}
+static inline int tcpip_stack_alloc_stack_actor(tcpip_stack_system_t *sys) {
+    (void)sys; return 0;
+}
+static inline int tcpip_stack_get_stack_actor_state(const tcpip_stack_system_t *sys, int slot) {
+    if (!sys || slot < 0 || slot >= 1) return -1;
+    return sys->m_stack_actor[slot].state;
+}
+static inline int64_t tcpip_stack_get_stack_actor_var_int(const tcpip_stack_system_t *sys, int slot, int var_idx) {
+    if (!sys || slot < 0 || slot >= 1 || var_idx < 0 || var_idx >= FSA_STACK_ACTOR_NUM_SCALAR_VARS) return 0;
+    return sys->m_stack_actor[slot].v[var_idx];
+}
+static inline int tcpip_stack_alloc_eth_ipv4_icmp(tcpip_stack_system_t *sys) {
+    (void)sys; return 0;
+}
+static inline int tcpip_stack_get_eth_ipv4_icmp_state(const tcpip_stack_system_t *sys, int slot) {
+    if (!sys || slot < 0 || slot >= 1) return -1;
+    return sys->m_eth_ipv4_icmp[slot].state;
+}
+static inline int64_t tcpip_stack_get_eth_ipv4_icmp_var_int(const tcpip_stack_system_t *sys, int slot, int var_idx) {
+    if (!sys || slot < 0 || slot >= 1 || var_idx < 0 || var_idx >= FSA_ETH_IP_NUM_SCALAR_VARS) return 0;
+    return sys->m_eth_ipv4_icmp[slot].v[var_idx];
+}
+static inline uint16_t tcpip_stack_get_eth_ipv4_icmp_var_bytes(const tcpip_stack_system_t *sys, int slot, int bvar_idx, uint8_t *dst, uint16_t cap) {
+    if (!sys || slot < 0 || slot >= 1 || bvar_idx < 0 || bvar_idx >= FSA_ETH_IP_NUM_BYTE_VARS) return 0U;
+    return tcpip_stack_copy_bytes(sys->m_eth_ipv4_icmp[slot].bdata[bvar_idx], sys->m_eth_ipv4_icmp[slot].blen[bvar_idx], dst, cap);
+}
+static inline int tcpip_stack_alloc_arp_neighbor(tcpip_stack_system_t *sys) {
+    if (!sys) return -1;
+    for (int i = 0; i < 16; i++) {
+        if (sys->m_arp_neighbor[i].state == FSA_ARP_STATE_FREE) return i;
+    }
+    return -1;
+}
+static inline int tcpip_stack_get_arp_neighbor_state(const tcpip_stack_system_t *sys, int slot) {
+    if (!sys || slot < 0 || slot >= 16) return -1;
+    return sys->m_arp_neighbor[slot].state;
+}
+static inline int64_t tcpip_stack_get_arp_neighbor_var_int(const tcpip_stack_system_t *sys, int slot, int var_idx) {
+    if (!sys || slot < 0 || slot >= 16 || var_idx < 0 || var_idx >= FSA_ARP_NUM_SCALAR_VARS) return 0;
+    return sys->m_arp_neighbor[slot].v[var_idx];
+}
+static inline uint16_t tcpip_stack_get_arp_neighbor_var_bytes(const tcpip_stack_system_t *sys, int slot, int bvar_idx, uint8_t *dst, uint16_t cap) {
+    if (!sys || slot < 0 || slot >= 16 || bvar_idx < 0 || bvar_idx >= FSA_ARP_NUM_BYTE_VARS) return 0U;
+    return tcpip_stack_copy_bytes(sys->m_arp_neighbor[slot].bdata[bvar_idx], sys->m_arp_neighbor[slot].blen[bvar_idx], dst, cap);
+}
+static inline int tcpip_stack_alloc_ipv4_reass(tcpip_stack_system_t *sys) {
+    if (!sys) return -1;
+    for (int i = 0; i < 4; i++) {
+        if (sys->m_ipv4_reass[i].state == FSA_REASS_STATE_IDLE) return i;
+    }
+    return -1;
+}
+static inline int tcpip_stack_get_ipv4_reass_state(const tcpip_stack_system_t *sys, int slot) {
+    if (!sys || slot < 0 || slot >= 4) return -1;
+    return sys->m_ipv4_reass[slot].state;
+}
+static inline int64_t tcpip_stack_get_ipv4_reass_var_int(const tcpip_stack_system_t *sys, int slot, int var_idx) {
+    if (!sys || slot < 0 || slot >= 4 || var_idx < 0 || var_idx >= FSA_REASS_NUM_SCALAR_VARS) return 0;
+    return sys->m_ipv4_reass[slot].v[var_idx];
+}
+static inline uint16_t tcpip_stack_get_ipv4_reass_var_bytes(const tcpip_stack_system_t *sys, int slot, int bvar_idx, uint8_t *dst, uint16_t cap) {
+    if (!sys || slot < 0 || slot >= 4 || bvar_idx < 0 || bvar_idx >= FSA_REASS_NUM_BYTE_VARS) return 0U;
+    return tcpip_stack_copy_bytes(sys->m_ipv4_reass[slot].bdata[bvar_idx], sys->m_ipv4_reass[slot].blen[bvar_idx], dst, cap);
+}
+static inline int tcpip_stack_alloc_udp_endpoint(tcpip_stack_system_t *sys) {
+    if (!sys) return -1;
+    for (int i = 0; i < 16; i++) {
+        if (sys->m_udp_endpoint[i].state == FSA_UDP_STATE_UNBOUND) return i;
+    }
+    return -1;
+}
+static inline int tcpip_stack_get_udp_endpoint_state(const tcpip_stack_system_t *sys, int slot) {
+    if (!sys || slot < 0 || slot >= 16) return -1;
+    return sys->m_udp_endpoint[slot].state;
+}
+static inline int64_t tcpip_stack_get_udp_endpoint_var_int(const tcpip_stack_system_t *sys, int slot, int var_idx) {
+    if (!sys || slot < 0 || slot >= 16 || var_idx < 0 || var_idx >= FSA_UDP_NUM_SCALAR_VARS) return 0;
+    return sys->m_udp_endpoint[slot].v[var_idx];
+}
+static inline uint16_t tcpip_stack_get_udp_endpoint_var_bytes(const tcpip_stack_system_t *sys, int slot, int bvar_idx, uint8_t *dst, uint16_t cap) {
+    if (!sys || slot < 0 || slot >= 16 || bvar_idx < 0 || bvar_idx >= FSA_UDP_NUM_BYTE_VARS) return 0U;
+    return tcpip_stack_copy_bytes(sys->m_udp_endpoint[slot].bdata[bvar_idx], sys->m_udp_endpoint[slot].blen[bvar_idx], dst, cap);
+}
+static inline int tcpip_stack_alloc_tcp_connection(tcpip_stack_system_t *sys) {
+    if (!sys) return -1;
+    for (int i = 0; i < 12; i++) {
+        if (sys->m_tcp_connection[i].state == FSA_TCP_STATE_CLOSED) return i;
+    }
+    return -1;
+}
+static inline int tcpip_stack_get_tcp_connection_state(const tcpip_stack_system_t *sys, int slot) {
+    if (!sys || slot < 0 || slot >= 12) return -1;
+    return sys->m_tcp_connection[slot].state;
+}
+static inline int64_t tcpip_stack_get_tcp_connection_var_int(const tcpip_stack_system_t *sys, int slot, int var_idx) {
+    if (!sys || slot < 0 || slot >= 12 || var_idx < 0 || var_idx >= FSA_TCP_NUM_SCALAR_VARS) return 0;
+    return sys->m_tcp_connection[slot].v[var_idx];
+}
+static inline uint16_t tcpip_stack_get_tcp_connection_var_bytes(const tcpip_stack_system_t *sys, int slot, int bvar_idx, uint8_t *dst, uint16_t cap) {
+    if (!sys || slot < 0 || slot >= 12 || bvar_idx < 0 || bvar_idx >= FSA_TCP_NUM_BYTE_VARS) return 0U;
+    return tcpip_stack_copy_bytes(sys->m_tcp_connection[slot].bdata[bvar_idx], sys->m_tcp_connection[slot].blen[bvar_idx], dst, cap);
+}
+static inline int tcpip_stack_alloc_dhcpv4_client(tcpip_stack_system_t *sys) {
+    (void)sys; return 0;
+}
+static inline int tcpip_stack_get_dhcpv4_client_state(const tcpip_stack_system_t *sys, int slot) {
+    if (!sys || slot < 0 || slot >= 1) return -1;
+    return sys->m_dhcpv4_client[slot].state;
+}
+static inline int64_t tcpip_stack_get_dhcpv4_client_var_int(const tcpip_stack_system_t *sys, int slot, int var_idx) {
+    if (!sys || slot < 0 || slot >= 1 || var_idx < 0 || var_idx >= FSA_DHCP_NUM_SCALAR_VARS) return 0;
+    return sys->m_dhcpv4_client[slot].v[var_idx];
+}
+static inline uint16_t tcpip_stack_get_dhcpv4_client_var_bytes(const tcpip_stack_system_t *sys, int slot, int bvar_idx, uint8_t *dst, uint16_t cap) {
+    if (!sys || slot < 0 || slot >= 1 || bvar_idx < 0 || bvar_idx >= FSA_DHCP_NUM_BYTE_VARS) return 0U;
+    return tcpip_stack_copy_bytes(sys->m_dhcpv4_client[slot].bdata[bvar_idx], sys->m_dhcpv4_client[slot].blen[bvar_idx], dst, cap);
+}
+static inline int tcpip_stack_alloc_dns_resolver(tcpip_stack_system_t *sys) {
+    if (!sys) return -1;
+    for (int i = 0; i < 4; i++) {
+        if (sys->m_dns_resolver[i].state == FSA_DNS_STATE_IDLE) return i;
+    }
+    return -1;
+}
+static inline int tcpip_stack_get_dns_resolver_state(const tcpip_stack_system_t *sys, int slot) {
+    if (!sys || slot < 0 || slot >= 4) return -1;
+    return sys->m_dns_resolver[slot].state;
+}
+static inline int64_t tcpip_stack_get_dns_resolver_var_int(const tcpip_stack_system_t *sys, int slot, int var_idx) {
+    if (!sys || slot < 0 || slot >= 4 || var_idx < 0 || var_idx >= FSA_DNS_NUM_SCALAR_VARS) return 0;
+    return sys->m_dns_resolver[slot].v[var_idx];
+}
+static inline uint16_t tcpip_stack_get_dns_resolver_var_bytes(const tcpip_stack_system_t *sys, int slot, int bvar_idx, uint8_t *dst, uint16_t cap) {
+    if (!sys || slot < 0 || slot >= 4 || bvar_idx < 0 || bvar_idx >= FSA_DNS_NUM_BYTE_VARS) return 0U;
+    return tcpip_stack_copy_bytes(sys->m_dns_resolver[slot].bdata[bvar_idx], sys->m_dns_resolver[slot].blen[bvar_idx], dst, cap);
+}
+
+static inline int tcpip_stack_init_if(tcpip_stack_system_t *sys, int64_t now_ms, const uint8_t *ip_ptr, uint16_t ip_len, const uint8_t *mask_ptr, uint16_t mask_len, const uint8_t *gw_ptr, uint16_t gw_len, const uint8_t *mac_ptr, uint16_t mac_len, int64_t mtu) {
+    fsa_val_t args[5] = { fsa_val_bytes(ip_ptr, ip_len), fsa_val_bytes(mask_ptr, mask_len), fsa_val_bytes(gw_ptr, gw_len), fsa_val_bytes(mac_ptr, mac_len), fsa_val_int(mtu) };
+    return tcpip_stack_run_ep(sys, now_ms, 2, TCPIP_STACK_MOD_ETH_IPV4_ICMP, 0, FSA_ETH_IP_EV_CFG_INIT_IF, args, 5);
+}
+static inline int tcpip_stack_rx_frame(tcpip_stack_system_t *sys, int64_t now_ms, const uint8_t *frame_ptr, uint16_t frame_len) {
+    fsa_val_t args[1] = { fsa_val_bytes(frame_ptr, frame_len) };
+    return tcpip_stack_run_ep(sys, now_ms, 1, TCPIP_STACK_MOD_ETH_IPV4_ICMP, 0, FSA_ETH_IP_EV_NET_RX_FRAME, args, 1);
+}
+static inline int tcpip_stack_tx_ip(tcpip_stack_system_t *sys, int64_t now_ms, const uint8_t *src_ip_ptr, uint16_t src_ip_len, const uint8_t *dst_ip_ptr, uint16_t dst_ip_len, int64_t proto, const uint8_t *payload_ptr, uint16_t payload_len) {
+    fsa_val_t args[4] = { fsa_val_bytes(src_ip_ptr, src_ip_len), fsa_val_bytes(dst_ip_ptr, dst_ip_len), fsa_val_int(proto), fsa_val_bytes(payload_ptr, payload_len) };
+    return tcpip_stack_run_ep(sys, now_ms, 2, TCPIP_STACK_MOD_ETH_IPV4_ICMP, 0, FSA_ETH_IP_EV_L3_TX_IP, args, 4);
+}
+static inline int tcpip_stack_udp_bind(tcpip_stack_system_t *sys, int64_t now_ms, int slot, const uint8_t *local_ip_ptr, uint16_t local_ip_len, int64_t local_port) {
+    fsa_val_t args[2] = { fsa_val_bytes(local_ip_ptr, local_ip_len), fsa_val_int(local_port) };
+    return tcpip_stack_run_ep(sys, now_ms, 2, TCPIP_STACK_MOD_UDP_ENDPOINT, slot, FSA_UDP_EV_APP_BIND, args, 2);
+}
+static inline int tcpip_stack_udp_connect(tcpip_stack_system_t *sys, int64_t now_ms, int slot, const uint8_t *remote_ip_ptr, uint16_t remote_ip_len, int64_t remote_port) {
+    fsa_val_t args[2] = { fsa_val_bytes(remote_ip_ptr, remote_ip_len), fsa_val_int(remote_port) };
+    return tcpip_stack_run_ep(sys, now_ms, 2, TCPIP_STACK_MOD_UDP_ENDPOINT, slot, FSA_UDP_EV_APP_CONNECT, args, 2);
+}
+static inline int tcpip_stack_udp_sendto(tcpip_stack_system_t *sys, int64_t now_ms, int slot, const uint8_t *src_ip_ptr, uint16_t src_ip_len, const uint8_t *dst_ip_ptr, uint16_t dst_ip_len, int64_t dst_port, const uint8_t *data_ptr, uint16_t data_len) {
+    fsa_val_t args[4] = { fsa_val_bytes(src_ip_ptr, src_ip_len), fsa_val_bytes(dst_ip_ptr, dst_ip_len), fsa_val_int(dst_port), fsa_val_bytes(data_ptr, data_len) };
+    return tcpip_stack_run_ep(sys, now_ms, 2, TCPIP_STACK_MOD_UDP_ENDPOINT, slot, FSA_UDP_EV_APP_SENDTO, args, 4);
+}
+static inline int tcpip_stack_udp_send(tcpip_stack_system_t *sys, int64_t now_ms, int slot, const uint8_t *src_ip_ptr, uint16_t src_ip_len, const uint8_t *data_ptr, uint16_t data_len) {
+    fsa_val_t args[2] = { fsa_val_bytes(src_ip_ptr, src_ip_len), fsa_val_bytes(data_ptr, data_len) };
+    return tcpip_stack_run_ep(sys, now_ms, 2, TCPIP_STACK_MOD_UDP_ENDPOINT, slot, FSA_UDP_EV_APP_SEND, args, 2);
+}
+static inline int tcpip_stack_udp_close(tcpip_stack_system_t *sys, int64_t now_ms, int slot) {
+    return tcpip_stack_run_ep(sys, now_ms, 2, TCPIP_STACK_MOD_UDP_ENDPOINT, slot, FSA_UDP_EV_APP_CLOSE, NULL, 0);
+}
+static inline int tcpip_stack_tcp_listen(tcpip_stack_system_t *sys, int64_t now_ms, int slot, const uint8_t *local_ip_ptr, uint16_t local_ip_len, int64_t local_port) {
+    fsa_val_t args[2] = { fsa_val_bytes(local_ip_ptr, local_ip_len), fsa_val_int(local_port) };
+    return tcpip_stack_run_ep(sys, now_ms, 2, TCPIP_STACK_MOD_TCP_CONNECTION, slot, FSA_TCP_EV_APP_LISTEN, args, 2);
+}
+static inline int tcpip_stack_tcp_connect(tcpip_stack_system_t *sys, int64_t now_ms, int slot, const uint8_t *local_ip_ptr, uint16_t local_ip_len, int64_t local_port, const uint8_t *remote_ip_ptr, uint16_t remote_ip_len, int64_t remote_port, uint32_t iss) {
+    fsa_val_t args[5] = { fsa_val_bytes(local_ip_ptr, local_ip_len), fsa_val_int(local_port), fsa_val_bytes(remote_ip_ptr, remote_ip_len), fsa_val_int(remote_port), fsa_val_seq32(iss) };
+    return tcpip_stack_run_ep(sys, now_ms, 2, TCPIP_STACK_MOD_TCP_CONNECTION, slot, FSA_TCP_EV_APP_CONNECT, args, 5);
+}
+static inline int tcpip_stack_tcp_send(tcpip_stack_system_t *sys, int64_t now_ms, int slot, const uint8_t *data_ptr, uint16_t data_len) {
+    fsa_val_t args[1] = { fsa_val_bytes(data_ptr, data_len) };
+    return tcpip_stack_run_ep(sys, now_ms, 2, TCPIP_STACK_MOD_TCP_CONNECTION, slot, FSA_TCP_EV_APP_SEND, args, 1);
+}
+static inline int tcpip_stack_tcp_pump(tcpip_stack_system_t *sys, int64_t now_ms, int slot) {
+    return tcpip_stack_run_ep(sys, now_ms, 2, TCPIP_STACK_MOD_TCP_CONNECTION, slot, FSA_TCP_EV_APP_PUMP, NULL, 0);
+}
+static inline int tcpip_stack_tcp_recved(tcpip_stack_system_t *sys, int64_t now_ms, int slot, int64_t len) {
+    fsa_val_t args[1] = { fsa_val_int(len) };
+    return tcpip_stack_run_ep(sys, now_ms, 2, TCPIP_STACK_MOD_TCP_CONNECTION, slot, FSA_TCP_EV_APP_RECVED, args, 1);
+}
+static inline int tcpip_stack_tcp_close(tcpip_stack_system_t *sys, int64_t now_ms, int slot) {
+    return tcpip_stack_run_ep(sys, now_ms, 2, TCPIP_STACK_MOD_TCP_CONNECTION, slot, FSA_TCP_EV_APP_CLOSE, NULL, 0);
+}
+static inline int tcpip_stack_tcp_abort(tcpip_stack_system_t *sys, int64_t now_ms, int slot) {
+    return tcpip_stack_run_ep(sys, now_ms, 2, TCPIP_STACK_MOD_TCP_CONNECTION, slot, FSA_TCP_EV_APP_ABORT, NULL, 0);
+}
+static inline int tcpip_stack_dhcp_start(tcpip_stack_system_t *sys, int64_t now_ms, const uint8_t *mac_ptr, uint16_t mac_len, int64_t xid) {
+    fsa_val_t args[2] = { fsa_val_bytes(mac_ptr, mac_len), fsa_val_int(xid) };
+    return tcpip_stack_run_ep(sys, now_ms, 2, TCPIP_STACK_MOD_DHCPV4_CLIENT, 0, FSA_DHCP_EV_DHCP_START, args, 2);
+}
+static inline int tcpip_stack_dns_resolve(tcpip_stack_system_t *sys, int64_t now_ms, int slot, const uint8_t *src_ip_ptr, uint16_t src_ip_len, const uint8_t *server_ip_ptr, uint16_t server_ip_len, const uint8_t *qname_wire_ptr, uint16_t qname_wire_len, int64_t txid) {
+    fsa_val_t args[4] = { fsa_val_bytes(src_ip_ptr, src_ip_len), fsa_val_bytes(server_ip_ptr, server_ip_len), fsa_val_bytes(qname_wire_ptr, qname_wire_len), fsa_val_int(txid) };
+    return tcpip_stack_run_ep(sys, now_ms, 2, TCPIP_STACK_MOD_DNS_RESOLVER, slot, FSA_DNS_EV_DNS_RESOLVE, args, 4);
+}
+static inline int tcpip_stack_pool_alloc(tcpip_stack_system_t *sys, int64_t now_ms) {
+    return tcpip_stack_run_ep(sys, now_ms, 0, TCPIP_STACK_MOD_FRAME_POOL, 0, FSA_FRAME_POOL_EV_POOL_ALLOC, NULL, 0);
+}
+static inline int tcpip_stack_pool_free(tcpip_stack_system_t *sys, int64_t now_ms) {
+    return tcpip_stack_run_ep(sys, now_ms, 0, TCPIP_STACK_MOD_FRAME_POOL, 0, FSA_FRAME_POOL_EV_POOL_FREE, NULL, 0);
+}
+static inline int tcpip_stack_pool_reset(tcpip_stack_system_t *sys, int64_t now_ms) {
+    return tcpip_stack_run_ep(sys, now_ms, 0, TCPIP_STACK_MOD_FRAME_POOL, 0, FSA_FRAME_POOL_EV_POOL_RESET, NULL, 0);
+}
+static inline int tcpip_stack_port_sem_alloc(tcpip_stack_system_t *sys, int64_t now_ms) {
+    return tcpip_stack_run_ep(sys, now_ms, 0, TCPIP_STACK_MOD_SYS_PORT, 0, FSA_SYS_PORT_EV_PORT_SEM_ALLOC, NULL, 0);
+}
+static inline int tcpip_stack_port_sem_free(tcpip_stack_system_t *sys, int64_t now_ms) {
+    return tcpip_stack_run_ep(sys, now_ms, 0, TCPIP_STACK_MOD_SYS_PORT, 0, FSA_SYS_PORT_EV_PORT_SEM_FREE, NULL, 0);
+}
+static inline int tcpip_stack_port_mbox_alloc(tcpip_stack_system_t *sys, int64_t now_ms) {
+    return tcpip_stack_run_ep(sys, now_ms, 0, TCPIP_STACK_MOD_SYS_PORT, 0, FSA_SYS_PORT_EV_PORT_MBOX_ALLOC, NULL, 0);
+}
+static inline int tcpip_stack_port_mbox_free(tcpip_stack_system_t *sys, int64_t now_ms) {
+    return tcpip_stack_run_ep(sys, now_ms, 0, TCPIP_STACK_MOD_SYS_PORT, 0, FSA_SYS_PORT_EV_PORT_MBOX_FREE, NULL, 0);
+}
+static inline int tcpip_stack_port_thread_spawn(tcpip_stack_system_t *sys, int64_t now_ms) {
+    return tcpip_stack_run_ep(sys, now_ms, 0, TCPIP_STACK_MOD_SYS_PORT, 0, FSA_SYS_PORT_EV_PORT_THREAD_SPAWN, NULL, 0);
+}
+static inline int tcpip_stack_port_thread_join(tcpip_stack_system_t *sys, int64_t now_ms) {
+    return tcpip_stack_run_ep(sys, now_ms, 0, TCPIP_STACK_MOD_SYS_PORT, 0, FSA_SYS_PORT_EV_PORT_THREAD_JOIN, NULL, 0);
+}
 
 #endif /* TCPIP_STACK_SYSTEM_H */

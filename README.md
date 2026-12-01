@@ -25,7 +25,7 @@ demo/     Live socket + PCAP capture demos (live_demo.py, stack_demo.py), stack_
 
 ## Lean 4.35.0 Formal Verification (10 Stack Modules + v1)
 
-Every module in `model/{arch,stack}/` passes `Formal-Spec-Agent`'s `lean-timed-check` (`status: checked_timed_dispatch_contract`) under Lean `4.35.0` (`formal/stack/check_stack.py`, pinned in `formal/stack/framework.json` to `a11c5e860d0e8552332caf42a0ba9f305bad889e`) with **zero `sorry`** and standard Lean axioms (`propext`, `Classical.choice`, `Quot.sound`) only:
+Every module in `model/{arch,stack}/` passes `Formal-Spec-Agent`'s `lean-timed-check` (`status: checked_timed_dispatch_contract`) under Lean `4.35.0` (`formal/stack/check_stack.py`, pinned in `formal/stack/framework.json` to `ba31499af2aa0b55d3134c3a6f317534e7923047`) with **zero `sorry`** and standard Lean axioms (`propext`, `Classical.choice`, `Quot.sound`) only:
 
 | Layer | Module | Generated Prefix | States | Raw Firings | Conflict Groups |
 |---|---|---|---:|---:|---:|
@@ -45,27 +45,27 @@ Every module in `model/{arch,stack}/` passes `Formal-Spec-Agent`'s `lean-timed-c
 
 ## Measured Code Footprint & `-O2` Throughput
 
-Measured on Apple Clang arm64 (`-std=c99 -Wall -Wextra -Werror -Wsign-compare -Wtype-limits`):
+Measured on Apple Clang arm64 (with `-arch x86_64` cross-check = `86,304 B` / `84.28 KiB` Mach-O `__TEXT`, `81,806 B` / `79.89 KiB` pure `__text`) under `-std=c99 -Wall -Wextra -Werror -Wsign-compare -Wtype-limits`:
 
-### Generated `-Os` `.text` / `__TEXT` Breakdown (`84,490 B` / `82.51 KiB` <= `90 KiB` budget)
+### Generated `-Os` `.text` / `__TEXT` Breakdown (`73,378 B` / `71.66 KiB` <= `90 KiB` budget)
 
 | Object | `-Os` Code Bytes | Object | `-Os` Code Bytes |
 |---|---:|---|---:|
-| `fsa_tcp.o` | `22,346 B` | `fsa_arp.o` | `5,022 B` |
-| `fsa_eth_ip.o` | `16,695 B` | `fsa_udp.o` | `2,890 B` |
-| `tcpip_stack.o` | `15,098 B` | `fsa_sys_port.o` | `1,108 B` |
-| `fsa_dhcp.o` | `8,331 B` | `fsa_stack_actor.o` | `998 B` |
-| `fsa_dns.o` | `5,802 B` | `fsa_frame_pool.o` | `856 B` |
-| `fsa_reass.o` | `5,344 B` | **Total (11 `.o`)** | **`84,490 B` (`82.51 KiB`)** |
+| `fsa_tcp.o` | `20,882 B` | `fsa_arp.o` | `4,850 B` |
+| `fsa_eth_ip.o` | `14,446 B` | `fsa_udp.o` | `2,354 B` |
+| `tcpip_stack.o` | `10,918 B` | `fsa_sys_port.o` | `1,096 B` |
+| `fsa_dhcp.o` | `7,104 B` | `fsa_stack_actor.o` | `1,002 B` |
+| `fsa_dns.o` | `5,066 B` | `fsa_frame_pool.o` | `800 B` |
+| `fsa_reass.o` | `4,860 B` | **Total (11 `.o`)** | **`73,378 B` (`71.66 KiB`)** |
 
 ### End-to-End `-O2` Benchmark (`make stack-bench`)
 
 | Benchmark | Measured Result |
 |---|---:|
-| Generated runtime RFC 1071 checksum (`1460 B` × `200,000`) | **9,910.8 MiB/s** |
-| End-to-end UDP datagram TX + RX (`1400 B` × `20,000`) | **573.2 kpps** (**6,420.2 Mbps**) |
-| End-to-end TCP bulk transfer (`8 MiB` stream) | **3,135.9 Mbps** |
-| End-to-end TCP `64 B` ping-pong loopback RTT | **5.00 µs / iter** |
+| Generated runtime RFC 1071 checksum (`1460 B` × `200,000`) | **10,771.4 MiB/s** |
+| End-to-end UDP datagram TX + RX (`1400 B` × `20,000`) | **568.1 kpps** (**6,362.4 Mbps**) |
+| End-to-end TCP bulk transfer (`8 MiB` stream) | **2,968.0 Mbps** |
+| End-to-end TCP `64 B` ping-pong loopback RTT | **5.33 µs / iter** |
 
 ---
 

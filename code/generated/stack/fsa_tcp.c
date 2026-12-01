@@ -34,403 +34,543 @@ static const uint8_t fsa_tcp_event_kinds[13][13] = {
 static const int fsa_tcp_timer_events[4] = { 9, 10, 11, 12 };
 static const char *const fsa_tcp_timer_names[4] = { "rtx_timer", "delack_timer", "persist_timer", "tw_timer" };
 
-static fsa_slice_t fsa_tcp_expr_0(const fsa_tcp_machine_t *m, const fsa_val_t *ev, fsa_arena_t *arena, int *err) {
-    (void)m; (void)ev; (void)arena; (void)err;
-    return fsa_concat(arena, fsa_slice_make(m->bdata[2], m->blen[2]), ev[0].bytes, FSA_TCP_BYTE_CAP, err);
+static int64_t fsa_tcp_expr_0(const fsa_tcp_machine_t *m, const fsa_val_t *ev, const fsa_rt_ctx_t *rt) {
+    (void)m; (void)ev; (void)rt;
+    return ((int64_t)(fsa_slice_make(m->bdata[2], m->blen[2])).len);
 }
-static fsa_slice_t fsa_tcp_expr_5(const fsa_tcp_machine_t *m, const fsa_val_t *ev, fsa_arena_t *arena, int *err) {
-    (void)m; (void)ev; (void)arena; (void)err;
-    return fsa_slice_sub(fsa_slice_make(m->bdata[2], m->blen[2]), INT64_C(0), INT64_C(1), FSA_TCP_BYTE_CAP, err);
+static int64_t fsa_tcp_expr_1(const fsa_tcp_machine_t *m, const fsa_val_t *ev, const fsa_rt_ctx_t *rt) {
+    (void)m; (void)ev; (void)rt;
+    return ((int64_t)(fsa_slice_make(m->bdata[3], m->blen[3])).len);
 }
-static int64_t fsa_tcp_expr_11(const fsa_tcp_machine_t *m, const fsa_val_t *ev, fsa_arena_t *arena, int *err) {
-    (void)m; (void)ev; (void)arena; (void)err;
-    return (!(((int64_t)(fsa_slice_make(m->bdata[2], m->blen[2])).len) <= INT64_C(0)));
+static fsa_slice_t fsa_tcp_expr_2(const fsa_tcp_machine_t *m, const fsa_val_t *ev, const fsa_rt_ctx_t *rt) {
+    (void)m; (void)ev; (void)rt;
+    return fsa_rt_cat(rt, fsa_slice_make(m->bdata[2], m->blen[2]), ev[0].bytes);
 }
-static int64_t fsa_tcp_expr_12(const fsa_tcp_machine_t *m, const fsa_val_t *ev, fsa_arena_t *arena, int *err) {
-    (void)m; (void)ev; (void)arena; (void)err;
-    return fsa_add(((int64_t)(fsa_slice_make(m->bdata[2], m->blen[2])).len), ((int64_t)(ev[0].bytes).len), err);
+static fsa_slice_t fsa_tcp_expr_7(const fsa_tcp_machine_t *m, const fsa_val_t *ev, const fsa_rt_ctx_t *rt) {
+    (void)m; (void)ev; (void)rt;
+    return fsa_rt_slice(rt, fsa_slice_make(m->bdata[2], m->blen[2]), INT64_C(0), INT64_C(1));
 }
-static fsa_slice_t fsa_tcp_expr_13(const fsa_tcp_machine_t *m, const fsa_val_t *ev, fsa_arena_t *arena, int *err) {
-    (void)m; (void)ev; (void)arena; (void)err;
+static int64_t fsa_tcp_expr_8(const fsa_tcp_machine_t *m, const fsa_val_t *ev, const fsa_rt_ctx_t *rt) {
+    (void)m; (void)ev; (void)rt;
+    return (((int64_t)(ev[12].bytes).len) <= INT64_C(1460));
+}
+static int64_t fsa_tcp_expr_9(const fsa_tcp_machine_t *m, const fsa_val_t *ev, const fsa_rt_ctx_t *rt) {
+    (void)m; (void)ev; (void)rt;
+    return fsa_min(((int64_t)(ev[12].bytes).len), m->v[11]);
+}
+static int64_t fsa_tcp_expr_14(const fsa_tcp_machine_t *m, const fsa_val_t *ev, const fsa_rt_ctx_t *rt) {
+    (void)m; (void)ev; (void)rt;
+    return fsa_seq_add(m->v[5], ((int64_t)(ev[0].bytes).len));
+}
+static int64_t fsa_tcp_expr_15(const fsa_tcp_machine_t *m, const fsa_val_t *ev, const fsa_rt_ctx_t *rt) {
+    (void)m; (void)ev; (void)rt;
+    return (!(((int64_t)(ev[12].bytes).len) <= INT64_C(0)));
+}
+static int64_t fsa_tcp_expr_16(const fsa_tcp_machine_t *m, const fsa_val_t *ev, const fsa_rt_ctx_t *rt) {
+    (void)m; (void)ev; (void)rt;
+    return fsa_min(INT64_C(60000), fsa_rt_mul(rt, m->v[14], INT64_C(2)));
+}
+static int64_t fsa_tcp_expr_17(const fsa_tcp_machine_t *m, const fsa_val_t *ev, const fsa_rt_ctx_t *rt) {
+    (void)m; (void)ev; (void)rt;
+    return fsa_min(INT64_C(8192), fsa_rt_add(rt, m->v[11], ev[0].i64));
+}
+static int64_t fsa_tcp_expr_18(const fsa_tcp_machine_t *m, const fsa_val_t *ev, const fsa_rt_ctx_t *rt) {
+    (void)m; (void)ev; (void)rt;
+    return fsa_rt_add(rt, fsa_tcp_expr_0(m, ev, rt), ((int64_t)(ev[0].bytes).len));
+}
+static fsa_slice_t fsa_tcp_expr_19(const fsa_tcp_machine_t *m, const fsa_val_t *ev, const fsa_rt_ctx_t *rt) {
+    (void)m; (void)ev; (void)rt;
     return ((m->v[17] == INT64_C(1)) ? fsa_slice_make(NULL, 0U) : fsa_slice_make(m->bdata[3], m->blen[3]));
 }
-static fsa_slice_t fsa_tcp_expr_15(const fsa_tcp_machine_t *m, const fsa_val_t *ev, fsa_arena_t *arena, int *err) {
-    (void)m; (void)ev; (void)arena; (void)err;
-    return fsa_slice_sub(fsa_tcp_expr_0(m, ev, arena, err), INT64_C(0), INT64_C(8192), FSA_TCP_BYTE_CAP, err);
+static fsa_slice_t fsa_tcp_expr_21(const fsa_tcp_machine_t *m, const fsa_val_t *ev, const fsa_rt_ctx_t *rt) {
+    (void)m; (void)ev; (void)rt;
+    return fsa_rt_slice(rt, fsa_tcp_expr_2(m, ev, rt), INT64_C(0), INT64_C(8192));
 }
-static int64_t fsa_tcp_expr_16(const fsa_tcp_machine_t *m, const fsa_val_t *ev, fsa_arena_t *arena, int *err) {
-    (void)m; (void)ev; (void)arena; (void)err;
-    return fsa_sub(((int64_t)(fsa_slice_make(m->bdata[2], m->blen[2])).len), fsa_seq_dist(m->v[3], m->v[4]), err);
+static int64_t fsa_tcp_expr_22(const fsa_tcp_machine_t *m, const fsa_val_t *ev, const fsa_rt_ctx_t *rt) {
+    (void)m; (void)ev; (void)rt;
+    return (ev[9].i64 ? fsa_min(INT64_C(65535), ev[10].i64) : m->v[10]);
 }
-static fsa_slice_t fsa_tcp_expr_19(const fsa_tcp_machine_t *m, const fsa_val_t *ev, fsa_arena_t *arena, int *err) {
-    (void)m; (void)ev; (void)arena; (void)err;
-    return fsa_slice_sub(fsa_slice_make(m->bdata[2], m->blen[2]), INT64_C(0), fsa_min(m->v[9], ((int64_t)(fsa_slice_make(m->bdata[2], m->blen[2])).len)), FSA_TCP_BYTE_CAP, err);
+static int64_t fsa_tcp_expr_24(const fsa_tcp_machine_t *m, const fsa_val_t *ev, const fsa_rt_ctx_t *rt) {
+    (void)m; (void)ev; (void)rt;
+    return (fsa_seq_lt(m->v[4], m->v[3]) ? m->v[3] : m->v[4]);
 }
-static int64_t fsa_tcp_expr_20(const fsa_tcp_machine_t *m, const fsa_val_t *ev, fsa_arena_t *arena, int *err) {
-    (void)m; (void)ev; (void)arena; (void)err;
-    return (m->v[19] && (!(m->v[18] <= ((int64_t)(fsa_slice_make(m->bdata[2], m->blen[2])).len))));
+static int64_t fsa_tcp_expr_28(const fsa_tcp_machine_t *m, const fsa_val_t *ev, const fsa_rt_ctx_t *rt) {
+    (void)m; (void)ev; (void)rt;
+    return fsa_rt_sub(rt, fsa_tcp_expr_0(m, ev, rt), fsa_seq_dist(m->v[3], m->v[4]));
 }
-static int64_t fsa_tcp_expr_21(const fsa_tcp_machine_t *m, const fsa_val_t *ev, fsa_arena_t *arena, int *err) {
-    (void)m; (void)ev; (void)arena; (void)err;
-    return fsa_add(((int64_t)(fsa_slice_make(m->bdata[2], m->blen[2])).len), (m->v[19] ? INT64_C(1) : INT64_C(0)), err);
+static int64_t fsa_tcp_expr_29(const fsa_tcp_machine_t *m, const fsa_val_t *ev, const fsa_rt_ctx_t *rt) {
+    (void)m; (void)ev; (void)rt;
+    return fsa_rt_sub(rt, m->v[11], fsa_tcp_expr_9(m, ev, rt));
 }
-static int64_t fsa_tcp_expr_25(const fsa_tcp_machine_t *m, const fsa_val_t *ev, fsa_arena_t *arena, int *err) {
-    (void)m; (void)ev; (void)arena; (void)err;
-    return (((int64_t)(fsa_tcp_expr_0(m, ev, arena, err)).len) <= fsa_seq_dist(m->v[3], m->v[4]));
+static int64_t fsa_tcp_expr_30(const fsa_tcp_machine_t *m, const fsa_val_t *ev, const fsa_rt_ctx_t *rt) {
+    (void)m; (void)ev; (void)rt;
+    return fsa_seq_add(ev[4].i64, fsa_tcp_expr_9(m, ev, rt));
 }
-static int64_t fsa_tcp_expr_26(const fsa_tcp_machine_t *m, const fsa_val_t *ev, fsa_arena_t *arena, int *err) {
-    (void)m; (void)ev; (void)arena; (void)err;
-    return (fsa_seq_add(ev[4].i64, fsa_min(((int64_t)(ev[12].bytes).len), m->v[11])) == m->v[22]);
+static fsa_slice_t fsa_tcp_expr_32(const fsa_tcp_machine_t *m, const fsa_val_t *ev, const fsa_rt_ctx_t *rt) {
+    (void)m; (void)ev; (void)rt;
+    return fsa_rt_slice(rt, fsa_slice_make(m->bdata[2], m->blen[2]), INT64_C(0), fsa_min(m->v[9], fsa_tcp_expr_0(m, ev, rt)));
 }
-static int64_t fsa_tcp_expr_27(const fsa_tcp_machine_t *m, const fsa_val_t *ev, fsa_arena_t *arena, int *err) {
-    (void)m; (void)ev; (void)arena; (void)err;
+static int64_t fsa_tcp_expr_33(const fsa_tcp_machine_t *m, const fsa_val_t *ev, const fsa_rt_ctx_t *rt) {
+    (void)m; (void)ev; (void)rt;
+    return ((!(m->v[18] <= INT64_C(0))) ? INT64_C(0) : m->v[15]);
+}
+static int64_t fsa_tcp_expr_34(const fsa_tcp_machine_t *m, const fsa_val_t *ev, const fsa_rt_ctx_t *rt) {
+    (void)m; (void)ev; (void)rt;
+    return ((!(m->v[18] <= INT64_C(0))) ? INT64_C(250) : m->v[14]);
+}
+static int64_t fsa_tcp_expr_35(const fsa_tcp_machine_t *m, const fsa_val_t *ev, const fsa_rt_ctx_t *rt) {
+    (void)m; (void)ev; (void)rt;
+    return ((!(m->v[18] <= INT64_C(0))) ? ev[5].i64 : m->v[3]);
+}
+static int64_t fsa_tcp_expr_36(const fsa_tcp_machine_t *m, const fsa_val_t *ev, const fsa_rt_ctx_t *rt) {
+    (void)m; (void)ev; (void)rt;
+    return (fsa_seq_dist(m->v[3], m->v[4]) >= fsa_min(m->v[10], m->v[12]));
+}
+static int64_t fsa_tcp_expr_37(const fsa_tcp_machine_t *m, const fsa_val_t *ev, const fsa_rt_ctx_t *rt) {
+    (void)m; (void)ev; (void)rt;
+    return (m->v[19] && (!(m->v[18] <= fsa_tcp_expr_0(m, ev, rt))));
+}
+static int64_t fsa_tcp_expr_38(const fsa_tcp_machine_t *m, const fsa_val_t *ev, const fsa_rt_ctx_t *rt) {
+    (void)m; (void)ev; (void)rt;
+    return fsa_rt_add(rt, fsa_tcp_expr_0(m, ev, rt), (m->v[19] ? INT64_C(1) : INT64_C(0)));
+}
+static int64_t fsa_tcp_expr_41(const fsa_tcp_machine_t *m, const fsa_val_t *ev, const fsa_rt_ctx_t *rt) {
+    (void)m; (void)ev; (void)rt;
+    return fsa_rt_sub(rt, fsa_min(m->v[10], m->v[12]), fsa_seq_dist(m->v[3], m->v[4]));
+}
+static int64_t fsa_tcp_expr_42(const fsa_tcp_machine_t *m, const fsa_val_t *ev, const fsa_rt_ctx_t *rt) {
+    (void)m; (void)ev; (void)rt;
+    return (((int64_t)(fsa_tcp_expr_2(m, ev, rt)).len) <= fsa_seq_dist(m->v[3], m->v[4]));
+}
+static int64_t fsa_tcp_expr_43(const fsa_tcp_machine_t *m, const fsa_val_t *ev, const fsa_rt_ctx_t *rt) {
+    (void)m; (void)ev; (void)rt;
     return (fsa_seq_comparable(ev[4].i64, m->v[6]) && (!fsa_seq_le(ev[4].i64, m->v[6])));
 }
-static int64_t fsa_tcp_expr_28(const fsa_tcp_machine_t *m, const fsa_val_t *ev, fsa_arena_t *arena, int *err) {
-    (void)m; (void)ev; (void)arena; (void)err;
+static int64_t fsa_tcp_expr_44(const fsa_tcp_machine_t *m, const fsa_val_t *ev, const fsa_rt_ctx_t *rt) {
+    (void)m; (void)ev; (void)rt;
     return (fsa_seq_comparable(ev[5].i64, m->v[3]) && (!fsa_seq_le(ev[5].i64, m->v[3])));
 }
-static int64_t fsa_tcp_expr_30(const fsa_tcp_machine_t *m, const fsa_val_t *ev, fsa_arena_t *arena, int *err) {
-    (void)m; (void)ev; (void)arena; (void)err;
-    return fsa_min(m->v[12], (ev[9].i64 ? fsa_min(INT64_C(65535), ev[10].i64) : m->v[10]));
-}
-static int64_t fsa_tcp_expr_32(const fsa_tcp_machine_t *m, const fsa_val_t *ev, fsa_arena_t *arena, int *err) {
-    (void)m; (void)ev; (void)arena; (void)err;
-    return fsa_sub(((int64_t)(fsa_tcp_expr_0(m, ev, arena, err)).len), fsa_seq_dist(m->v[3], m->v[4]), err);
-}
-static fsa_slice_t fsa_tcp_expr_33(const fsa_tcp_machine_t *m, const fsa_val_t *ev, fsa_arena_t *arena, int *err) {
-    (void)m; (void)ev; (void)arena; (void)err;
-    return fsa_pack16be(arena, fsa_tcp_expr_30(m, ev, arena, err), FSA_TCP_BYTE_CAP, err);
-}
-static int64_t fsa_tcp_expr_35(const fsa_tcp_machine_t *m, const fsa_val_t *ev, fsa_arena_t *arena, int *err) {
-    (void)m; (void)ev; (void)arena; (void)err;
-    return ((!(m->v[15] >= INT64_C(8))) && (((int64_t)(fsa_slice_make(m->bdata[2], m->blen[2])).len) == INT64_C(0)));
-}
-static int64_t fsa_tcp_expr_36(const fsa_tcp_machine_t *m, const fsa_val_t *ev, fsa_arena_t *arena, int *err) {
-    (void)m; (void)ev; (void)arena; (void)err;
-    return fsa_min(((int64_t)(fsa_slice_make(m->bdata[3], m->blen[3])).len), fsa_sub(m->v[11], fsa_min(((int64_t)(ev[12].bytes).len), m->v[11]), err));
-}
-static int64_t fsa_tcp_expr_41(const fsa_tcp_machine_t *m, const fsa_val_t *ev, fsa_arena_t *arena, int *err) {
-    (void)m; (void)ev; (void)arena; (void)err;
-    return fsa_seq_le(ev[5].i64, fsa_seq_add(m->v[3], fsa_tcp_expr_21(m, ev, arena, err)));
-}
-static int64_t fsa_tcp_expr_42(const fsa_tcp_machine_t *m, const fsa_val_t *ev, fsa_arena_t *arena, int *err) {
-    (void)m; (void)ev; (void)arena; (void)err;
-    return fsa_slice_at_or_zero(fsa_tcp_expr_33(m, ev, arena, err), INT64_C(0), FSA_TCP_BYTE_CAP, err);
-}
-static int64_t fsa_tcp_expr_43(const fsa_tcp_machine_t *m, const fsa_val_t *ev, fsa_arena_t *arena, int *err) {
-    (void)m; (void)ev; (void)arena; (void)err;
-    return fsa_slice_at_or_zero(fsa_tcp_expr_33(m, ev, arena, err), INT64_C(1), FSA_TCP_BYTE_CAP, err);
-}
-static int64_t fsa_tcp_expr_44(const fsa_tcp_machine_t *m, const fsa_val_t *ev, fsa_arena_t *arena, int *err) {
-    (void)m; (void)ev; (void)arena; (void)err;
-    return fsa_sub(((int64_t)(fsa_slice_make(m->bdata[2], m->blen[2])).len), fsa_seq_dist(m->v[3], (fsa_seq_lt(m->v[4], m->v[3]) ? m->v[3] : m->v[4])), err);
-}
-static int64_t fsa_tcp_expr_45(const fsa_tcp_machine_t *m, const fsa_val_t *ev, fsa_arena_t *arena, int *err) {
-    (void)m; (void)ev; (void)arena; (void)err;
-    return ((!(m->v[11] >= m->v[9])) && (fsa_min(INT64_C(8192), fsa_add(m->v[11], ev[0].i64, err)) >= m->v[9]));
-}
-static int64_t fsa_tcp_expr_47(const fsa_tcp_machine_t *m, const fsa_val_t *ev, fsa_arena_t *arena, int *err) {
-    (void)m; (void)ev; (void)arena; (void)err;
-    return fsa_sub(fsa_min(m->v[10], m->v[12]), fsa_seq_dist(m->v[3], (fsa_seq_lt(m->v[4], m->v[3]) ? m->v[3] : m->v[4])), err);
-}
-static int64_t fsa_tcp_expr_48(const fsa_tcp_machine_t *m, const fsa_val_t *ev, fsa_arena_t *arena, int *err) {
-    (void)m; (void)ev; (void)arena; (void)err;
-    return ((!(((int64_t)(ev[0].bytes).len) <= INT64_C(0))) && (fsa_tcp_expr_12(m, ev, arena, err) <= INT64_C(8192)));
-}
-static int64_t fsa_tcp_expr_49(const fsa_tcp_machine_t *m, const fsa_val_t *ev, fsa_arena_t *arena, int *err) {
-    (void)m; (void)ev; (void)arena; (void)err;
-    return ((m->v[20] && fsa_tcp_expr_26(m, ev, arena, err)) ? INT64_C(1) : INT64_C(0));
-}
-static fsa_slice_t fsa_tcp_expr_50(const fsa_tcp_machine_t *m, const fsa_val_t *ev, fsa_arena_t *arena, int *err) {
-    (void)m; (void)ev; (void)arena; (void)err;
-    return fsa_pack16be(arena, fsa_mul(fsa_tcp_expr_43(m, ev, arena, err), INT64_C(128), err), FSA_TCP_BYTE_CAP, err);
-}
-static int64_t fsa_tcp_expr_51(const fsa_tcp_machine_t *m, const fsa_val_t *ev, fsa_arena_t *arena, int *err) {
-    (void)m; (void)ev; (void)arena; (void)err;
-    return ((!((m->v[10] == INT64_C(0)) && fsa_tcp_expr_11(m, ev, arena, err))) && (m->v[15] >= INT64_C(8)));
-}
-static int64_t fsa_tcp_expr_52(const fsa_tcp_machine_t *m, const fsa_val_t *ev, fsa_arena_t *arena, int *err) {
-    (void)m; (void)ev; (void)arena; (void)err;
-    return ((!(ev[11].i64 <= INT64_C(0))) ? fsa_min(INT64_C(1460), ((INT64_C(536) >= ev[11].i64) ? INT64_C(536) : ev[11].i64)) : INT64_C(1460));
-}
-static int64_t fsa_tcp_expr_54(const fsa_tcp_machine_t *m, const fsa_val_t *ev, fsa_arena_t *arena, int *err) {
-    (void)m; (void)ev; (void)arena; (void)err;
-    return (ev[6].i64 || ((m->v[20] && fsa_tcp_expr_26(m, ev, arena, err)) && m->v[21]));
-}
-static int64_t fsa_tcp_expr_55(const fsa_tcp_machine_t *m, const fsa_val_t *ev, fsa_arena_t *arena, int *err) {
-    (void)m; (void)ev; (void)arena; (void)err;
-    return fsa_min(fsa_sub(fsa_min(m->v[10], m->v[12]), fsa_seq_dist(m->v[3], m->v[4]), err), fsa_tcp_expr_16(m, ev, arena, err));
-}
-static int64_t fsa_tcp_expr_57(const fsa_tcp_machine_t *m, const fsa_val_t *ev, fsa_arena_t *arena, int *err) {
-    (void)m; (void)ev; (void)arena; (void)err;
-    return ((!((m->v[10] == INT64_C(0)) && fsa_tcp_expr_11(m, ev, arena, err))) && (!(m->v[15] >= INT64_C(8))));
-}
-static int64_t fsa_tcp_expr_58(const fsa_tcp_machine_t *m, const fsa_val_t *ev, fsa_arena_t *arena, int *err) {
-    (void)m; (void)ev; (void)arena; (void)err;
-    return ((!(((int64_t)(fsa_slice_make(m->bdata[2], m->blen[2])).len) <= fsa_seq_dist(m->v[3], m->v[4]))) && (!(fsa_seq_dist(m->v[3], m->v[4]) >= fsa_min(m->v[10], m->v[12]))));
-}
-static int64_t fsa_tcp_expr_60(const fsa_tcp_machine_t *m, const fsa_val_t *ev, fsa_arena_t *arena, int *err) {
-    (void)m; (void)ev; (void)arena; (void)err;
-    return fsa_min(fsa_sub(fsa_min(m->v[10], m->v[12]), fsa_seq_dist(m->v[3], m->v[4]), err), fsa_tcp_expr_32(m, ev, arena, err));
-}
-static int64_t fsa_tcp_expr_61(const fsa_tcp_machine_t *m, const fsa_val_t *ev, fsa_arena_t *arena, int *err) {
-    (void)m; (void)ev; (void)arena; (void)err;
-    return fsa_slice_at_or_zero(fsa_tcp_expr_50(m, ev, arena, err), INT64_C(0), FSA_TCP_BYTE_CAP, err);
-}
-static int64_t fsa_tcp_expr_62(const fsa_tcp_machine_t *m, const fsa_val_t *ev, fsa_arena_t *arena, int *err) {
-    (void)m; (void)ev; (void)arena; (void)err;
-    return ((!fsa_tcp_expr_25(m, ev, arena, err)) && (!(fsa_seq_dist(m->v[3], m->v[4]) >= fsa_min(m->v[10], m->v[12]))));
-}
-static int64_t fsa_tcp_expr_64(const fsa_tcp_machine_t *m, const fsa_val_t *ev, fsa_arena_t *arena, int *err) {
-    (void)m; (void)ev; (void)arena; (void)err;
-    return ((((!ev[8].i64) && (!ev[7].i64)) && fsa_tcp_expr_27(m, ev, arena, err)) && (!(((int64_t)(ev[12].bytes).len) <= INT64_C(0))));
-}
-static fsa_slice_t fsa_tcp_expr_65(const fsa_tcp_machine_t *m, const fsa_val_t *ev, fsa_arena_t *arena, int *err) {
-    (void)m; (void)ev; (void)arena; (void)err;
-    return fsa_slice_sub(fsa_slice_make(m->bdata[2], m->blen[2]), fsa_seq_dist(m->v[3], m->v[4]), fsa_min(m->v[9], fsa_tcp_expr_55(m, ev, arena, err)), FSA_TCP_BYTE_CAP, err);
-}
-static int64_t fsa_tcp_expr_66(const fsa_tcp_machine_t *m, const fsa_val_t *ev, fsa_arena_t *arena, int *err) {
-    (void)m; (void)ev; (void)arena; (void)err;
-    return ((m->v[20] && fsa_tcp_expr_26(m, ev, arena, err)) ? fsa_tcp_expr_36(m, ev, arena, err) : INT64_C(0));
-}
-static int64_t fsa_tcp_expr_67(const fsa_tcp_machine_t *m, const fsa_val_t *ev, fsa_arena_t *arena, int *err) {
-    (void)m; (void)ev; (void)arena; (void)err;
-    return ((ev[9].i64 && fsa_tcp_expr_28(m, ev, arena, err)) && fsa_tcp_expr_41(m, ev, arena, err));
-}
-static int64_t fsa_tcp_expr_71(const fsa_tcp_machine_t *m, const fsa_val_t *ev, fsa_arena_t *arena, int *err) {
-    (void)m; (void)ev; (void)arena; (void)err;
-    return ((((!ev[8].i64) && (!ev[7].i64)) && (ev[4].i64 == m->v[6])) && fsa_tcp_expr_54(m, ev, arena, err));
-}
-static int64_t fsa_tcp_expr_72(const fsa_tcp_machine_t *m, const fsa_val_t *ev, fsa_arena_t *arena, int *err) {
-    (void)m; (void)ev; (void)arena; (void)err;
-    return fsa_min(fsa_tcp_expr_47(m, ev, arena, err), fsa_tcp_expr_44(m, ev, arena, err));
-}
-static fsa_slice_t fsa_tcp_expr_74(const fsa_tcp_machine_t *m, const fsa_val_t *ev, fsa_arena_t *arena, int *err) {
-    (void)m; (void)ev; (void)arena; (void)err;
-    return fsa_slice_sub(fsa_tcp_expr_0(m, ev, arena, err), fsa_seq_dist(m->v[3], m->v[4]), fsa_min(m->v[9], fsa_tcp_expr_60(m, ev, arena, err)), FSA_TCP_BYTE_CAP, err);
-}
-static int64_t fsa_tcp_expr_75(const fsa_tcp_machine_t *m, const fsa_val_t *ev, fsa_arena_t *arena, int *err) {
-    (void)m; (void)ev; (void)arena; (void)err;
-    return ((((!ev[8].i64) && (!ev[7].i64)) && (ev[4].i64 == m->v[6])) && (!fsa_tcp_expr_54(m, ev, arena, err)));
-}
-static int64_t fsa_tcp_expr_76(const fsa_tcp_machine_t *m, const fsa_val_t *ev, fsa_arena_t *arena, int *err) {
-    (void)m; (void)ev; (void)arena; (void)err;
-    return (fsa_tcp_expr_64(m, ev, arena, err) && (((int64_t)(ev[12].bytes).len) <= INT64_C(1460)));
-}
-static int64_t fsa_tcp_expr_78(const fsa_tcp_machine_t *m, const fsa_val_t *ev, fsa_arena_t *arena, int *err) {
-    (void)m; (void)ev; (void)arena; (void)err;
-    return fsa_add(fsa_min(((int64_t)(ev[12].bytes).len), m->v[11]), fsa_tcp_expr_66(m, ev, arena, err), err);
-}
-static int64_t fsa_tcp_expr_79(const fsa_tcp_machine_t *m, const fsa_val_t *ev, fsa_arena_t *arena, int *err) {
-    (void)m; (void)ev; (void)arena; (void)err;
-    return (fsa_tcp_expr_67(m, ev, arena, err) ? fsa_seq_dist(m->v[3], ev[5].i64) : INT64_C(0));
-}
-static int64_t fsa_tcp_expr_80(const fsa_tcp_machine_t *m, const fsa_val_t *ev, fsa_arena_t *arena, int *err) {
-    (void)m; (void)ev; (void)arena; (void)err;
-    return fsa_seq_lt(m->v[4], (fsa_tcp_expr_67(m, ev, arena, err) ? ev[5].i64 : m->v[3]));
-}
-static int64_t fsa_tcp_expr_85(const fsa_tcp_machine_t *m, const fsa_val_t *ev, fsa_arena_t *arena, int *err) {
-    (void)m; (void)ev; (void)arena; (void)err;
-    return ((ev[9].i64 && (!fsa_tcp_expr_67(m, ev, arena, err))) && (ev[5].i64 == m->v[3]));
-}
-static int64_t fsa_tcp_expr_86(const fsa_tcp_machine_t *m, const fsa_val_t *ev, fsa_arena_t *arena, int *err) {
-    (void)m; (void)ev; (void)arena; (void)err;
-    return fsa_add(fsa_mul(fsa_tcp_expr_42(m, ev, arena, err), INT64_C(128), err), fsa_tcp_expr_61(m, ev, arena, err), err);
-}
-static int64_t fsa_tcp_expr_87(const fsa_tcp_machine_t *m, const fsa_val_t *ev, fsa_arena_t *arena, int *err) {
-    (void)m; (void)ev; (void)arena; (void)err;
-    return fsa_min(fsa_tcp_expr_79(m, ev, arena, err), ((int64_t)(fsa_slice_make(m->bdata[2], m->blen[2])).len));
-}
-static int64_t fsa_tcp_expr_89(const fsa_tcp_machine_t *m, const fsa_val_t *ev, fsa_arena_t *arena, int *err) {
-    (void)m; (void)ev; (void)arena; (void)err;
-    return (fsa_tcp_expr_48(m, ev, arena, err) && (!fsa_tcp_expr_62(m, ev, arena, err)));
-}
-static int64_t fsa_tcp_expr_91(const fsa_tcp_machine_t *m, const fsa_val_t *ev, fsa_arena_t *arena, int *err) {
-    (void)m; (void)ev; (void)arena; (void)err;
-    return fsa_sub(((int64_t)(fsa_slice_make(m->bdata[2], m->blen[2])).len), fsa_tcp_expr_87(m, ev, arena, err), err);
-}
-static int64_t fsa_tcp_expr_93(const fsa_tcp_machine_t *m, const fsa_val_t *ev, fsa_arena_t *arena, int *err) {
-    (void)m; (void)ev; (void)arena; (void)err;
-    return (fsa_tcp_expr_85(m, ev, arena, err) && (((int64_t)(ev[12].bytes).len) == INT64_C(0)));
-}
-static int64_t fsa_tcp_expr_94(const fsa_tcp_machine_t *m, const fsa_val_t *ev, fsa_arena_t *arena, int *err) {
-    (void)m; (void)ev; (void)arena; (void)err;
-    return fsa_add(m->v[12], fsa_min(fsa_tcp_expr_87(m, ev, arena, err), m->v[9]), err);
-}
-static fsa_slice_t fsa_tcp_expr_95(const fsa_tcp_machine_t *m, const fsa_val_t *ev, fsa_arena_t *arena, int *err) {
-    (void)m; (void)ev; (void)arena; (void)err;
-    return fsa_slice_sub(fsa_slice_make(m->bdata[2], m->blen[2]), fsa_seq_dist(m->v[3], (fsa_seq_lt(m->v[4], m->v[3]) ? m->v[3] : m->v[4])), fsa_min(m->v[9], fsa_tcp_expr_72(m, ev, arena, err)), FSA_TCP_BYTE_CAP, err);
-}
-static int64_t fsa_tcp_expr_99(const fsa_tcp_machine_t *m, const fsa_val_t *ev, fsa_arena_t *arena, int *err) {
-    (void)m; (void)ev; (void)arena; (void)err;
-    return ((fsa_tcp_expr_93(m, ev, arena, err) && (!ev[6].i64)) && fsa_tcp_expr_11(m, ev, arena, err));
-}
-static int64_t fsa_tcp_expr_104(const fsa_tcp_machine_t *m, const fsa_val_t *ev, fsa_arena_t *arena, int *err) {
-    (void)m; (void)ev; (void)arena; (void)err;
-    return ((!(fsa_tcp_expr_78(m, ev, arena, err) <= INT64_C(0))) || fsa_tcp_expr_54(m, ev, arena, err));
-}
-static int64_t fsa_tcp_expr_110(const fsa_tcp_machine_t *m, const fsa_val_t *ev, fsa_arena_t *arena, int *err) {
-    (void)m; (void)ev; (void)arena; (void)err;
-    return (fsa_tcp_expr_99(m, ev, arena, err) ? fsa_add(m->v[16], INT64_C(1), err) : m->v[16]);
-}
-static int64_t fsa_tcp_expr_113(const fsa_tcp_machine_t *m, const fsa_val_t *ev, fsa_arena_t *arena, int *err) {
-    (void)m; (void)ev; (void)arena; (void)err;
-    return (fsa_tcp_expr_80(m, ev, arena, err) ? (fsa_tcp_expr_67(m, ev, arena, err) ? ev[5].i64 : m->v[3]) : m->v[4]);
-}
-static int64_t fsa_tcp_expr_115(const fsa_tcp_machine_t *m, const fsa_val_t *ev, fsa_arena_t *arena, int *err) {
-    (void)m; (void)ev; (void)arena; (void)err;
-    return (fsa_tcp_expr_67(m, ev, arena, err) && (!(fsa_tcp_expr_87(m, ev, arena, err) <= INT64_C(0))));
-}
-static int64_t fsa_tcp_expr_117(const fsa_tcp_machine_t *m, const fsa_val_t *ev, fsa_arena_t *arena, int *err) {
-    (void)m; (void)ev; (void)arena; (void)err;
-    return (!(fsa_tcp_expr_79(m, ev, arena, err) <= fsa_tcp_expr_87(m, ev, arena, err)));
-}
-static fsa_slice_t fsa_tcp_expr_118(const fsa_tcp_machine_t *m, const fsa_val_t *ev, fsa_arena_t *arena, int *err) {
-    (void)m; (void)ev; (void)arena; (void)err;
-    return fsa_slice_sub(fsa_slice_make(m->bdata[2], m->blen[2]), fsa_tcp_expr_87(m, ev, arena, err), fsa_tcp_expr_91(m, ev, arena, err), FSA_TCP_BYTE_CAP, err);
-}
-static int64_t fsa_tcp_expr_120(const fsa_tcp_machine_t *m, const fsa_val_t *ev, fsa_arena_t *arena, int *err) {
-    (void)m; (void)ev; (void)arena; (void)err;
-    return ((fsa_mul(INT64_C(2), m->v[9], err) >= fsa_tcp_expr_86(m, ev, arena, err)) ? fsa_mul(INT64_C(2), m->v[9], err) : fsa_tcp_expr_86(m, ev, arena, err));
-}
-static int64_t fsa_tcp_expr_121(const fsa_tcp_machine_t *m, const fsa_val_t *ev, fsa_arena_t *arena, int *err) {
-    (void)m; (void)ev; (void)arena; (void)err;
-    return ((((!ev[8].i64) && (!ev[7].i64)) && (ev[4].i64 == m->v[6])) && (m->v[19] && fsa_tcp_expr_117(m, ev, arena, err)));
-}
-static int64_t fsa_tcp_expr_122(const fsa_tcp_machine_t *m, const fsa_val_t *ev, fsa_arena_t *arena, int *err) {
-    (void)m; (void)ev; (void)arena; (void)err;
-    return ((((!ev[8].i64) && (!ev[7].i64)) && (ev[4].i64 == m->v[6])) && (!(m->v[19] && fsa_tcp_expr_117(m, ev, arena, err))));
-}
-static int64_t fsa_tcp_expr_123(const fsa_tcp_machine_t *m, const fsa_val_t *ev, fsa_arena_t *arena, int *err) {
-    (void)m; (void)ev; (void)arena; (void)err;
-    return (fsa_tcp_expr_67(m, ev, arena, err) ? INT64_C(0) : fsa_tcp_expr_110(m, ev, arena, err));
-}
-static int64_t fsa_tcp_expr_129(const fsa_tcp_machine_t *m, const fsa_val_t *ev, fsa_arena_t *arena, int *err) {
-    (void)m; (void)ev; (void)arena; (void)err;
-    return fsa_seq_dist((fsa_tcp_expr_67(m, ev, arena, err) ? ev[5].i64 : m->v[3]), fsa_tcp_expr_113(m, ev, arena, err));
-}
-static fsa_slice_t fsa_tcp_expr_133(const fsa_tcp_machine_t *m, const fsa_val_t *ev, fsa_arena_t *arena, int *err) {
-    (void)m; (void)ev; (void)arena; (void)err;
-    return (fsa_tcp_expr_67(m, ev, arena, err) ? fsa_tcp_expr_118(m, ev, arena, err) : fsa_slice_make(m->bdata[2], m->blen[2]));
-}
-static int64_t fsa_tcp_expr_135(const fsa_tcp_machine_t *m, const fsa_val_t *ev, fsa_arena_t *arena, int *err) {
-    (void)m; (void)ev; (void)arena; (void)err;
-    return (fsa_tcp_expr_115(m, ev, arena, err) ? fsa_min(INT64_C(65535), fsa_tcp_expr_94(m, ev, arena, err)) : m->v[12]);
-}
-static int64_t fsa_tcp_expr_142(const fsa_tcp_machine_t *m, const fsa_val_t *ev, fsa_arena_t *arena, int *err) {
-    (void)m; (void)ev; (void)arena; (void)err;
-    return (((int64_t)(fsa_tcp_expr_133(m, ev, arena, err)).len) <= fsa_tcp_expr_129(m, ev, arena, err));
-}
-static int64_t fsa_tcp_expr_144(const fsa_tcp_machine_t *m, const fsa_val_t *ev, fsa_arena_t *arena, int *err) {
-    (void)m; (void)ev; (void)arena; (void)err;
-    return ((fsa_tcp_expr_123(m, ev, arena, err) == INT64_C(3)) ? fsa_tcp_expr_120(m, ev, arena, err) : fsa_tcp_expr_135(m, ev, arena, err));
-}
-static int64_t fsa_tcp_expr_145(const fsa_tcp_machine_t *m, const fsa_val_t *ev, fsa_arena_t *arena, int *err) {
-    (void)m; (void)ev; (void)arena; (void)err;
-    return fsa_min((ev[9].i64 ? fsa_min(INT64_C(65535), ev[10].i64) : m->v[10]), fsa_tcp_expr_144(m, ev, arena, err));
-}
-static int64_t fsa_tcp_expr_146(const fsa_tcp_machine_t *m, const fsa_val_t *ev, fsa_arena_t *arena, int *err) {
-    (void)m; (void)ev; (void)arena; (void)err;
-    return (fsa_tcp_expr_129(m, ev, arena, err) >= fsa_tcp_expr_145(m, ev, arena, err));
-}
-static int64_t fsa_tcp_expr_147(const fsa_tcp_machine_t *m, const fsa_val_t *ev, fsa_arena_t *arena, int *err) {
-    (void)m; (void)ev; (void)arena; (void)err;
-    return ((!fsa_tcp_expr_142(m, ev, arena, err)) && (!fsa_tcp_expr_146(m, ev, arena, err)));
-}
-static int64_t fsa_tcp_expr_148(const fsa_tcp_machine_t *m, const fsa_val_t *ev, fsa_arena_t *arena, int *err) {
-    (void)m; (void)ev; (void)arena; (void)err;
-    return (((((!ev[8].i64) && (!ev[7].i64)) && (ev[4].i64 == m->v[6])) && (!(fsa_tcp_expr_123(m, ev, arena, err) == INT64_C(3)))) && (!fsa_tcp_expr_147(m, ev, arena, err)));
-}
-static int64_t fsa_tcp_expr_149(const fsa_tcp_machine_t *m, const fsa_val_t *ev, fsa_arena_t *arena, int *err) {
-    (void)m; (void)ev; (void)arena; (void)err;
-    return ((fsa_tcp_expr_122(m, ev, arena, err) && (!fsa_tcp_expr_54(m, ev, arena, err))) && (!fsa_tcp_expr_147(m, ev, arena, err)));
-}
-static int64_t fsa_tcp_expr_150(const fsa_tcp_machine_t *m, const fsa_val_t *ev, fsa_arena_t *arena, int *err) {
-    (void)m; (void)ev; (void)arena; (void)err;
-    return ((fsa_tcp_expr_71(m, ev, arena, err) && (!(fsa_tcp_expr_123(m, ev, arena, err) == INT64_C(3)))) && (!fsa_tcp_expr_147(m, ev, arena, err)));
-}
-static int64_t fsa_tcp_expr_151(const fsa_tcp_machine_t *m, const fsa_val_t *ev, fsa_arena_t *arena, int *err) {
-    (void)m; (void)ev; (void)arena; (void)err;
-    return ((fsa_tcp_expr_75(m, ev, arena, err) && (!(fsa_tcp_expr_123(m, ev, arena, err) == INT64_C(3)))) && (!fsa_tcp_expr_147(m, ev, arena, err)));
-}
-static int64_t fsa_tcp_tmpl_0(const fsa_tcp_machine_t *m, const fsa_val_t *ev, fsa_arena_t *arena, int *err) {
-    (void)m; (void)ev; (void)arena; (void)err;
-    return (((((((ev[9].i64 && (m->v[18] == INT64_C(0))) && (ev[5].i64 == m->v[3])) && (((int64_t)(ev[12].bytes).len) == INT64_C(0))) && (!ev[6].i64)) && (!(((int64_t)(fsa_slice_make(m->bdata[2], m->blen[2])).len) <= INT64_C(0)))) && (m->v[16] == INT64_C(2))) ? ((fsa_mul(INT64_C(2), m->v[9], err) >= fsa_add(fsa_mul(fsa_slice_at_or_zero(fsa_pack16be(arena, fsa_min(m->v[12], (ev[9].i64 ? fsa_min(INT64_C(65535), ev[10].i64) : m->v[10])), FSA_TCP_BYTE_CAP, err), INT64_C(0), FSA_TCP_BYTE_CAP, err), INT64_C(128), err), fsa_slice_at_or_zero(fsa_pack16be(arena, fsa_mul(fsa_slice_at_or_zero(fsa_pack16be(arena, fsa_min(m->v[12], (ev[9].i64 ? fsa_min(INT64_C(65535), ev[10].i64) : m->v[10])), FSA_TCP_BYTE_CAP, err), INT64_C(1), FSA_TCP_BYTE_CAP, err), INT64_C(128), err), FSA_TCP_BYTE_CAP, err), INT64_C(0), FSA_TCP_BYTE_CAP, err), err)) ? fsa_mul(INT64_C(2), m->v[9], err) : fsa_add(fsa_mul(fsa_slice_at_or_zero(fsa_pack16be(arena, fsa_min(m->v[12], (ev[9].i64 ? fsa_min(INT64_C(65535), ev[10].i64) : m->v[10])), FSA_TCP_BYTE_CAP, err), INT64_C(0), FSA_TCP_BYTE_CAP, err), INT64_C(128), err), fsa_slice_at_or_zero(fsa_pack16be(arena, fsa_mul(fsa_slice_at_or_zero(fsa_pack16be(arena, fsa_min(m->v[12], (ev[9].i64 ? fsa_min(INT64_C(65535), ev[10].i64) : m->v[10])), FSA_TCP_BYTE_CAP, err), INT64_C(1), FSA_TCP_BYTE_CAP, err), INT64_C(128), err), FSA_TCP_BYTE_CAP, err), INT64_C(0), FSA_TCP_BYTE_CAP, err), err)) : m->v[13]);
-}
-static int64_t fsa_tcp_tmpl_1(const fsa_tcp_machine_t *m, const fsa_val_t *ev, fsa_arena_t *arena, int *err) {
-    (void)m; (void)ev; (void)arena; (void)err;
-    return ((ev[6].i64 || ((m->v[20] && (fsa_seq_add(ev[4].i64, fsa_min(((int64_t)(ev[12].bytes).len), m->v[11])) == m->v[22])) && m->v[21])) ? fsa_seq_add(fsa_seq_add(fsa_seq_add(ev[4].i64, fsa_min(((int64_t)(ev[12].bytes).len), m->v[11])), ((m->v[20] && (fsa_seq_add(ev[4].i64, fsa_min(((int64_t)(ev[12].bytes).len), m->v[11])) == m->v[22])) ? fsa_min(((int64_t)(fsa_slice_make(m->bdata[3], m->blen[3])).len), fsa_sub(m->v[11], fsa_min(((int64_t)(ev[12].bytes).len), m->v[11]), err)) : INT64_C(0))), INT64_C(1)) : fsa_seq_add(fsa_seq_add(ev[4].i64, fsa_min(((int64_t)(ev[12].bytes).len), m->v[11])), ((m->v[20] && (fsa_seq_add(ev[4].i64, fsa_min(((int64_t)(ev[12].bytes).len), m->v[11])) == m->v[22])) ? fsa_min(((int64_t)(fsa_slice_make(m->bdata[3], m->blen[3])).len), fsa_sub(m->v[11], fsa_min(((int64_t)(ev[12].bytes).len), m->v[11]), err)) : INT64_C(0))));
-}
-static int64_t fsa_tcp_tmpl_2(const fsa_tcp_machine_t *m, const fsa_val_t *ev, fsa_arena_t *arena, int *err) {
-    (void)m; (void)ev; (void)arena; (void)err;
+static int64_t fsa_tcp_expr_45(const fsa_tcp_machine_t *m, const fsa_val_t *ev, const fsa_rt_ctx_t *rt) {
+    (void)m; (void)ev; (void)rt;
+    return fsa_min(INT64_C(1460), ((INT64_C(536) >= ev[11].i64) ? INT64_C(536) : ev[11].i64));
+}
+static int64_t fsa_tcp_expr_47(const fsa_tcp_machine_t *m, const fsa_val_t *ev, const fsa_rt_ctx_t *rt) {
+    (void)m; (void)ev; (void)rt;
+    return fsa_rt_sub(rt, ((int64_t)(fsa_tcp_expr_2(m, ev, rt)).len), fsa_seq_dist(m->v[3], m->v[4]));
+}
+static int64_t fsa_tcp_expr_49(const fsa_tcp_machine_t *m, const fsa_val_t *ev, const fsa_rt_ctx_t *rt) {
+    (void)m; (void)ev; (void)rt;
+    return fsa_seq_dist(m->v[3], fsa_tcp_expr_24(m, ev, rt));
+}
+static fsa_slice_t fsa_tcp_expr_50(const fsa_tcp_machine_t *m, const fsa_val_t *ev, const fsa_rt_ctx_t *rt) {
+    (void)m; (void)ev; (void)rt;
+    return fsa_rt_p16(rt, fsa_min(m->v[12], fsa_tcp_expr_22(m, ev, rt)));
+}
+static int64_t fsa_tcp_expr_51(const fsa_tcp_machine_t *m, const fsa_val_t *ev, const fsa_rt_ctx_t *rt) {
+    (void)m; (void)ev; (void)rt;
+    return ((!(m->v[15] >= INT64_C(8))) && (fsa_tcp_expr_0(m, ev, rt) == INT64_C(0)));
+}
+static int64_t fsa_tcp_expr_52(const fsa_tcp_machine_t *m, const fsa_val_t *ev, const fsa_rt_ctx_t *rt) {
+    (void)m; (void)ev; (void)rt;
+    return (((!ev[8].i64) && (!ev[7].i64)) && (ev[4].i64 == m->v[6]));
+}
+static int64_t fsa_tcp_expr_54(const fsa_tcp_machine_t *m, const fsa_val_t *ev, const fsa_rt_ctx_t *rt) {
+    (void)m; (void)ev; (void)rt;
+    return ((m->v[10] == INT64_C(0)) && (!(fsa_tcp_expr_0(m, ev, rt) <= INT64_C(0))));
+}
+static int64_t fsa_tcp_expr_55(const fsa_tcp_machine_t *m, const fsa_val_t *ev, const fsa_rt_ctx_t *rt) {
+    (void)m; (void)ev; (void)rt;
+    return fsa_min(fsa_tcp_expr_1(m, ev, rt), fsa_tcp_expr_29(m, ev, rt));
+}
+static int64_t fsa_tcp_expr_58(const fsa_tcp_machine_t *m, const fsa_val_t *ev, const fsa_rt_ctx_t *rt) {
+    (void)m; (void)ev; (void)rt;
+    return fsa_seq_add(m->v[3], fsa_tcp_expr_38(m, ev, rt));
+}
+static int64_t fsa_tcp_expr_59(const fsa_tcp_machine_t *m, const fsa_val_t *ev, const fsa_rt_ctx_t *rt) {
+    (void)m; (void)ev; (void)rt;
+    return ((INT64_C(1) >= fsa_min(INT64_C(65535), ev[10].i64)) ? INT64_C(1) : fsa_min(INT64_C(65535), ev[10].i64));
+}
+static int64_t fsa_tcp_expr_60(const fsa_tcp_machine_t *m, const fsa_val_t *ev, const fsa_rt_ctx_t *rt) {
+    (void)m; (void)ev; (void)rt;
+    return (m->v[20] && (fsa_tcp_expr_30(m, ev, rt) == m->v[22]));
+}
+static int64_t fsa_tcp_expr_64(const fsa_tcp_machine_t *m, const fsa_val_t *ev, const fsa_rt_ctx_t *rt) {
+    (void)m; (void)ev; (void)rt;
+    return fsa_rt_at(rt, fsa_tcp_expr_50(m, ev, rt), INT64_C(0));
+}
+static int64_t fsa_tcp_expr_65(const fsa_tcp_machine_t *m, const fsa_val_t *ev, const fsa_rt_ctx_t *rt) {
+    (void)m; (void)ev; (void)rt;
+    return fsa_rt_at(rt, fsa_tcp_expr_50(m, ev, rt), INT64_C(1));
+}
+static int64_t fsa_tcp_expr_66(const fsa_tcp_machine_t *m, const fsa_val_t *ev, const fsa_rt_ctx_t *rt) {
+    (void)m; (void)ev; (void)rt;
+    return fsa_rt_sub(rt, fsa_tcp_expr_0(m, ev, rt), fsa_tcp_expr_49(m, ev, rt));
+}
+static int64_t fsa_tcp_expr_67(const fsa_tcp_machine_t *m, const fsa_val_t *ev, const fsa_rt_ctx_t *rt) {
+    (void)m; (void)ev; (void)rt;
+    return fsa_seq_le(ev[5].i64, fsa_tcp_expr_58(m, ev, rt));
+}
+static int64_t fsa_tcp_expr_68(const fsa_tcp_machine_t *m, const fsa_val_t *ev, const fsa_rt_ctx_t *rt) {
+    (void)m; (void)ev; (void)rt;
+    return ((!(m->v[11] >= m->v[9])) && (fsa_tcp_expr_17(m, ev, rt) >= m->v[9]));
+}
+static int64_t fsa_tcp_expr_70(const fsa_tcp_machine_t *m, const fsa_val_t *ev, const fsa_rt_ctx_t *rt) {
+    (void)m; (void)ev; (void)rt;
+    return fsa_rt_sub(rt, fsa_min(m->v[10], m->v[12]), fsa_tcp_expr_49(m, ev, rt));
+}
+static int64_t fsa_tcp_expr_71(const fsa_tcp_machine_t *m, const fsa_val_t *ev, const fsa_rt_ctx_t *rt) {
+    (void)m; (void)ev; (void)rt;
+    return ((!(((int64_t)(ev[0].bytes).len) <= INT64_C(0))) && (fsa_tcp_expr_18(m, ev, rt) <= INT64_C(8192)));
+}
+static int64_t fsa_tcp_expr_72(const fsa_tcp_machine_t *m, const fsa_val_t *ev, const fsa_rt_ctx_t *rt) {
+    (void)m; (void)ev; (void)rt;
+    return (fsa_tcp_expr_60(m, ev, rt) ? INT64_C(1) : INT64_C(0));
+}
+static int64_t fsa_tcp_expr_73(const fsa_tcp_machine_t *m, const fsa_val_t *ev, const fsa_rt_ctx_t *rt) {
+    (void)m; (void)ev; (void)rt;
+    return fsa_rt_mul(rt, fsa_tcp_expr_64(m, ev, rt), INT64_C(128));
+}
+static int64_t fsa_tcp_expr_74(const fsa_tcp_machine_t *m, const fsa_val_t *ev, const fsa_rt_ctx_t *rt) {
+    (void)m; (void)ev; (void)rt;
+    return fsa_rt_mul(rt, fsa_tcp_expr_65(m, ev, rt), INT64_C(128));
+}
+static int64_t fsa_tcp_expr_75(const fsa_tcp_machine_t *m, const fsa_val_t *ev, const fsa_rt_ctx_t *rt) {
+    (void)m; (void)ev; (void)rt;
+    return ((!fsa_tcp_expr_54(m, ev, rt)) && (m->v[15] >= INT64_C(8)));
+}
+static int64_t fsa_tcp_expr_76(const fsa_tcp_machine_t *m, const fsa_val_t *ev, const fsa_rt_ctx_t *rt) {
+    (void)m; (void)ev; (void)rt;
+    return ((!(ev[11].i64 <= INT64_C(0))) ? fsa_tcp_expr_45(m, ev, rt) : INT64_C(1460));
+}
+static int64_t fsa_tcp_expr_77(const fsa_tcp_machine_t *m, const fsa_val_t *ev, const fsa_rt_ctx_t *rt) {
+    (void)m; (void)ev; (void)rt;
+    return (((!ev[8].i64) && (!ev[7].i64)) && fsa_tcp_expr_43(m, ev, rt));
+}
+static int64_t fsa_tcp_expr_79(const fsa_tcp_machine_t *m, const fsa_val_t *ev, const fsa_rt_ctx_t *rt) {
+    (void)m; (void)ev; (void)rt;
+    return (ev[6].i64 || (fsa_tcp_expr_60(m, ev, rt) && m->v[21]));
+}
+static int64_t fsa_tcp_expr_80(const fsa_tcp_machine_t *m, const fsa_val_t *ev, const fsa_rt_ctx_t *rt) {
+    (void)m; (void)ev; (void)rt;
+    return fsa_min(fsa_tcp_expr_41(m, ev, rt), fsa_tcp_expr_28(m, ev, rt));
+}
+static int64_t fsa_tcp_expr_82(const fsa_tcp_machine_t *m, const fsa_val_t *ev, const fsa_rt_ctx_t *rt) {
+    (void)m; (void)ev; (void)rt;
+    return ((!fsa_tcp_expr_54(m, ev, rt)) && (!(m->v[15] >= INT64_C(8))));
+}
+static int64_t fsa_tcp_expr_83(const fsa_tcp_machine_t *m, const fsa_val_t *ev, const fsa_rt_ctx_t *rt) {
+    (void)m; (void)ev; (void)rt;
+    return ((!(fsa_tcp_expr_0(m, ev, rt) <= fsa_seq_dist(m->v[3], m->v[4]))) && (!fsa_tcp_expr_36(m, ev, rt)));
+}
+static int64_t fsa_tcp_expr_84(const fsa_tcp_machine_t *m, const fsa_val_t *ev, const fsa_rt_ctx_t *rt) {
+    (void)m; (void)ev; (void)rt;
+    return fsa_min(fsa_tcp_expr_41(m, ev, rt), fsa_tcp_expr_47(m, ev, rt));
+}
+static int64_t fsa_tcp_expr_86(const fsa_tcp_machine_t *m, const fsa_val_t *ev, const fsa_rt_ctx_t *rt) {
+    (void)m; (void)ev; (void)rt;
+    return fsa_rt_at(rt, fsa_rt_p16(rt, fsa_tcp_expr_74(m, ev, rt)), INT64_C(0));
+}
+static int64_t fsa_tcp_expr_87(const fsa_tcp_machine_t *m, const fsa_val_t *ev, const fsa_rt_ctx_t *rt) {
+    (void)m; (void)ev; (void)rt;
+    return ((!fsa_tcp_expr_42(m, ev, rt)) && (!fsa_tcp_expr_36(m, ev, rt)));
+}
+static int64_t fsa_tcp_expr_89(const fsa_tcp_machine_t *m, const fsa_val_t *ev, const fsa_rt_ctx_t *rt) {
+    (void)m; (void)ev; (void)rt;
+    return (fsa_tcp_expr_77(m, ev, rt) && fsa_tcp_expr_15(m, ev, rt));
+}
+static fsa_slice_t fsa_tcp_expr_91(const fsa_tcp_machine_t *m, const fsa_val_t *ev, const fsa_rt_ctx_t *rt) {
+    (void)m; (void)ev; (void)rt;
+    return fsa_rt_slice(rt, fsa_slice_make(m->bdata[2], m->blen[2]), fsa_seq_dist(m->v[3], m->v[4]), fsa_min(m->v[9], fsa_tcp_expr_80(m, ev, rt)));
+}
+static int64_t fsa_tcp_expr_92(const fsa_tcp_machine_t *m, const fsa_val_t *ev, const fsa_rt_ctx_t *rt) {
+    (void)m; (void)ev; (void)rt;
+    return (fsa_tcp_expr_82(m, ev, rt) && (!(fsa_tcp_expr_0(m, ev, rt) <= INT64_C(0))));
+}
+static int64_t fsa_tcp_expr_93(const fsa_tcp_machine_t *m, const fsa_val_t *ev, const fsa_rt_ctx_t *rt) {
+    (void)m; (void)ev; (void)rt;
+    return (fsa_tcp_expr_60(m, ev, rt) ? fsa_tcp_expr_55(m, ev, rt) : INT64_C(0));
+}
+static int64_t fsa_tcp_expr_94(const fsa_tcp_machine_t *m, const fsa_val_t *ev, const fsa_rt_ctx_t *rt) {
+    (void)m; (void)ev; (void)rt;
+    return ((ev[9].i64 && fsa_tcp_expr_44(m, ev, rt)) && fsa_tcp_expr_67(m, ev, rt));
+}
+static int64_t fsa_tcp_expr_98(const fsa_tcp_machine_t *m, const fsa_val_t *ev, const fsa_rt_ctx_t *rt) {
+    (void)m; (void)ev; (void)rt;
+    return (fsa_tcp_expr_52(m, ev, rt) && fsa_tcp_expr_79(m, ev, rt));
+}
+static int64_t fsa_tcp_expr_99(const fsa_tcp_machine_t *m, const fsa_val_t *ev, const fsa_rt_ctx_t *rt) {
+    (void)m; (void)ev; (void)rt;
+    return fsa_min(fsa_tcp_expr_70(m, ev, rt), fsa_tcp_expr_66(m, ev, rt));
+}
+static fsa_slice_t fsa_tcp_expr_101(const fsa_tcp_machine_t *m, const fsa_val_t *ev, const fsa_rt_ctx_t *rt) {
+    (void)m; (void)ev; (void)rt;
+    return fsa_rt_slice(rt, fsa_tcp_expr_2(m, ev, rt), fsa_seq_dist(m->v[3], m->v[4]), fsa_min(m->v[9], fsa_tcp_expr_84(m, ev, rt)));
+}
+static int64_t fsa_tcp_expr_102(const fsa_tcp_machine_t *m, const fsa_val_t *ev, const fsa_rt_ctx_t *rt) {
+    (void)m; (void)ev; (void)rt;
+    return (fsa_tcp_expr_52(m, ev, rt) && (!fsa_tcp_expr_79(m, ev, rt)));
+}
+static int64_t fsa_tcp_expr_103(const fsa_tcp_machine_t *m, const fsa_val_t *ev, const fsa_rt_ctx_t *rt) {
+    (void)m; (void)ev; (void)rt;
+    return (fsa_tcp_expr_89(m, ev, rt) && fsa_tcp_expr_8(m, ev, rt));
+}
+static int64_t fsa_tcp_expr_104(const fsa_tcp_machine_t *m, const fsa_val_t *ev, const fsa_rt_ctx_t *rt) {
+    (void)m; (void)ev; (void)rt;
+    return (fsa_tcp_expr_94(m, ev, rt) ? ev[5].i64 : m->v[3]);
+}
+static int64_t fsa_tcp_expr_106(const fsa_tcp_machine_t *m, const fsa_val_t *ev, const fsa_rt_ctx_t *rt) {
+    (void)m; (void)ev; (void)rt;
+    return fsa_rt_add(rt, fsa_tcp_expr_9(m, ev, rt), fsa_tcp_expr_93(m, ev, rt));
+}
+static int64_t fsa_tcp_expr_108(const fsa_tcp_machine_t *m, const fsa_val_t *ev, const fsa_rt_ctx_t *rt) {
+    (void)m; (void)ev; (void)rt;
+    return (fsa_tcp_expr_94(m, ev, rt) ? fsa_seq_dist(m->v[3], ev[5].i64) : INT64_C(0));
+}
+static int64_t fsa_tcp_expr_109(const fsa_tcp_machine_t *m, const fsa_val_t *ev, const fsa_rt_ctx_t *rt) {
+    (void)m; (void)ev; (void)rt;
+    return fsa_seq_lt(m->v[4], fsa_tcp_expr_104(m, ev, rt));
+}
+static int64_t fsa_tcp_expr_114(const fsa_tcp_machine_t *m, const fsa_val_t *ev, const fsa_rt_ctx_t *rt) {
+    (void)m; (void)ev; (void)rt;
+    return ((ev[9].i64 && (!fsa_tcp_expr_94(m, ev, rt))) && (ev[5].i64 == m->v[3]));
+}
+static int64_t fsa_tcp_expr_115(const fsa_tcp_machine_t *m, const fsa_val_t *ev, const fsa_rt_ctx_t *rt) {
+    (void)m; (void)ev; (void)rt;
+    return fsa_min(fsa_tcp_expr_108(m, ev, rt), fsa_tcp_expr_0(m, ev, rt));
+}
+static int64_t fsa_tcp_expr_116(const fsa_tcp_machine_t *m, const fsa_val_t *ev, const fsa_rt_ctx_t *rt) {
+    (void)m; (void)ev; (void)rt;
+    return fsa_rt_add(rt, fsa_tcp_expr_73(m, ev, rt), fsa_tcp_expr_86(m, ev, rt));
+}
+static int64_t fsa_tcp_expr_119(const fsa_tcp_machine_t *m, const fsa_val_t *ev, const fsa_rt_ctx_t *rt) {
+    (void)m; (void)ev; (void)rt;
+    return (fsa_tcp_expr_71(m, ev, rt) && (!fsa_tcp_expr_87(m, ev, rt)));
+}
+static int64_t fsa_tcp_expr_120(const fsa_tcp_machine_t *m, const fsa_val_t *ev, const fsa_rt_ctx_t *rt) {
+    (void)m; (void)ev; (void)rt;
+    return fsa_rt_sub(rt, fsa_tcp_expr_0(m, ev, rt), fsa_tcp_expr_115(m, ev, rt));
+}
+static int64_t fsa_tcp_expr_123(const fsa_tcp_machine_t *m, const fsa_val_t *ev, const fsa_rt_ctx_t *rt) {
+    (void)m; (void)ev; (void)rt;
+    return (fsa_tcp_expr_114(m, ev, rt) && (((int64_t)(ev[12].bytes).len) == INT64_C(0)));
+}
+static int64_t fsa_tcp_expr_124(const fsa_tcp_machine_t *m, const fsa_val_t *ev, const fsa_rt_ctx_t *rt) {
+    (void)m; (void)ev; (void)rt;
+    return (fsa_rt_mul(rt, INT64_C(2), m->v[9]) >= fsa_tcp_expr_116(m, ev, rt));
+}
+static int64_t fsa_tcp_expr_125(const fsa_tcp_machine_t *m, const fsa_val_t *ev, const fsa_rt_ctx_t *rt) {
+    (void)m; (void)ev; (void)rt;
+    return fsa_rt_add(rt, m->v[12], fsa_min(fsa_tcp_expr_115(m, ev, rt), m->v[9]));
+}
+static fsa_slice_t fsa_tcp_expr_126(const fsa_tcp_machine_t *m, const fsa_val_t *ev, const fsa_rt_ctx_t *rt) {
+    (void)m; (void)ev; (void)rt;
+    return fsa_rt_slice(rt, fsa_slice_make(m->bdata[2], m->blen[2]), fsa_tcp_expr_49(m, ev, rt), fsa_min(m->v[9], fsa_tcp_expr_99(m, ev, rt)));
+}
+static int64_t fsa_tcp_expr_127(const fsa_tcp_machine_t *m, const fsa_val_t *ev, const fsa_rt_ctx_t *rt) {
+    (void)m; (void)ev; (void)rt;
+    return ((((!ev[8].i64) && (!ev[7].i64)) && (ev[4].i64 != m->v[6])) && (!fsa_tcp_expr_103(m, ev, rt)));
+}
+static int64_t fsa_tcp_expr_128(const fsa_tcp_machine_t *m, const fsa_val_t *ev, const fsa_rt_ctx_t *rt) {
+    (void)m; (void)ev; (void)rt;
+    return fsa_min(INT64_C(65535), fsa_tcp_expr_125(m, ev, rt));
+}
+static int64_t fsa_tcp_expr_131(const fsa_tcp_machine_t *m, const fsa_val_t *ev, const fsa_rt_ctx_t *rt) {
+    (void)m; (void)ev; (void)rt;
+    return ((fsa_tcp_expr_123(m, ev, rt) && (!ev[6].i64)) && (!(fsa_tcp_expr_0(m, ev, rt) <= INT64_C(0))));
+}
+static int64_t fsa_tcp_expr_136(const fsa_tcp_machine_t *m, const fsa_val_t *ev, const fsa_rt_ctx_t *rt) {
+    (void)m; (void)ev; (void)rt;
+    return ((!(fsa_tcp_expr_106(m, ev, rt) <= INT64_C(0))) || fsa_tcp_expr_79(m, ev, rt));
+}
+static int64_t fsa_tcp_expr_142(const fsa_tcp_machine_t *m, const fsa_val_t *ev, const fsa_rt_ctx_t *rt) {
+    (void)m; (void)ev; (void)rt;
+    return (fsa_tcp_expr_131(m, ev, rt) ? fsa_rt_add(rt, m->v[16], INT64_C(1)) : m->v[16]);
+}
+static int64_t fsa_tcp_expr_145(const fsa_tcp_machine_t *m, const fsa_val_t *ev, const fsa_rt_ctx_t *rt) {
+    (void)m; (void)ev; (void)rt;
+    return (fsa_tcp_expr_109(m, ev, rt) ? fsa_tcp_expr_104(m, ev, rt) : m->v[4]);
+}
+static int64_t fsa_tcp_expr_147(const fsa_tcp_machine_t *m, const fsa_val_t *ev, const fsa_rt_ctx_t *rt) {
+    (void)m; (void)ev; (void)rt;
+    return (fsa_tcp_expr_94(m, ev, rt) && (!(fsa_tcp_expr_115(m, ev, rt) <= INT64_C(0))));
+}
+static int64_t fsa_tcp_expr_149(const fsa_tcp_machine_t *m, const fsa_val_t *ev, const fsa_rt_ctx_t *rt) {
+    (void)m; (void)ev; (void)rt;
+    return (fsa_tcp_expr_108(m, ev, rt) <= fsa_tcp_expr_115(m, ev, rt));
+}
+static fsa_slice_t fsa_tcp_expr_150(const fsa_tcp_machine_t *m, const fsa_val_t *ev, const fsa_rt_ctx_t *rt) {
+    (void)m; (void)ev; (void)rt;
+    return fsa_rt_slice(rt, fsa_slice_make(m->bdata[2], m->blen[2]), fsa_tcp_expr_115(m, ev, rt), fsa_tcp_expr_120(m, ev, rt));
+}
+static int64_t fsa_tcp_expr_152(const fsa_tcp_machine_t *m, const fsa_val_t *ev, const fsa_rt_ctx_t *rt) {
+    (void)m; (void)ev; (void)rt;
+    return (fsa_tcp_expr_124(m, ev, rt) ? fsa_rt_mul(rt, INT64_C(2), m->v[9]) : fsa_tcp_expr_116(m, ev, rt));
+}
+static int64_t fsa_tcp_expr_153(const fsa_tcp_machine_t *m, const fsa_val_t *ev, const fsa_rt_ctx_t *rt) {
+    (void)m; (void)ev; (void)rt;
+    return (fsa_tcp_expr_52(m, ev, rt) && (m->v[19] && (!fsa_tcp_expr_149(m, ev, rt))));
+}
+static int64_t fsa_tcp_expr_154(const fsa_tcp_machine_t *m, const fsa_val_t *ev, const fsa_rt_ctx_t *rt) {
+    (void)m; (void)ev; (void)rt;
+    return (fsa_tcp_expr_52(m, ev, rt) && (!(m->v[19] && (!fsa_tcp_expr_149(m, ev, rt)))));
+}
+static int64_t fsa_tcp_expr_155(const fsa_tcp_machine_t *m, const fsa_val_t *ev, const fsa_rt_ctx_t *rt) {
+    (void)m; (void)ev; (void)rt;
+    return (fsa_tcp_expr_94(m, ev, rt) ? INT64_C(0) : fsa_tcp_expr_142(m, ev, rt));
+}
+static int64_t fsa_tcp_expr_161(const fsa_tcp_machine_t *m, const fsa_val_t *ev, const fsa_rt_ctx_t *rt) {
+    (void)m; (void)ev; (void)rt;
+    return fsa_seq_dist(fsa_tcp_expr_104(m, ev, rt), fsa_tcp_expr_145(m, ev, rt));
+}
+static int64_t fsa_tcp_expr_164(const fsa_tcp_machine_t *m, const fsa_val_t *ev, const fsa_rt_ctx_t *rt) {
+    (void)m; (void)ev; (void)rt;
+    return (fsa_tcp_expr_52(m, ev, rt) && (!(fsa_tcp_expr_155(m, ev, rt) == INT64_C(3))));
+}
+static fsa_slice_t fsa_tcp_expr_166(const fsa_tcp_machine_t *m, const fsa_val_t *ev, const fsa_rt_ctx_t *rt) {
+    (void)m; (void)ev; (void)rt;
+    return (fsa_tcp_expr_94(m, ev, rt) ? fsa_tcp_expr_150(m, ev, rt) : fsa_slice_make(m->bdata[2], m->blen[2]));
+}
+static int64_t fsa_tcp_expr_168(const fsa_tcp_machine_t *m, const fsa_val_t *ev, const fsa_rt_ctx_t *rt) {
+    (void)m; (void)ev; (void)rt;
+    return (((int64_t)(fsa_tcp_expr_166(m, ev, rt)).len) <= INT64_C(0));
+}
+static int64_t fsa_tcp_expr_169(const fsa_tcp_machine_t *m, const fsa_val_t *ev, const fsa_rt_ctx_t *rt) {
+    (void)m; (void)ev; (void)rt;
+    return (fsa_tcp_expr_147(m, ev, rt) ? fsa_tcp_expr_128(m, ev, rt) : m->v[12]);
+}
+static int64_t fsa_tcp_expr_172(const fsa_tcp_machine_t *m, const fsa_val_t *ev, const fsa_rt_ctx_t *rt) {
+    (void)m; (void)ev; (void)rt;
+    return (fsa_tcp_expr_98(m, ev, rt) && (!(fsa_tcp_expr_155(m, ev, rt) == INT64_C(3))));
+}
+static int64_t fsa_tcp_expr_173(const fsa_tcp_machine_t *m, const fsa_val_t *ev, const fsa_rt_ctx_t *rt) {
+    (void)m; (void)ev; (void)rt;
+    return (fsa_tcp_expr_102(m, ev, rt) && (!(fsa_tcp_expr_155(m, ev, rt) == INT64_C(3))));
+}
+static int64_t fsa_tcp_expr_178(const fsa_tcp_machine_t *m, const fsa_val_t *ev, const fsa_rt_ctx_t *rt) {
+    (void)m; (void)ev; (void)rt;
+    return (((int64_t)(fsa_tcp_expr_166(m, ev, rt)).len) <= fsa_tcp_expr_161(m, ev, rt));
+}
+static int64_t fsa_tcp_expr_180(const fsa_tcp_machine_t *m, const fsa_val_t *ev, const fsa_rt_ctx_t *rt) {
+    (void)m; (void)ev; (void)rt;
+    return ((fsa_tcp_expr_155(m, ev, rt) == INT64_C(3)) ? fsa_tcp_expr_152(m, ev, rt) : fsa_tcp_expr_169(m, ev, rt));
+}
+static int64_t fsa_tcp_expr_181(const fsa_tcp_machine_t *m, const fsa_val_t *ev, const fsa_rt_ctx_t *rt) {
+    (void)m; (void)ev; (void)rt;
+    return fsa_min(fsa_tcp_expr_22(m, ev, rt), fsa_tcp_expr_180(m, ev, rt));
+}
+static int64_t fsa_tcp_expr_182(const fsa_tcp_machine_t *m, const fsa_val_t *ev, const fsa_rt_ctx_t *rt) {
+    (void)m; (void)ev; (void)rt;
+    return (fsa_tcp_expr_161(m, ev, rt) >= fsa_tcp_expr_181(m, ev, rt));
+}
+static int64_t fsa_tcp_expr_183(const fsa_tcp_machine_t *m, const fsa_val_t *ev, const fsa_rt_ctx_t *rt) {
+    (void)m; (void)ev; (void)rt;
+    return ((!fsa_tcp_expr_178(m, ev, rt)) && (!fsa_tcp_expr_182(m, ev, rt)));
+}
+static int64_t fsa_tcp_expr_184(const fsa_tcp_machine_t *m, const fsa_val_t *ev, const fsa_rt_ctx_t *rt) {
+    (void)m; (void)ev; (void)rt;
+    return ((fsa_tcp_expr_154(m, ev, rt) && (!fsa_tcp_expr_79(m, ev, rt))) && (!fsa_tcp_expr_183(m, ev, rt)));
+}
+static int64_t fsa_tcp_expr_185(const fsa_tcp_machine_t *m, const fsa_val_t *ev, const fsa_rt_ctx_t *rt) {
+    (void)m; (void)ev; (void)rt;
+    return ((fsa_tcp_expr_164(m, ev, rt) && (!fsa_tcp_expr_183(m, ev, rt))) && (!fsa_tcp_expr_136(m, ev, rt)));
+}
+static int64_t fsa_tcp_expr_186(const fsa_tcp_machine_t *m, const fsa_val_t *ev, const fsa_rt_ctx_t *rt) {
+    (void)m; (void)ev; (void)rt;
+    return ((fsa_tcp_expr_172(m, ev, rt) && (!fsa_tcp_expr_183(m, ev, rt))) && fsa_tcp_expr_136(m, ev, rt));
+}
+static int64_t fsa_tcp_expr_187(const fsa_tcp_machine_t *m, const fsa_val_t *ev, const fsa_rt_ctx_t *rt) {
+    (void)m; (void)ev; (void)rt;
+    return ((fsa_tcp_expr_173(m, ev, rt) && (!fsa_tcp_expr_183(m, ev, rt))) && fsa_tcp_expr_136(m, ev, rt));
+}
+static int64_t fsa_tcp_tmpl_0(const fsa_tcp_machine_t *m, const fsa_val_t *ev, const fsa_rt_ctx_t *rt) {
+    (void)m; (void)ev; (void)rt;
+    return (((((((ev[9].i64 && (m->v[18] == INT64_C(0))) && (ev[5].i64 == m->v[3])) && (((int64_t)(ev[12].bytes).len) == INT64_C(0))) && (!ev[6].i64)) && (!(((int64_t)(fsa_slice_make(m->bdata[2], m->blen[2])).len) <= INT64_C(0)))) && (m->v[16] == INT64_C(2))) ? ((fsa_rt_mul(rt, INT64_C(2), m->v[9]) >= fsa_rt_add(rt, fsa_rt_mul(rt, fsa_rt_at(rt, fsa_rt_p16(rt, fsa_min(m->v[12], (ev[9].i64 ? fsa_min(INT64_C(65535), ev[10].i64) : m->v[10]))), INT64_C(0)), INT64_C(128)), fsa_rt_at(rt, fsa_rt_p16(rt, fsa_rt_mul(rt, fsa_rt_at(rt, fsa_rt_p16(rt, fsa_min(m->v[12], (ev[9].i64 ? fsa_min(INT64_C(65535), ev[10].i64) : m->v[10]))), INT64_C(1)), INT64_C(128))), INT64_C(0)))) ? fsa_rt_mul(rt, INT64_C(2), m->v[9]) : fsa_rt_add(rt, fsa_rt_mul(rt, fsa_rt_at(rt, fsa_rt_p16(rt, fsa_min(m->v[12], (ev[9].i64 ? fsa_min(INT64_C(65535), ev[10].i64) : m->v[10]))), INT64_C(0)), INT64_C(128)), fsa_rt_at(rt, fsa_rt_p16(rt, fsa_rt_mul(rt, fsa_rt_at(rt, fsa_rt_p16(rt, fsa_min(m->v[12], (ev[9].i64 ? fsa_min(INT64_C(65535), ev[10].i64) : m->v[10]))), INT64_C(1)), INT64_C(128))), INT64_C(0)))) : m->v[13]);
+}
+static int64_t fsa_tcp_tmpl_1(const fsa_tcp_machine_t *m, const fsa_val_t *ev, const fsa_rt_ctx_t *rt) {
+    (void)m; (void)ev; (void)rt;
+    return ((ev[6].i64 || ((m->v[20] && (fsa_seq_add(ev[4].i64, fsa_min(((int64_t)(ev[12].bytes).len), m->v[11])) == m->v[22])) && m->v[21])) ? fsa_seq_add(fsa_seq_add(fsa_seq_add(ev[4].i64, fsa_min(((int64_t)(ev[12].bytes).len), m->v[11])), ((m->v[20] && (fsa_seq_add(ev[4].i64, fsa_min(((int64_t)(ev[12].bytes).len), m->v[11])) == m->v[22])) ? fsa_min(((int64_t)(fsa_slice_make(m->bdata[3], m->blen[3])).len), fsa_rt_sub(rt, m->v[11], fsa_min(((int64_t)(ev[12].bytes).len), m->v[11]))) : INT64_C(0))), INT64_C(1)) : fsa_seq_add(fsa_seq_add(ev[4].i64, fsa_min(((int64_t)(ev[12].bytes).len), m->v[11])), ((m->v[20] && (fsa_seq_add(ev[4].i64, fsa_min(((int64_t)(ev[12].bytes).len), m->v[11])) == m->v[22])) ? fsa_min(((int64_t)(fsa_slice_make(m->bdata[3], m->blen[3])).len), fsa_rt_sub(rt, m->v[11], fsa_min(((int64_t)(ev[12].bytes).len), m->v[11]))) : INT64_C(0))));
+}
+static int64_t fsa_tcp_tmpl_2(const fsa_tcp_machine_t *m, const fsa_val_t *ev, const fsa_rt_ctx_t *rt) {
+    (void)m; (void)ev; (void)rt;
     int64_t _tcse_0 = ((int64_t)(fsa_slice_make(m->bdata[2], m->blen[2])).len);
-    int64_t _tcse_1 = fsa_seq_dist(m->v[3], (fsa_seq_lt(m->v[4], m->v[3]) ? m->v[3] : m->v[4]));
-    return (((!(_tcse_0 <= _tcse_1)) && (!(_tcse_1 >= fsa_min(m->v[10], m->v[12])))) ? fsa_seq_add((fsa_seq_lt(m->v[4], m->v[3]) ? m->v[3] : m->v[4]), fsa_min(m->v[9], fsa_min(fsa_sub(fsa_min(m->v[10], m->v[12]), _tcse_1, err), fsa_sub(_tcse_0, _tcse_1, err)))) : (fsa_seq_lt(m->v[4], m->v[3]) ? m->v[3] : m->v[4]));
+    int64_t _tcse_1 = (fsa_seq_lt(m->v[4], m->v[3]) ? m->v[3] : m->v[4]);
+    return (((!(_tcse_0 <= fsa_seq_dist(m->v[3], _tcse_1))) && (!(fsa_seq_dist(m->v[3], _tcse_1) >= fsa_min(m->v[10], m->v[12])))) ? fsa_seq_add(_tcse_1, fsa_min(m->v[9], fsa_min(fsa_rt_sub(rt, fsa_min(m->v[10], m->v[12]), fsa_seq_dist(m->v[3], _tcse_1)), fsa_rt_sub(rt, _tcse_0, fsa_seq_dist(m->v[3], _tcse_1))))) : _tcse_1);
 }
-static int64_t fsa_tcp_tmpl_3(const fsa_tcp_machine_t *m, const fsa_val_t *ev, fsa_arena_t *arena, int *err) {
-    (void)m; (void)ev; (void)arena; (void)err;
-    return (((((((ev[9].i64 && (m->v[18] == INT64_C(0))) && (ev[5].i64 == m->v[3])) && (((int64_t)(ev[12].bytes).len) == INT64_C(0))) && (!ev[6].i64)) && (!(((int64_t)(fsa_slice_make(m->bdata[2], m->blen[2])).len) <= INT64_C(0)))) && (m->v[16] == INT64_C(2))) ? m->v[13] : ((!(fsa_min(m->v[18], ((int64_t)(fsa_slice_make(m->bdata[2], m->blen[2])).len)) <= INT64_C(0))) ? fsa_min(INT64_C(65535), fsa_add(m->v[12], fsa_min(fsa_min(m->v[18], ((int64_t)(fsa_slice_make(m->bdata[2], m->blen[2])).len)), m->v[9]), err)) : m->v[12]));
+static int64_t fsa_tcp_tmpl_3(const fsa_tcp_machine_t *m, const fsa_val_t *ev, const fsa_rt_ctx_t *rt) {
+    (void)m; (void)ev; (void)rt;
+    return (((((((ev[9].i64 && (m->v[18] == INT64_C(0))) && (ev[5].i64 == m->v[3])) && (((int64_t)(ev[12].bytes).len) == INT64_C(0))) && (!ev[6].i64)) && (!(((int64_t)(fsa_slice_make(m->bdata[2], m->blen[2])).len) <= INT64_C(0)))) && (m->v[16] == INT64_C(2))) ? m->v[13] : ((!(fsa_min(m->v[18], ((int64_t)(fsa_slice_make(m->bdata[2], m->blen[2])).len)) <= INT64_C(0))) ? fsa_min(INT64_C(65535), fsa_rt_add(rt, m->v[12], fsa_min(fsa_min(m->v[18], ((int64_t)(fsa_slice_make(m->bdata[2], m->blen[2])).len)), m->v[9]))) : m->v[12]));
 }
-static int64_t fsa_tcp_tmpl_4(const fsa_tcp_machine_t *m, const fsa_val_t *ev, fsa_arena_t *arena, int *err) {
-    (void)m; (void)ev; (void)arena; (void)err;
-    int64_t _tcse_0 = fsa_slice_at_or_zero(fsa_pack16be(arena, m->v[12], FSA_TCP_BYTE_CAP, err), INT64_C(0), FSA_TCP_BYTE_CAP, err);
-    int64_t _tcse_1 = fsa_slice_at_or_zero(fsa_pack16be(arena, m->v[12], FSA_TCP_BYTE_CAP, err), INT64_C(1), FSA_TCP_BYTE_CAP, err);
-    fsa_slice_t _tcse_2 = fsa_pack16be(arena, fsa_mul(_tcse_1, INT64_C(128), err), FSA_TCP_BYTE_CAP, err);
-    int64_t _tcse_3 = fsa_slice_at_or_zero(_tcse_2, INT64_C(0), FSA_TCP_BYTE_CAP, err);
-    int64_t _tcse_4 = fsa_add(fsa_mul(_tcse_0, INT64_C(128), err), _tcse_3, err);
-    return ((fsa_mul(INT64_C(2), m->v[9], err) >= _tcse_4) ? fsa_mul(INT64_C(2), m->v[9], err) : _tcse_4);
+static int64_t fsa_tcp_tmpl_4(const fsa_tcp_machine_t *m, const fsa_val_t *ev, const fsa_rt_ctx_t *rt) {
+    (void)m; (void)ev; (void)rt;
+    int64_t _tcse_0 = fsa_rt_at(rt, fsa_rt_p16(rt, m->v[12]), INT64_C(0));
+    int64_t _tcse_1 = fsa_rt_at(rt, fsa_rt_p16(rt, m->v[12]), INT64_C(1));
+    int64_t _tcse_2 = fsa_rt_mul(rt, _tcse_0, INT64_C(128));
+    int64_t _tcse_3 = fsa_rt_mul(rt, _tcse_1, INT64_C(128));
+    int64_t _tcse_4 = fsa_rt_at(rt, fsa_rt_p16(rt, _tcse_3), INT64_C(0));
+    int64_t _tcse_5 = fsa_rt_add(rt, _tcse_2, _tcse_4);
+    return ((fsa_rt_mul(rt, INT64_C(2), m->v[9]) >= _tcse_5) ? fsa_rt_mul(rt, INT64_C(2), m->v[9]) : _tcse_5);
 }
-static int64_t fsa_tcp_tmpl_5(const fsa_tcp_machine_t *m, const fsa_val_t *ev, fsa_arena_t *arena, int *err) {
-    (void)m; (void)ev; (void)arena; (void)err;
-    return ((!(m->v[18] <= INT64_C(0))) ? INT64_C(0) : ((((((ev[9].i64 && (m->v[18] == INT64_C(0))) && (ev[5].i64 == m->v[3])) && (((int64_t)(ev[12].bytes).len) == INT64_C(0))) && (!ev[6].i64)) && (!(((int64_t)(fsa_slice_make(m->bdata[2], m->blen[2])).len) <= INT64_C(0)))) ? fsa_add(m->v[16], INT64_C(1), err) : m->v[16]));
+static int64_t fsa_tcp_tmpl_5(const fsa_tcp_machine_t *m, const fsa_val_t *ev, const fsa_rt_ctx_t *rt) {
+    (void)m; (void)ev; (void)rt;
+    return ((!(m->v[18] <= INT64_C(0))) ? INT64_C(0) : ((((((ev[9].i64 && (m->v[18] == INT64_C(0))) && (ev[5].i64 == m->v[3])) && (((int64_t)(ev[12].bytes).len) == INT64_C(0))) && (!ev[6].i64)) && (!(((int64_t)(fsa_slice_make(m->bdata[2], m->blen[2])).len) <= INT64_C(0)))) ? fsa_rt_add(rt, m->v[16], INT64_C(1)) : m->v[16]));
 }
-static int64_t fsa_tcp_tmpl_6(const fsa_tcp_machine_t *m, const fsa_val_t *ev, fsa_arena_t *arena, int *err) {
-    (void)m; (void)ev; (void)arena; (void)err;
-    int64_t _tcse_0 = fsa_sub(m->v[11], fsa_min(((int64_t)(ev[12].bytes).len), m->v[11]), err);
-    return fsa_sub(_tcse_0, ((m->v[20] && (fsa_seq_add(ev[4].i64, fsa_min(((int64_t)(ev[12].bytes).len), m->v[11])) == m->v[22])) ? fsa_min(((int64_t)(fsa_slice_make(m->bdata[3], m->blen[3])).len), _tcse_0) : INT64_C(0)), err);
+static int64_t fsa_tcp_tmpl_6(const fsa_tcp_machine_t *m, const fsa_val_t *ev, const fsa_rt_ctx_t *rt) {
+    (void)m; (void)ev; (void)rt;
+    int64_t _tcse_0 = fsa_min(((int64_t)(ev[12].bytes).len), m->v[11]);
+    int64_t _tcse_1 = fsa_rt_sub(rt, m->v[11], _tcse_0);
+    return fsa_rt_sub(rt, _tcse_1, ((m->v[20] && (fsa_seq_add(ev[4].i64, _tcse_0) == m->v[22])) ? fsa_min(((int64_t)(fsa_slice_make(m->bdata[3], m->blen[3])).len), _tcse_1) : INT64_C(0)));
 }
-static int64_t fsa_tcp_tmpl_7(const fsa_tcp_machine_t *m, const fsa_val_t *ev, fsa_arena_t *arena, int *err) {
-    (void)m; (void)ev; (void)arena; (void)err;
-    return (((ev[9].i64 && (fsa_seq_comparable(ev[5].i64, m->v[3]) && (!fsa_seq_le(ev[5].i64, m->v[3])))) && fsa_seq_le(ev[5].i64, fsa_seq_add(m->v[3], fsa_add(((int64_t)(fsa_slice_make(m->bdata[2], m->blen[2])).len), (m->v[19] ? INT64_C(1) : INT64_C(0)), err)))) ? fsa_seq_dist(m->v[3], ev[5].i64) : INT64_C(0));
+static int64_t fsa_tcp_tmpl_7(const fsa_tcp_machine_t *m, const fsa_val_t *ev, const fsa_rt_ctx_t *rt) {
+    (void)m; (void)ev; (void)rt;
+    return (((ev[9].i64 && (fsa_seq_comparable(ev[5].i64, m->v[3]) && (!fsa_seq_le(ev[5].i64, m->v[3])))) && fsa_seq_le(ev[5].i64, fsa_seq_add(m->v[3], fsa_rt_add(rt, ((int64_t)(fsa_slice_make(m->bdata[2], m->blen[2])).len), (m->v[19] ? INT64_C(1) : INT64_C(0)))))) ? fsa_seq_dist(m->v[3], ev[5].i64) : INT64_C(0));
 }
-static fsa_slice_t fsa_tcp_tmpl_8(const fsa_tcp_machine_t *m, const fsa_val_t *ev, fsa_arena_t *arena, int *err) {
-    (void)m; (void)ev; (void)arena; (void)err;
+static fsa_slice_t fsa_tcp_tmpl_8(const fsa_tcp_machine_t *m, const fsa_val_t *ev, const fsa_rt_ctx_t *rt) {
+    (void)m; (void)ev; (void)rt;
     int64_t _tcse_0 = ((int64_t)(fsa_slice_make(m->bdata[2], m->blen[2])).len);
-    return ((!(fsa_min(m->v[18], _tcse_0) <= INT64_C(0))) ? fsa_slice_sub(fsa_slice_make(m->bdata[2], m->blen[2]), fsa_min(m->v[18], _tcse_0), fsa_min(INT64_C(8192), fsa_sub(_tcse_0, fsa_min(m->v[18], _tcse_0), err)), FSA_TCP_BYTE_CAP, err) : fsa_slice_make(m->bdata[2], m->blen[2]));
+    return ((!(fsa_min(m->v[18], _tcse_0) <= INT64_C(0))) ? fsa_rt_slice(rt, fsa_slice_make(m->bdata[2], m->blen[2]), fsa_min(m->v[18], _tcse_0), fsa_min(INT64_C(8192), fsa_rt_sub(rt, _tcse_0, fsa_min(m->v[18], _tcse_0)))) : fsa_slice_make(m->bdata[2], m->blen[2]));
 }
-static int64_t fsa_tcp_tmpl_9(const fsa_tcp_machine_t *m, const fsa_val_t *ev, fsa_arena_t *arena, int *err, fsa_slice_t _p0) {
-    (void)m; (void)ev; (void)arena; (void)err; (void)_p0;
-    return fsa_seq_add(m->v[4], fsa_min(m->v[9], fsa_min(fsa_sub(fsa_min(m->v[10], m->v[12]), fsa_seq_dist(m->v[3], m->v[4]), err), fsa_sub(((int64_t)(_p0).len), fsa_seq_dist(m->v[3], m->v[4]), err))));
+static int64_t fsa_tcp_tmpl_9(const fsa_tcp_machine_t *m, const fsa_val_t *ev, const fsa_rt_ctx_t *rt, fsa_slice_t _p0) {
+    (void)m; (void)ev; (void)rt; (void)_p0;
+    return fsa_seq_add(m->v[4], fsa_min(m->v[9], fsa_min(fsa_rt_sub(rt, fsa_min(m->v[10], m->v[12]), fsa_seq_dist(m->v[3], m->v[4])), fsa_rt_sub(rt, ((int64_t)(_p0).len), fsa_seq_dist(m->v[3], m->v[4])))));
 }
 
-static int fsa_tcp_check_inv_err(const fsa_tcp_machine_t *m, fsa_arena_t *arena, int *err) {
+#if FSA_TCP_CHECK_INVARIANTS || !defined(FSA_SYSTEM_MODULE)
+static int fsa_tcp_check_inv_err(const fsa_tcp_machine_t *m, const fsa_rt_ctx_t *rt) {
     const fsa_val_t *ev = NULL;
-    (void)m; (void)ev; (void)arena; (void)err;
-    if (!(((((int64_t)(fsa_slice_make(m->bdata[0], m->blen[0])).len) <= INT64_C(4)) && (((int64_t)(fsa_slice_make(m->bdata[1], m->blen[1])).len) <= INT64_C(4))))) { if (!*err) *err = FSA_ERR_INVARIANT; return 0; }
-    if (*err) return 0;
-    if (!(((((int64_t)(fsa_slice_make(m->bdata[2], m->blen[2])).len) <= INT64_C(8192)) && (((int64_t)(fsa_slice_make(m->bdata[3], m->blen[3])).len) <= INT64_C(1460))))) { if (!*err) *err = FSA_ERR_INVARIANT; return 0; }
-    if (*err) return 0;
-    if (!(((((m->v[11] >= INT64_C(0)) && (m->v[11] <= INT64_C(8192))) && (m->v[9] >= INT64_C(256))) && (m->v[9] <= INT64_C(1460))))) { if (!*err) *err = FSA_ERR_INVARIANT; return 0; }
-    if (*err) return 0;
-    if (!(((((m->v[14] >= INT64_C(100)) && (m->v[14] <= INT64_C(60000))) && (m->v[15] >= INT64_C(0))) && (m->v[15] <= INT64_C(8))))) { if (!*err) *err = FSA_ERR_INVARIANT; return 0; }
-    if (*err) return 0;
-    return *err == FSA_OK;
+    (void)m; (void)ev; (void)rt;
+    if (!(((((int64_t)(fsa_slice_make(m->bdata[0], m->blen[0])).len) <= INT64_C(4)) && (((int64_t)(fsa_slice_make(m->bdata[1], m->blen[1])).len) <= INT64_C(4))))) { if (!*rt->err) *rt->err = FSA_ERR_INVARIANT; return 0; }
+    if (*rt->err) return 0;
+    if (!(((fsa_tcp_expr_0(m, ev, rt) <= INT64_C(8192)) && (fsa_tcp_expr_1(m, ev, rt) <= INT64_C(1460))))) { if (!*rt->err) *rt->err = FSA_ERR_INVARIANT; return 0; }
+    if (*rt->err) return 0;
+    if (!(((((m->v[11] >= INT64_C(0)) && (m->v[11] <= INT64_C(8192))) && (m->v[9] >= INT64_C(256))) && (m->v[9] <= INT64_C(1460))))) { if (!*rt->err) *rt->err = FSA_ERR_INVARIANT; return 0; }
+    if (*rt->err) return 0;
+    if (!(((((m->v[14] >= INT64_C(100)) && (m->v[14] <= INT64_C(60000))) && (m->v[15] >= INT64_C(0))) && (m->v[15] <= INT64_C(8))))) { if (!*rt->err) *rt->err = FSA_ERR_INVARIANT; return 0; }
+    if (*rt->err) return 0;
+    return *rt->err == FSA_OK;
 }
 
 int fsa_tcp_check_invariants(const fsa_tcp_machine_t *m) {
     int err = FSA_OK;
     uint8_t scratch[FSA_TCP_STEP_SCRATCH_BYTES];
     fsa_arena_t arena = { scratch, 0U, FSA_TCP_STEP_SCRATCH_BYTES };
+    fsa_rt_ctx_t rt = { &arena, &err, FSA_TCP_BYTE_CAP };
     if (!m) return -FSA_ERR_INVALID_ARG;
-    if (!fsa_tcp_check_inv_err(m, &arena, &err)) return err ? -err : -FSA_ERR_INVARIANT;
+    if (!fsa_tcp_check_inv_err(m, &rt)) return err ? -err : -FSA_ERR_INVARIANT;
     return FSA_OK;
 }
+#endif
 
 int fsa_tcp_init(fsa_tcp_machine_t *m) {
     int err = FSA_OK;
     if (!m) return -FSA_ERR_INVALID_ARG;
     memset(m, 0, sizeof(*m));
+    fsa_arena_t _init_arena = { NULL, 0U, 0U };
+    fsa_rt_ctx_t _init_rt = { &_init_arena, &err, FSA_TCP_BYTE_CAP };
+    const fsa_rt_ctx_t *rt = &_init_rt;
+    (void)rt;
+    (void)fsa_tcp_lit_0;
+    (void)fsa_tcp_lit_1;
+    (void)fsa_tcp_lit_2;
     m->state = 0;
     m->v[0] = INT64_C(0);
     m->v[1] = INT64_C(0);
@@ -456,7 +596,11 @@ int fsa_tcp_init(fsa_tcp_machine_t *m) {
     m->v[21] = 0;
     m->v[22] = INT64_C(0);
     if (err) return -err;
+#if FSA_TCP_CHECK_INVARIANTS || !defined(FSA_SYSTEM_MODULE)
     return fsa_tcp_check_invariants(m);
+#else
+    return FSA_OK;
+#endif
 }
 
 typedef struct {
@@ -464,88 +608,93 @@ typedef struct {
     int nfields;
     fsa_val_t fields[4];
 } fsa_tcp_pending_emit_t;
-static void fsa_tcp_pe_bytes(fsa_tcp_pending_emit_t *pe, int j, fsa_slice_t bs, int has_cb, fsa_arena_t *arena, int *err) {
-    if ((size_t)bs.len > (size_t)FSA_TCP_BYTE_CAP) { if (!*err) *err = FSA_ERR_BYTE_CAP; }
-    else if (has_cb) { pe->fields[j] = fsa_val_bytes(NULL, 0); pe->fields[j].bytes = fsa_arena_copy(arena, bs, FSA_TCP_BYTE_CAP, err); }
-}
+typedef struct {
+    fsa_tcp_pending_emit_t *emits;
+    int *nemits;
+    int has_cb;
+    const fsa_rt_ctx_t *rt;
+} fsa_tcp_emit_ctx_t;
 static void fsa_tcp_flush_emits(const fsa_tcp_pending_emit_t *emits, int nemits, fsa_tcp_emit_fn on_emit, void *ctx) {
     if (!on_emit) return;
     for (int k = 0; k < nemits; k++) {
         on_emit(ctx, emits[k].msg_id, emits[k].fields, emits[k].nfields);
     }
 }
-static void fsa_tcp_push_msg_0(fsa_tcp_pending_emit_t *pe, int has_cb, fsa_arena_t *arena, int *err, fsa_slice_t a0, fsa_slice_t a1, int64_t a2, fsa_slice_t a3) {
-    (void)has_cb; (void)arena;
-    if (*err) return;
+static void fsa_tcp_push_msg_0(fsa_tcp_emit_ctx_t *ec, fsa_slice_t a0, fsa_slice_t a1, int64_t a2, fsa_slice_t a3) {
+    if (*ec->rt->err) return;
+    fsa_tcp_pending_emit_t *pe = &ec->emits[(*ec->nemits)++];
     pe->msg_id = 0;
     pe->nfields = 4;
-    fsa_tcp_pe_bytes(pe, 0, a0, has_cb, arena, err);
-    fsa_tcp_pe_bytes(pe, 1, a1, has_cb, arena, err);
+    fsa_rt_pe_bytes(ec->rt, &pe->fields[0], a0, ec->has_cb);
+    fsa_rt_pe_bytes(ec->rt, &pe->fields[1], a1, ec->has_cb);
     pe->fields[2] = fsa_val_int(a2);
-    fsa_tcp_pe_bytes(pe, 3, a3, has_cb, arena, err);
+    fsa_rt_pe_bytes(ec->rt, &pe->fields[3], a3, ec->has_cb);
 }
-static void fsa_tcp_push_msg_1(fsa_tcp_pending_emit_t *pe, int has_cb, fsa_arena_t *arena, int *err, int64_t a0, fsa_slice_t a1, int64_t a2) {
-    (void)has_cb; (void)arena;
-    if (*err) return;
+static void fsa_tcp_push_msg_1(fsa_tcp_emit_ctx_t *ec, int64_t a0, fsa_slice_t a1, int64_t a2) {
+    if (*ec->rt->err) return;
+    fsa_tcp_pending_emit_t *pe = &ec->emits[(*ec->nemits)++];
     pe->msg_id = 1;
     pe->nfields = 3;
     pe->fields[0] = fsa_val_int(a0);
-    fsa_tcp_pe_bytes(pe, 1, a1, has_cb, arena, err);
+    fsa_rt_pe_bytes(ec->rt, &pe->fields[1], a1, ec->has_cb);
     pe->fields[2] = fsa_val_int(a2);
 }
-static void fsa_tcp_push_msg_2(fsa_tcp_pending_emit_t *pe, int has_cb, fsa_arena_t *arena, int *err, int64_t a0) {
-    (void)has_cb; (void)arena;
-    if (*err) return;
+static void fsa_tcp_push_msg_2(fsa_tcp_emit_ctx_t *ec, int64_t a0) {
+    if (*ec->rt->err) return;
+    fsa_tcp_pending_emit_t *pe = &ec->emits[(*ec->nemits)++];
     pe->msg_id = 2;
     pe->nfields = 1;
     pe->fields[0] = fsa_val_int(a0);
 }
-static void fsa_tcp_push_msg_3(fsa_tcp_pending_emit_t *pe, int has_cb, fsa_arena_t *arena, int *err, fsa_slice_t a0) {
-    (void)has_cb; (void)arena;
-    if (*err) return;
+static void fsa_tcp_push_msg_3(fsa_tcp_emit_ctx_t *ec, fsa_slice_t a0) {
+    if (*ec->rt->err) return;
+    fsa_tcp_pending_emit_t *pe = &ec->emits[(*ec->nemits)++];
     pe->msg_id = 3;
     pe->nfields = 1;
-    fsa_tcp_pe_bytes(pe, 0, a0, has_cb, arena, err);
+    fsa_rt_pe_bytes(ec->rt, &pe->fields[0], a0, ec->has_cb);
 }
-static void fsa_tcp_push_msg_4(fsa_tcp_pending_emit_t *pe, int has_cb, fsa_arena_t *arena, int *err) {
-    (void)has_cb; (void)arena;
-    if (*err) return;
+static void fsa_tcp_push_msg_4(fsa_tcp_emit_ctx_t *ec) {
+    if (*ec->rt->err) return;
+    fsa_tcp_pending_emit_t *pe = &ec->emits[(*ec->nemits)++];
     pe->msg_id = 4;
     pe->nfields = 0;
 }
-static void fsa_tcp_push_msg_5(fsa_tcp_pending_emit_t *pe, int has_cb, fsa_arena_t *arena, int *err, int64_t a0) {
-    (void)has_cb; (void)arena;
-    if (*err) return;
+static void fsa_tcp_push_msg_5(fsa_tcp_emit_ctx_t *ec, int64_t a0) {
+    if (*ec->rt->err) return;
+    fsa_tcp_pending_emit_t *pe = &ec->emits[(*ec->nemits)++];
     pe->msg_id = 5;
     pe->nfields = 1;
     pe->fields[0] = fsa_val_int(a0);
 }
-static void fsa_tcp_etmpl_0(const fsa_tcp_machine_t *m, const fsa_val_t *ev, fsa_tcp_pending_emit_t *pe, int has_cb, fsa_arena_t *arena, int *err, int64_t _p0, int64_t _p1, int64_t _p2, int64_t _p3, int64_t _p4, int64_t _p5, fsa_slice_t _p6, fsa_slice_t _p7) {
-    (void)m; (void)ev; (void)has_cb; (void)arena; (void)_p0; (void)_p1; (void)_p2; (void)_p3; (void)_p4; (void)_p5; (void)_p6; (void)_p7;
-    if (*err) return;
-    fsa_slice_t _tcse_0 = fsa_pack32be(arena, fsa_seq_dist(INT64_C(0), _p0), FSA_TCP_BYTE_CAP, err);
-    fsa_slice_t _tcse_1 = fsa_pack32be(arena, fsa_seq_dist(INT64_C(0), _p1), FSA_TCP_BYTE_CAP, err);
+static void fsa_tcp_etmpl_0(const fsa_tcp_machine_t *m, const fsa_val_t *ev, fsa_tcp_emit_ctx_t *ec, int64_t _p0, int64_t _p1, int64_t _p2, int64_t _p3, int64_t _p4, int64_t _p5, fsa_slice_t _p6, fsa_slice_t _p7) {
+    const fsa_rt_ctx_t *rt = ec->rt;
+    (void)m; (void)ev; (void)rt; (void)_p0; (void)_p1; (void)_p2; (void)_p3; (void)_p4; (void)_p5; (void)_p6; (void)_p7;
+    if (*rt->err) return;
+    fsa_slice_t _tcse_0 = fsa_rt_p32(rt, fsa_seq_dist(INT64_C(0), _p0));
+    fsa_slice_t _tcse_1 = fsa_rt_p32(rt, fsa_seq_dist(INT64_C(0), _p1));
     fsa_slice_t _ef0 = fsa_slice_make(m->bdata[0], m->blen[0]);
     fsa_slice_t _ef1 = fsa_slice_make(m->bdata[1], m->blen[1]);
     int64_t _ef2 = INT64_C(6);
-    fsa_slice_t _ef3 = fsa_concat3(arena, fsa_concat4(arena, fsa_concat4(arena, fsa_pack16be(arena, m->v[0], FSA_TCP_BYTE_CAP, err), fsa_pack16be(arena, m->v[1], FSA_TCP_BYTE_CAP, err), _tcse_0, _tcse_1, FSA_TCP_BYTE_CAP, err), fsa_pack8(arena, _p2, FSA_TCP_BYTE_CAP, err), fsa_pack8(arena, _p3, FSA_TCP_BYTE_CAP, err), fsa_pack16be(arena, _p4, FSA_TCP_BYTE_CAP, err), FSA_TCP_BYTE_CAP, err), fsa_pack16be(arena, fsa_checksum16(fsa_concat4(arena, fsa_concat4(arena, fsa_concat4(arena, fsa_concat4(arena, fsa_slice_make(m->bdata[0], m->blen[0]), fsa_slice_make(m->bdata[1], m->blen[1]), fsa_slice_make(fsa_tcp_lit_0, 2U), fsa_pack16be(arena, fsa_add(_p5, ((int64_t)(_p6).len), err), FSA_TCP_BYTE_CAP, err), FSA_TCP_BYTE_CAP, err), fsa_pack16be(arena, m->v[0], FSA_TCP_BYTE_CAP, err), fsa_pack16be(arena, m->v[1], FSA_TCP_BYTE_CAP, err), _tcse_0, FSA_TCP_BYTE_CAP, err), _tcse_1, fsa_pack8(arena, _p2, FSA_TCP_BYTE_CAP, err), fsa_pack8(arena, _p3, FSA_TCP_BYTE_CAP, err), FSA_TCP_BYTE_CAP, err), fsa_pack16be(arena, _p4, FSA_TCP_BYTE_CAP, err), fsa_slice_make(fsa_tcp_lit_1, 2U), _p7, FSA_TCP_BYTE_CAP, err), FSA_TCP_BYTE_CAP, err), FSA_TCP_BYTE_CAP, err), _p7, FSA_TCP_BYTE_CAP, err);
-    fsa_tcp_push_msg_0(pe, has_cb, arena, err, _ef0, _ef1, _ef2, _ef3);
+    fsa_slice_t _ef3 = fsa_rt_catv(rt, (const fsa_slice_t[]){ fsa_rt_p16(rt, m->v[0]), fsa_rt_p16(rt, m->v[1]), _tcse_0, _tcse_1, fsa_rt_p8(rt, _p2), fsa_rt_p8(rt, _p3), fsa_rt_p16(rt, _p4), fsa_rt_p16(rt, fsa_rt_csum(rt, fsa_rt_catv(rt, (const fsa_slice_t[]){ fsa_slice_make(m->bdata[0], m->blen[0]), fsa_slice_make(m->bdata[1], m->blen[1]), fsa_slice_make(fsa_tcp_lit_0, 2U), fsa_rt_p16(rt, fsa_rt_add(rt, _p5, ((int64_t)(_p6).len))), fsa_rt_p16(rt, m->v[0]), fsa_rt_p16(rt, m->v[1]), _tcse_0, _tcse_1, fsa_rt_p8(rt, _p2), fsa_rt_p8(rt, _p3), fsa_rt_p16(rt, _p4), fsa_slice_make(fsa_tcp_lit_1, 2U), _p7 }, 13U))), _p7 }, 9U);
+    fsa_tcp_push_msg_0(ec, _ef0, _ef1, _ef2, _ef3);
 }
-static void fsa_tcp_etmpl_1(const fsa_tcp_machine_t *m, const fsa_val_t *ev, fsa_tcp_pending_emit_t *pe, int has_cb, fsa_arena_t *arena, int *err) {
-    (void)m; (void)ev; (void)has_cb; (void)arena;
-    if (*err) return;
-    fsa_slice_t _ef0 = fsa_concat(arena, fsa_slice_sub(ev[12].bytes, INT64_C(0), fsa_min(((int64_t)(ev[12].bytes).len), m->v[11]), FSA_TCP_BYTE_CAP, err), fsa_slice_sub(fsa_slice_make(m->bdata[3], m->blen[3]), INT64_C(0), ((m->v[20] && (fsa_seq_add(ev[4].i64, fsa_min(((int64_t)(ev[12].bytes).len), m->v[11])) == m->v[22])) ? fsa_min(((int64_t)(fsa_slice_make(m->bdata[3], m->blen[3])).len), fsa_sub(m->v[11], fsa_min(((int64_t)(ev[12].bytes).len), m->v[11]), err)) : INT64_C(0)), FSA_TCP_BYTE_CAP, err), FSA_TCP_BYTE_CAP, err);
-    fsa_tcp_push_msg_3(pe, has_cb, arena, err, _ef0);
-}
-
-static void fsa_tcp_arm_tmr(fsa_tcp_machine_t *m, int ti, int64_t delay, int *err) {
-    if (delay <= 0) { if (!*err) *err = FSA_ERR_TIMER_DELAY; return; }
-    m->due[ti] = fsa_add(m->now_ms, delay, err);
-    if (!*err) m->active[ti] = 1U;
+static void fsa_tcp_etmpl_1(const fsa_tcp_machine_t *m, const fsa_val_t *ev, fsa_tcp_emit_ctx_t *ec) {
+    const fsa_rt_ctx_t *rt = ec->rt;
+    (void)m; (void)ev; (void)rt;
+    if (*rt->err) return;
+    int64_t _tcse_0 = fsa_min(((int64_t)(ev[12].bytes).len), m->v[11]);
+    fsa_slice_t _ef0 = fsa_rt_cat(rt, fsa_rt_slice(rt, ev[12].bytes, INT64_C(0), _tcse_0), fsa_rt_slice(rt, fsa_slice_make(m->bdata[3], m->blen[3]), INT64_C(0), ((m->v[20] && (fsa_seq_add(ev[4].i64, _tcse_0) == m->v[22])) ? fsa_min(((int64_t)(fsa_slice_make(m->bdata[3], m->blen[3])).len), fsa_rt_sub(rt, m->v[11], _tcse_0)) : INT64_C(0))));
+    fsa_tcp_push_msg_3(ec, _ef0);
 }
 
-static int fsa_tcp_eval_guard(const fsa_tcp_machine_t *m, const fsa_val_t *ev, int gidx, fsa_arena_t *arena, int *err) {
-    (void)m; (void)ev; (void)arena; (void)err;
+static void fsa_tcp_arm_tmr(fsa_tcp_machine_t *m, int ti, int64_t delay, const fsa_rt_ctx_t *rt) {
+    if (delay <= 0) { if (!*rt->err) *rt->err = FSA_ERR_TIMER_DELAY; return; }
+    m->due[ti] = fsa_rt_add(rt, m->now_ms, delay);
+    if (!*rt->err) m->active[ti] = 1U;
+}
+
+static int fsa_tcp_eval_guard(const fsa_tcp_machine_t *m, const fsa_val_t *ev, int gidx, const fsa_rt_ctx_t *rt) {
+    (void)m; (void)ev; (void)rt;
     switch (gidx) {
         case 0: return ((((((int64_t)(ev[0].bytes).len) <= INT64_C(4)) && (ev[1].i64 >= INT64_C(1))) && (ev[1].i64 <= INT64_C(65535)))) != 0;
         case 1: return (((((((int64_t)(ev[0].bytes).len) == INT64_C(4)) && (((int64_t)(ev[2].bytes).len) == INT64_C(4))) && (ev[1].i64 >= INT64_C(1))) && (ev[3].i64 >= INT64_C(1)))) != 0;
@@ -553,94 +702,101 @@ static int fsa_tcp_eval_guard(const fsa_tcp_machine_t *m, const fsa_val_t *ev, i
         case 3: return (((((!ev[8].i64) && ev[7].i64) && ev[9].i64) && (ev[5].i64 == m->v[4]))) != 0;
         case 4: return ((((!ev[8].i64) && ev[9].i64) && (ev[5].i64 == m->v[4]))) != 0;
         case 5: return (ev[8].i64) != 0;
-        case 6: return ((fsa_tcp_expr_75(m, ev, arena, err) && (fsa_tcp_expr_123(m, ev, arena, err) == INT64_C(3)))) != 0;
-        case 7: return (((fsa_tcp_expr_75(m, ev, arena, err) && (!(fsa_tcp_expr_123(m, ev, arena, err) == INT64_C(3)))) && fsa_tcp_expr_147(m, ev, arena, err))) != 0;
-        case 8: return (((fsa_tcp_expr_151(m, ev, arena, err) && fsa_tcp_expr_104(m, ev, arena, err)) && (!(((int64_t)(fsa_tcp_expr_133(m, ev, arena, err)).len) <= INT64_C(0))))) != 0;
-        case 9: return (((fsa_tcp_expr_151(m, ev, arena, err) && fsa_tcp_expr_104(m, ev, arena, err)) && (!(!(((int64_t)(fsa_tcp_expr_133(m, ev, arena, err)).len) <= INT64_C(0)))))) != 0;
-        case 10: return ((fsa_tcp_expr_71(m, ev, arena, err) && (fsa_tcp_expr_123(m, ev, arena, err) == INT64_C(3)))) != 0;
-        case 11: return (((fsa_tcp_expr_71(m, ev, arena, err) && (!(fsa_tcp_expr_123(m, ev, arena, err) == INT64_C(3)))) && fsa_tcp_expr_147(m, ev, arena, err))) != 0;
-        case 12: return (((fsa_tcp_expr_150(m, ev, arena, err) && fsa_tcp_expr_104(m, ev, arena, err)) && (!(((int64_t)(fsa_tcp_expr_133(m, ev, arena, err)).len) <= INT64_C(0))))) != 0;
-        case 13: return (((fsa_tcp_expr_150(m, ev, arena, err) && fsa_tcp_expr_104(m, ev, arena, err)) && (!(!(((int64_t)(fsa_tcp_expr_133(m, ev, arena, err)).len) <= INT64_C(0)))))) != 0;
-        case 14: return (((fsa_tcp_expr_148(m, ev, arena, err) && (!fsa_tcp_expr_104(m, ev, arena, err))) && (!(((int64_t)(fsa_tcp_expr_133(m, ev, arena, err)).len) <= INT64_C(0))))) != 0;
-        case 15: return (((fsa_tcp_expr_148(m, ev, arena, err) && (!fsa_tcp_expr_104(m, ev, arena, err))) && (!(!(((int64_t)(fsa_tcp_expr_133(m, ev, arena, err)).len) <= INT64_C(0)))))) != 0;
-        case 16: return (fsa_tcp_expr_76(m, ev, arena, err)) != 0;
-        case 17: return (((((!ev[8].i64) && (!ev[7].i64)) && (ev[4].i64 != m->v[6])) && (!fsa_tcp_expr_76(m, ev, arena, err)))) != 0;
-        case 18: return (((fsa_tcp_expr_122(m, ev, arena, err) && (!fsa_tcp_expr_54(m, ev, arena, err))) && fsa_tcp_expr_147(m, ev, arena, err))) != 0;
-        case 19: return ((fsa_tcp_expr_149(m, ev, arena, err) && (!(fsa_tcp_expr_78(m, ev, arena, err) <= INT64_C(0))))) != 0;
-        case 20: return ((fsa_tcp_expr_149(m, ev, arena, err) && (fsa_tcp_expr_78(m, ev, arena, err) == INT64_C(0)))) != 0;
-        case 21: return (((fsa_tcp_expr_122(m, ev, arena, err) && fsa_tcp_expr_54(m, ev, arena, err)) && fsa_tcp_expr_147(m, ev, arena, err))) != 0;
-        case 22: return (((fsa_tcp_expr_122(m, ev, arena, err) && fsa_tcp_expr_54(m, ev, arena, err)) && (!fsa_tcp_expr_147(m, ev, arena, err)))) != 0;
-        case 23: return (((fsa_tcp_expr_121(m, ev, arena, err) && (!fsa_tcp_expr_54(m, ev, arena, err))) && (!(fsa_tcp_expr_78(m, ev, arena, err) <= INT64_C(0))))) != 0;
-        case 24: return (((fsa_tcp_expr_121(m, ev, arena, err) && (!fsa_tcp_expr_54(m, ev, arena, err))) && (fsa_tcp_expr_78(m, ev, arena, err) == INT64_C(0)))) != 0;
-        case 25: return ((fsa_tcp_expr_121(m, ev, arena, err) && fsa_tcp_expr_54(m, ev, arena, err))) != 0;
-        case 26: return ((fsa_tcp_expr_75(m, ev, arena, err) && (!(fsa_tcp_expr_78(m, ev, arena, err) <= INT64_C(0))))) != 0;
-        case 27: return ((fsa_tcp_expr_75(m, ev, arena, err) && (fsa_tcp_expr_78(m, ev, arena, err) == INT64_C(0)))) != 0;
-        case 28: return (fsa_tcp_expr_71(m, ev, arena, err)) != 0;
-        case 29: return (((((!ev[8].i64) && (!ev[7].i64)) && (ev[4].i64 == m->v[6])) && fsa_tcp_expr_147(m, ev, arena, err))) != 0;
-        case 30: return ((((((!ev[8].i64) && (!ev[7].i64)) && (ev[4].i64 == m->v[6])) && (!fsa_tcp_expr_147(m, ev, arena, err))) && (!(((int64_t)(fsa_tcp_expr_133(m, ev, arena, err)).len) <= INT64_C(0))))) != 0;
-        case 31: return ((((((!ev[8].i64) && (!ev[7].i64)) && (ev[4].i64 == m->v[6])) && (!fsa_tcp_expr_147(m, ev, arena, err))) && (!(!(((int64_t)(fsa_tcp_expr_133(m, ev, arena, err)).len) <= INT64_C(0)))))) != 0;
+        case 6: return ((fsa_tcp_expr_102(m, ev, rt) && (fsa_tcp_expr_155(m, ev, rt) == INT64_C(3)))) != 0;
+        case 7: return ((fsa_tcp_expr_173(m, ev, rt) && fsa_tcp_expr_183(m, ev, rt))) != 0;
+        case 8: return ((fsa_tcp_expr_187(m, ev, rt) && (!fsa_tcp_expr_168(m, ev, rt)))) != 0;
+        case 9: return ((fsa_tcp_expr_187(m, ev, rt) && (!(!fsa_tcp_expr_168(m, ev, rt))))) != 0;
+        case 10: return ((fsa_tcp_expr_98(m, ev, rt) && (fsa_tcp_expr_155(m, ev, rt) == INT64_C(3)))) != 0;
+        case 11: return ((fsa_tcp_expr_172(m, ev, rt) && fsa_tcp_expr_183(m, ev, rt))) != 0;
+        case 12: return ((fsa_tcp_expr_186(m, ev, rt) && (!fsa_tcp_expr_168(m, ev, rt)))) != 0;
+        case 13: return ((fsa_tcp_expr_186(m, ev, rt) && (!(!fsa_tcp_expr_168(m, ev, rt))))) != 0;
+        case 14: return ((fsa_tcp_expr_185(m, ev, rt) && (!fsa_tcp_expr_168(m, ev, rt)))) != 0;
+        case 15: return ((fsa_tcp_expr_185(m, ev, rt) && (!(!fsa_tcp_expr_168(m, ev, rt))))) != 0;
+        case 16: return (fsa_tcp_expr_103(m, ev, rt)) != 0;
+        case 17: return (fsa_tcp_expr_127(m, ev, rt)) != 0;
+        case 18: return (((fsa_tcp_expr_154(m, ev, rt) && (!fsa_tcp_expr_79(m, ev, rt))) && fsa_tcp_expr_183(m, ev, rt))) != 0;
+        case 19: return ((fsa_tcp_expr_184(m, ev, rt) && (!(fsa_tcp_expr_106(m, ev, rt) <= INT64_C(0))))) != 0;
+        case 20: return ((fsa_tcp_expr_184(m, ev, rt) && (fsa_tcp_expr_106(m, ev, rt) == INT64_C(0)))) != 0;
+        case 21: return (((fsa_tcp_expr_154(m, ev, rt) && fsa_tcp_expr_79(m, ev, rt)) && fsa_tcp_expr_183(m, ev, rt))) != 0;
+        case 22: return (((fsa_tcp_expr_154(m, ev, rt) && fsa_tcp_expr_79(m, ev, rt)) && (!fsa_tcp_expr_183(m, ev, rt)))) != 0;
+        case 23: return (((fsa_tcp_expr_153(m, ev, rt) && (!fsa_tcp_expr_79(m, ev, rt))) && (!(fsa_tcp_expr_106(m, ev, rt) <= INT64_C(0))))) != 0;
+        case 24: return (((fsa_tcp_expr_153(m, ev, rt) && (!fsa_tcp_expr_79(m, ev, rt))) && (fsa_tcp_expr_106(m, ev, rt) == INT64_C(0)))) != 0;
+        case 25: return ((fsa_tcp_expr_153(m, ev, rt) && fsa_tcp_expr_79(m, ev, rt))) != 0;
+        case 26: return ((fsa_tcp_expr_102(m, ev, rt) && (!(fsa_tcp_expr_106(m, ev, rt) <= INT64_C(0))))) != 0;
+        case 27: return ((fsa_tcp_expr_102(m, ev, rt) && (fsa_tcp_expr_106(m, ev, rt) == INT64_C(0)))) != 0;
+        case 28: return (fsa_tcp_expr_98(m, ev, rt)) != 0;
+        case 29: return ((fsa_tcp_expr_52(m, ev, rt) && fsa_tcp_expr_183(m, ev, rt))) != 0;
+        case 30: return (((fsa_tcp_expr_52(m, ev, rt) && (!fsa_tcp_expr_183(m, ev, rt))) && (!fsa_tcp_expr_168(m, ev, rt)))) != 0;
+        case 31: return (((fsa_tcp_expr_52(m, ev, rt) && (!fsa_tcp_expr_183(m, ev, rt))) && (!(!fsa_tcp_expr_168(m, ev, rt))))) != 0;
         case 32: return (((!ev[8].i64) && (ev[7].i64 || (ev[4].i64 != m->v[6])))) != 0;
-        case 33: return (fsa_tcp_expr_121(m, ev, arena, err)) != 0;
-        case 34: return (fsa_tcp_expr_122(m, ev, arena, err)) != 0;
+        case 33: return (fsa_tcp_expr_153(m, ev, rt)) != 0;
+        case 34: return (fsa_tcp_expr_154(m, ev, rt)) != 0;
         case 35: return (((!ev[8].i64) && (!((ev[7].i64 && ev[9].i64) && (ev[5].i64 == m->v[4]))))) != 0;
         case 36: return (((!ev[8].i64) && (!(ev[9].i64 && (ev[5].i64 == m->v[4]))))) != 0;
         case 37: return (((!ev[8].i64) && ev[6].i64)) != 0;
         case 38: return (((!ev[8].i64) && (!ev[6].i64))) != 0;
         case 39: return ((((int64_t)(ev[0].bytes).len) == INT64_C(0))) != 0;
-        case 40: return ((fsa_tcp_expr_48(m, ev, arena, err) && fsa_tcp_expr_62(m, ev, arena, err))) != 0;
-        case 41: return ((fsa_tcp_expr_89(m, ev, arena, err) && (m->v[10] == INT64_C(0)))) != 0;
-        case 42: return ((fsa_tcp_expr_89(m, ev, arena, err) && (m->v[10] != INT64_C(0)))) != 0;
-        case 43: return (fsa_tcp_expr_58(m, ev, arena, err)) != 0;
-        case 44: return (((ev[0].i64 >= INT64_C(0)) && fsa_tcp_expr_45(m, ev, arena, err))) != 0;
-        case 45: return (((ev[0].i64 >= INT64_C(0)) && (!fsa_tcp_expr_45(m, ev, arena, err)))) != 0;
+        case 40: return ((fsa_tcp_expr_71(m, ev, rt) && fsa_tcp_expr_87(m, ev, rt))) != 0;
+        case 41: return ((fsa_tcp_expr_119(m, ev, rt) && (m->v[10] == INT64_C(0)))) != 0;
+        case 42: return ((fsa_tcp_expr_119(m, ev, rt) && (m->v[10] != INT64_C(0)))) != 0;
+        case 43: return (fsa_tcp_expr_83(m, ev, rt)) != 0;
+        case 44: return (((ev[0].i64 >= INT64_C(0)) && fsa_tcp_expr_68(m, ev, rt))) != 0;
+        case 45: return (((ev[0].i64 >= INT64_C(0)) && (!fsa_tcp_expr_68(m, ev, rt)))) != 0;
         case 46: return (1) != 0;
         case 47: return ((!(m->v[15] >= INT64_C(8)))) != 0;
-        case 48: return (((m->v[10] == INT64_C(0)) && fsa_tcp_expr_11(m, ev, arena, err))) != 0;
-        case 49: return ((fsa_tcp_expr_57(m, ev, arena, err) && fsa_tcp_expr_11(m, ev, arena, err))) != 0;
-        case 50: return ((fsa_tcp_expr_35(m, ev, arena, err) && m->v[19])) != 0;
-        case 51: return ((fsa_tcp_expr_35(m, ev, arena, err) && (!m->v[19]))) != 0;
-        case 52: return (fsa_tcp_expr_51(m, ev, arena, err)) != 0;
+        case 48: return (fsa_tcp_expr_54(m, ev, rt)) != 0;
+        case 49: return (fsa_tcp_expr_92(m, ev, rt)) != 0;
+        case 50: return ((fsa_tcp_expr_51(m, ev, rt) && m->v[19])) != 0;
+        case 51: return ((fsa_tcp_expr_51(m, ev, rt) && (!m->v[19]))) != 0;
+        case 52: return (fsa_tcp_expr_75(m, ev, rt)) != 0;
         case 53: return ((m->v[15] >= INT64_C(8))) != 0;
         default: return 0;
     }
 }
 
-static int fsa_tcp_act_blk_0(fsa_tcp_machine_t *m, const fsa_val_t *ev, fsa_tcp_pending_emit_t *emits_p, int *nemits_p, int has_cb, fsa_arena_t *arena, int *err) {
-    (void)m; (void)ev; (void)emits_p; (void)nemits_p; (void)has_cb; (void)arena; (void)err;
-    m->v[17] = fsa_tcp_expr_49(m, ev, arena, err);
-    if (*err) return 0;
-    m->v[6] = fsa_tcp_tmpl_1(m, ev, arena, err);
-    if (*err) return 0;
-    m->v[11] = fsa_tcp_tmpl_6(m, ev, arena, err);
-    if (*err) return 0;
+static int fsa_tcp_act_blk_0(fsa_tcp_machine_t *m, const fsa_val_t *ev, fsa_tcp_emit_ctx_t *ec) {
+    const fsa_rt_ctx_t *rt = ec->rt;
+    (void)m; (void)ev; (void)ec; (void)rt;
+    m->v[17] = fsa_tcp_expr_72(m, ev, rt);
+    if (*rt->err) return 0;
+    m->v[6] = fsa_tcp_tmpl_1(m, ev, rt);
+    if (*rt->err) return 0;
+    m->v[11] = fsa_tcp_tmpl_6(m, ev, rt);
+    if (*rt->err) return 0;
     m->v[20] = ((m->v[17] == INT64_C(1)) ? 0 : m->v[20]);
     m->v[21] = ((m->v[17] == INT64_C(1)) ? 0 : m->v[21]);
-    fsa_buf_assign(m->bdata[3], &m->blen[3], FSA_TCP_BYTE_CAP, fsa_tcp_expr_13(m, ev, arena, err), err);
-    if (*err) return 0;
-    m->v[18] = fsa_tcp_tmpl_7(m, ev, arena, err);
-    if (*err) return 0;
-    m->v[13] = fsa_tcp_tmpl_0(m, ev, arena, err);
-    if (*err) return 0;
-    m->v[12] = fsa_tcp_tmpl_3(m, ev, arena, err);
-    if (*err) return 0;
-    m->v[16] = fsa_tcp_tmpl_5(m, ev, arena, err);
-    if (*err) return 0;
-    m->v[15] = ((!(m->v[18] <= INT64_C(0))) ? INT64_C(0) : m->v[15]);
-    m->v[14] = ((!(m->v[18] <= INT64_C(0))) ? INT64_C(250) : m->v[14]);
-    m->v[19] = (m->v[19] && (!fsa_tcp_expr_20(m, ev, arena, err)));
-    if (*err) return 0;
-    fsa_buf_assign(m->bdata[2], &m->blen[2], FSA_TCP_BYTE_CAP, fsa_tcp_tmpl_8(m, ev, arena, err), err);
-    if (*err) return 0;
-    m->v[3] = ((!(m->v[18] <= INT64_C(0))) ? ev[5].i64 : m->v[3]);
-    m->v[10] = (ev[9].i64 ? fsa_min(INT64_C(65535), ev[10].i64) : m->v[10]);
-    return *err == FSA_OK;
+    fsa_rt_assign(rt, m->bdata[3], &m->blen[3], fsa_tcp_expr_19(m, ev, rt));
+    if (*rt->err) return 0;
+    m->v[18] = fsa_tcp_tmpl_7(m, ev, rt);
+    if (*rt->err) return 0;
+    m->v[13] = fsa_tcp_tmpl_0(m, ev, rt);
+    if (*rt->err) return 0;
+    m->v[12] = fsa_tcp_tmpl_3(m, ev, rt);
+    if (*rt->err) return 0;
+    m->v[16] = fsa_tcp_tmpl_5(m, ev, rt);
+    if (*rt->err) return 0;
+    m->v[15] = fsa_tcp_expr_33(m, ev, rt);
+    if (*rt->err) return 0;
+    m->v[14] = fsa_tcp_expr_34(m, ev, rt);
+    if (*rt->err) return 0;
+    m->v[19] = (m->v[19] && (!fsa_tcp_expr_37(m, ev, rt)));
+    if (*rt->err) return 0;
+    fsa_rt_assign(rt, m->bdata[2], &m->blen[2], fsa_tcp_tmpl_8(m, ev, rt));
+    if (*rt->err) return 0;
+    m->v[3] = fsa_tcp_expr_35(m, ev, rt);
+    if (*rt->err) return 0;
+    m->v[10] = fsa_tcp_expr_22(m, ev, rt);
+    if (*rt->err) return 0;
+    return *rt->err == FSA_OK;
 }
 
-static int fsa_tcp_act_blk_1(fsa_tcp_machine_t *m, const fsa_val_t *ev, fsa_tcp_pending_emit_t *emits_p, int *nemits_p, int has_cb, fsa_arena_t *arena, int *err) {
-    (void)m; (void)ev; (void)emits_p; (void)nemits_p; (void)has_cb; (void)arena; (void)err;
-    if (!fsa_tcp_act_blk_0(m, ev, emits_p, nemits_p, has_cb, arena, err)) return 0;
-    m->v[4] = (fsa_seq_lt(m->v[4], m->v[3]) ? m->v[3] : m->v[4]);
-    if (!*err) {
+static int fsa_tcp_act_blk_1(fsa_tcp_machine_t *m, const fsa_val_t *ev, fsa_tcp_emit_ctx_t *ec) {
+    const fsa_rt_ctx_t *rt = ec->rt;
+    (void)m; (void)ev; (void)ec; (void)rt;
+    if (!fsa_tcp_act_blk_0(m, ev, ec)) return 0;
+    m->v[4] = fsa_tcp_expr_24(m, ev, rt);
+    if (*rt->err) return 0;
+    if (!*rt->err) {
         int64_t _tep_0 = m->v[4];
         int64_t _tep_1 = m->v[6];
         int64_t _tep_2 = INT64_C(80);
@@ -649,43 +805,45 @@ static int fsa_tcp_act_blk_1(fsa_tcp_machine_t *m, const fsa_val_t *ev, fsa_tcp_
         int64_t _tep_5 = INT64_C(20);
         fsa_slice_t _tep_6 = fsa_slice_make(NULL, 0U);
         fsa_slice_t _tep_7 = fsa_slice_make(fsa_tcp_lit_1, 2U);
-        fsa_tcp_etmpl_0(m, ev, &emits_p[(*nemits_p)++], has_cb, arena, err, _tep_0, _tep_1, _tep_2, _tep_3, _tep_4, _tep_5, _tep_6, _tep_7);
+        fsa_tcp_etmpl_0(m, ev, ec, _tep_0, _tep_1, _tep_2, _tep_3, _tep_4, _tep_5, _tep_6, _tep_7);
     }
-    if (*err) return 0;
-    return *err == FSA_OK;
+    if (*rt->err) return 0;
+    return *rt->err == FSA_OK;
 }
 
-static int fsa_tcp_act_blk_2(fsa_tcp_machine_t *m, const fsa_val_t *ev, fsa_tcp_pending_emit_t *emits_p, int *nemits_p, int has_cb, fsa_arena_t *arena, int *err) {
-    (void)m; (void)ev; (void)emits_p; (void)nemits_p; (void)has_cb; (void)arena; (void)err;
-    if (!*err) {
-        int64_t _tep_0 = (fsa_seq_lt(m->v[4], m->v[3]) ? m->v[3] : m->v[4]);
+static int fsa_tcp_act_blk_2(fsa_tcp_machine_t *m, const fsa_val_t *ev, fsa_tcp_emit_ctx_t *ec) {
+    const fsa_rt_ctx_t *rt = ec->rt;
+    (void)m; (void)ev; (void)ec; (void)rt;
+    if (!*rt->err) {
+        int64_t _tep_0 = fsa_tcp_expr_24(m, ev, rt);
         int64_t _tep_1 = m->v[6];
         int64_t _tep_2 = INT64_C(80);
         int64_t _tep_3 = INT64_C(24);
         int64_t _tep_4 = m->v[11];
         int64_t _tep_5 = INT64_C(20);
-        fsa_slice_t _tep_6 = fsa_tcp_expr_95(m, ev, arena, err);
-        fsa_slice_t _tep_7 = fsa_concat(arena, fsa_slice_make(fsa_tcp_lit_1, 2U), fsa_slice_sub(fsa_slice_make(m->bdata[2], m->blen[2]), fsa_seq_dist(m->v[3], (fsa_seq_lt(m->v[4], m->v[3]) ? m->v[3] : m->v[4])), fsa_min(m->v[9], fsa_min(fsa_sub(fsa_min(m->v[10], m->v[12]), fsa_seq_dist(m->v[3], (fsa_seq_lt(m->v[4], m->v[3]) ? m->v[3] : m->v[4])), err), fsa_sub(((int64_t)(fsa_slice_make(m->bdata[2], m->blen[2])).len), fsa_seq_dist(m->v[3], (fsa_seq_lt(m->v[4], m->v[3]) ? m->v[3] : m->v[4])), err))), FSA_TCP_BYTE_CAP, err), FSA_TCP_BYTE_CAP, err);
-        fsa_tcp_etmpl_0(m, ev, &emits_p[(*nemits_p)++], has_cb, arena, err, _tep_0, _tep_1, _tep_2, _tep_3, _tep_4, _tep_5, _tep_6, _tep_7);
+        fsa_slice_t _tep_6 = fsa_tcp_expr_126(m, ev, rt);
+        fsa_slice_t _tep_7 = fsa_rt_cat(rt, fsa_slice_make(fsa_tcp_lit_1, 2U), fsa_rt_slice(rt, fsa_slice_make(m->bdata[2], m->blen[2]), fsa_seq_dist(m->v[3], (fsa_seq_lt(m->v[4], m->v[3]) ? m->v[3] : m->v[4])), fsa_min(m->v[9], fsa_min(fsa_rt_sub(rt, fsa_min(m->v[10], m->v[12]), fsa_seq_dist(m->v[3], (fsa_seq_lt(m->v[4], m->v[3]) ? m->v[3] : m->v[4]))), fsa_rt_sub(rt, ((int64_t)(fsa_slice_make(m->bdata[2], m->blen[2])).len), fsa_seq_dist(m->v[3], (fsa_seq_lt(m->v[4], m->v[3]) ? m->v[3] : m->v[4])))))));
+        fsa_tcp_etmpl_0(m, ev, ec, _tep_0, _tep_1, _tep_2, _tep_3, _tep_4, _tep_5, _tep_6, _tep_7);
     }
-    if (*err) return 0;
-    m->v[4] = fsa_tcp_tmpl_2(m, ev, arena, err);
-    if (*err) return 0;
-    fsa_tcp_arm_tmr(m, 0, m->v[14], err);
-    if (*err) return 0;
-    return *err == FSA_OK;
+    if (*rt->err) return 0;
+    m->v[4] = fsa_tcp_tmpl_2(m, ev, rt);
+    if (*rt->err) return 0;
+    fsa_tcp_arm_tmr(m, 0, m->v[14], rt);
+    if (*rt->err) return 0;
+    return *rt->err == FSA_OK;
 }
 
-static int fsa_tcp_act_blk_3(fsa_tcp_machine_t *m, const fsa_val_t *ev, fsa_tcp_pending_emit_t *emits_p, int *nemits_p, int has_cb, fsa_arena_t *arena, int *err) {
-    (void)m; (void)ev; (void)emits_p; (void)nemits_p; (void)has_cb; (void)arena; (void)err;
+static int fsa_tcp_act_blk_3(fsa_tcp_machine_t *m, const fsa_val_t *ev, fsa_tcp_emit_ctx_t *ec) {
+    const fsa_rt_ctx_t *rt = ec->rt;
+    (void)m; (void)ev; (void)ec; (void)rt;
     m->active[0] = 0U;
     m->active[1] = 0U;
     m->active[2] = 0U;
     m->active[3] = 0U;
-    fsa_buf_assign(m->bdata[2], &m->blen[2], FSA_TCP_BYTE_CAP, fsa_slice_make(NULL, 0U), err);
-    if (*err) return 0;
-    fsa_buf_assign(m->bdata[3], &m->blen[3], FSA_TCP_BYTE_CAP, fsa_slice_make(NULL, 0U), err);
-    if (*err) return 0;
+    fsa_rt_assign(rt, m->bdata[2], &m->blen[2], fsa_slice_make(NULL, 0U));
+    if (*rt->err) return 0;
+    fsa_rt_assign(rt, m->bdata[3], &m->blen[3], fsa_slice_make(NULL, 0U));
+    if (*rt->err) return 0;
     m->v[20] = 0;
     m->v[21] = 0;
     m->v[19] = 0;
@@ -693,43 +851,49 @@ static int fsa_tcp_act_blk_3(fsa_tcp_machine_t *m, const fsa_val_t *ev, fsa_tcp_
     m->v[16] = INT64_C(0);
     m->v[1] = INT64_C(0);
     m->v[0] = INT64_C(0);
-    return *err == FSA_OK;
+    return *rt->err == FSA_OK;
 }
 
-static int fsa_tcp_act_blk_4(fsa_tcp_machine_t *m, const fsa_val_t *ev, fsa_tcp_pending_emit_t *emits_p, int *nemits_p, int has_cb, fsa_arena_t *arena, int *err) {
-    (void)m; (void)ev; (void)emits_p; (void)nemits_p; (void)has_cb; (void)arena; (void)err;
-    m->v[18] = fsa_tcp_tmpl_7(m, ev, arena, err);
-    if (*err) return 0;
-    m->v[13] = fsa_tcp_tmpl_0(m, ev, arena, err);
-    if (*err) return 0;
-    m->v[12] = fsa_tcp_tmpl_3(m, ev, arena, err);
-    if (*err) return 0;
-    m->v[16] = fsa_tcp_tmpl_5(m, ev, arena, err);
-    if (*err) return 0;
-    m->v[15] = ((!(m->v[18] <= INT64_C(0))) ? INT64_C(0) : m->v[15]);
-    m->v[14] = ((!(m->v[18] <= INT64_C(0))) ? INT64_C(250) : m->v[14]);
-    m->v[19] = (m->v[19] && (!fsa_tcp_expr_20(m, ev, arena, err)));
-    if (*err) return 0;
-    fsa_buf_assign(m->bdata[2], &m->blen[2], FSA_TCP_BYTE_CAP, fsa_tcp_tmpl_8(m, ev, arena, err), err);
-    if (*err) return 0;
-    m->v[3] = ((!(m->v[18] <= INT64_C(0))) ? ev[5].i64 : m->v[3]);
-    m->v[10] = (ev[9].i64 ? fsa_min(INT64_C(65535), ev[10].i64) : m->v[10]);
-    return *err == FSA_OK;
+static int fsa_tcp_act_blk_4(fsa_tcp_machine_t *m, const fsa_val_t *ev, fsa_tcp_emit_ctx_t *ec) {
+    const fsa_rt_ctx_t *rt = ec->rt;
+    (void)m; (void)ev; (void)ec; (void)rt;
+    m->v[18] = fsa_tcp_tmpl_7(m, ev, rt);
+    if (*rt->err) return 0;
+    m->v[13] = fsa_tcp_tmpl_0(m, ev, rt);
+    if (*rt->err) return 0;
+    m->v[12] = fsa_tcp_tmpl_3(m, ev, rt);
+    if (*rt->err) return 0;
+    m->v[16] = fsa_tcp_tmpl_5(m, ev, rt);
+    if (*rt->err) return 0;
+    m->v[15] = fsa_tcp_expr_33(m, ev, rt);
+    if (*rt->err) return 0;
+    m->v[14] = fsa_tcp_expr_34(m, ev, rt);
+    if (*rt->err) return 0;
+    m->v[19] = (m->v[19] && (!fsa_tcp_expr_37(m, ev, rt)));
+    if (*rt->err) return 0;
+    fsa_rt_assign(rt, m->bdata[2], &m->blen[2], fsa_tcp_tmpl_8(m, ev, rt));
+    if (*rt->err) return 0;
+    m->v[3] = fsa_tcp_expr_35(m, ev, rt);
+    if (*rt->err) return 0;
+    m->v[10] = fsa_tcp_expr_22(m, ev, rt);
+    if (*rt->err) return 0;
+    return *rt->err == FSA_OK;
 }
 
-static int fsa_tcp_act_blk_5(fsa_tcp_machine_t *m, const fsa_val_t *ev, fsa_tcp_pending_emit_t *emits_p, int *nemits_p, int has_cb, fsa_arena_t *arena, int *err) {
-    (void)m; (void)ev; (void)emits_p; (void)nemits_p; (void)has_cb; (void)arena; (void)err;
-    m->v[17] = fsa_tcp_expr_49(m, ev, arena, err);
-    if (*err) return 0;
-    m->v[6] = fsa_tcp_tmpl_1(m, ev, arena, err);
-    if (*err) return 0;
-    m->v[11] = fsa_tcp_tmpl_6(m, ev, arena, err);
-    if (*err) return 0;
+static int fsa_tcp_act_blk_5(fsa_tcp_machine_t *m, const fsa_val_t *ev, fsa_tcp_emit_ctx_t *ec) {
+    const fsa_rt_ctx_t *rt = ec->rt;
+    (void)m; (void)ev; (void)ec; (void)rt;
+    m->v[17] = fsa_tcp_expr_72(m, ev, rt);
+    if (*rt->err) return 0;
+    m->v[6] = fsa_tcp_tmpl_1(m, ev, rt);
+    if (*rt->err) return 0;
+    m->v[11] = fsa_tcp_tmpl_6(m, ev, rt);
+    if (*rt->err) return 0;
     m->v[20] = ((m->v[17] == INT64_C(1)) ? 0 : m->v[20]);
     m->v[21] = ((m->v[17] == INT64_C(1)) ? 0 : m->v[21]);
-    fsa_buf_assign(m->bdata[3], &m->blen[3], FSA_TCP_BYTE_CAP, fsa_tcp_expr_13(m, ev, arena, err), err);
-    if (*err) return 0;
-    if (!*err) {
+    fsa_rt_assign(rt, m->bdata[3], &m->blen[3], fsa_tcp_expr_19(m, ev, rt));
+    if (*rt->err) return 0;
+    if (!*rt->err) {
         int64_t _tep_0 = m->v[4];
         int64_t _tep_1 = m->v[6];
         int64_t _tep_2 = INT64_C(80);
@@ -738,49 +902,53 @@ static int fsa_tcp_act_blk_5(fsa_tcp_machine_t *m, const fsa_val_t *ev, fsa_tcp_
         int64_t _tep_5 = INT64_C(20);
         fsa_slice_t _tep_6 = fsa_slice_make(NULL, 0U);
         fsa_slice_t _tep_7 = fsa_slice_make(fsa_tcp_lit_1, 2U);
-        fsa_tcp_etmpl_0(m, ev, &emits_p[(*nemits_p)++], has_cb, arena, err, _tep_0, _tep_1, _tep_2, _tep_3, _tep_4, _tep_5, _tep_6, _tep_7);
+        fsa_tcp_etmpl_0(m, ev, ec, _tep_0, _tep_1, _tep_2, _tep_3, _tep_4, _tep_5, _tep_6, _tep_7);
     }
-    if (*err) return 0;
-    return *err == FSA_OK;
+    if (*rt->err) return 0;
+    return *rt->err == FSA_OK;
 }
 
-static int fsa_tcp_act_blk_6(fsa_tcp_machine_t *m, const fsa_val_t *ev, fsa_tcp_pending_emit_t *emits_p, int *nemits_p, int has_cb, fsa_arena_t *arena, int *err) {
-    (void)m; (void)ev; (void)emits_p; (void)nemits_p; (void)has_cb; (void)arena; (void)err;
-    if (!fsa_tcp_act_blk_0(m, ev, emits_p, nemits_p, has_cb, arena, err)) return 0;
-    if (!*err) {
+static int fsa_tcp_act_blk_6(fsa_tcp_machine_t *m, const fsa_val_t *ev, fsa_tcp_emit_ctx_t *ec) {
+    const fsa_rt_ctx_t *rt = ec->rt;
+    (void)m; (void)ev; (void)ec; (void)rt;
+    if (!fsa_tcp_act_blk_0(m, ev, ec)) return 0;
+    if (!*rt->err) {
         int64_t _tep_0 = m->v[3];
         int64_t _tep_1 = m->v[6];
         int64_t _tep_2 = INT64_C(80);
         int64_t _tep_3 = INT64_C(24);
         int64_t _tep_4 = m->v[11];
         int64_t _tep_5 = INT64_C(20);
-        fsa_slice_t _tep_6 = fsa_tcp_expr_19(m, ev, arena, err);
-        fsa_slice_t _tep_7 = fsa_concat(arena, fsa_slice_make(fsa_tcp_lit_1, 2U), fsa_slice_sub(fsa_slice_make(m->bdata[2], m->blen[2]), INT64_C(0), fsa_min(m->v[9], ((int64_t)(fsa_slice_make(m->bdata[2], m->blen[2])).len)), FSA_TCP_BYTE_CAP, err), FSA_TCP_BYTE_CAP, err);
-        fsa_tcp_etmpl_0(m, ev, &emits_p[(*nemits_p)++], has_cb, arena, err, _tep_0, _tep_1, _tep_2, _tep_3, _tep_4, _tep_5, _tep_6, _tep_7);
+        fsa_slice_t _tep_6 = fsa_tcp_expr_32(m, ev, rt);
+        fsa_slice_t _tep_7 = fsa_rt_cat(rt, fsa_slice_make(fsa_tcp_lit_1, 2U), fsa_rt_slice(rt, fsa_slice_make(m->bdata[2], m->blen[2]), INT64_C(0), fsa_min(m->v[9], ((int64_t)(fsa_slice_make(m->bdata[2], m->blen[2])).len))));
+        fsa_tcp_etmpl_0(m, ev, ec, _tep_0, _tep_1, _tep_2, _tep_3, _tep_4, _tep_5, _tep_6, _tep_7);
     }
-    if (*err) return 0;
-    m->v[4] = (fsa_seq_lt(m->v[4], m->v[3]) ? m->v[3] : m->v[4]);
-    fsa_tcp_arm_tmr(m, 0, m->v[14], err);
-    if (*err) return 0;
-    return *err == FSA_OK;
+    if (*rt->err) return 0;
+    m->v[4] = fsa_tcp_expr_24(m, ev, rt);
+    if (*rt->err) return 0;
+    fsa_tcp_arm_tmr(m, 0, m->v[14], rt);
+    if (*rt->err) return 0;
+    return *rt->err == FSA_OK;
 }
 
-static int fsa_tcp_act_blk_7(fsa_tcp_machine_t *m, const fsa_val_t *ev, fsa_tcp_pending_emit_t *emits_p, int *nemits_p, int has_cb, fsa_arena_t *arena, int *err) {
-    (void)m; (void)ev; (void)emits_p; (void)nemits_p; (void)has_cb; (void)arena; (void)err;
-    if (!*err) {
-        fsa_tcp_etmpl_1(m, ev, &emits_p[(*nemits_p)++], has_cb, arena, err);
+static int fsa_tcp_act_blk_7(fsa_tcp_machine_t *m, const fsa_val_t *ev, fsa_tcp_emit_ctx_t *ec) {
+    const fsa_rt_ctx_t *rt = ec->rt;
+    (void)m; (void)ev; (void)ec; (void)rt;
+    if (!*rt->err) {
+        fsa_tcp_etmpl_1(m, ev, ec);
     }
-    if (*err) return 0;
-    if (!*err) {
-        fsa_tcp_push_msg_4(&emits_p[(*nemits_p)++], has_cb, arena, err);
+    if (*rt->err) return 0;
+    if (!*rt->err) {
+        fsa_tcp_push_msg_4(ec);
     }
-    if (*err) return 0;
-    return *err == FSA_OK;
+    if (*rt->err) return 0;
+    return *rt->err == FSA_OK;
 }
 
-static int fsa_tcp_act_blk_8(fsa_tcp_machine_t *m, const fsa_val_t *ev, fsa_tcp_pending_emit_t *emits_p, int *nemits_p, int has_cb, fsa_arena_t *arena, int *err) {
-    (void)m; (void)ev; (void)emits_p; (void)nemits_p; (void)has_cb; (void)arena; (void)err;
-    if (!*err) {
+static int fsa_tcp_act_blk_8(fsa_tcp_machine_t *m, const fsa_val_t *ev, fsa_tcp_emit_ctx_t *ec) {
+    const fsa_rt_ctx_t *rt = ec->rt;
+    (void)m; (void)ev; (void)ec; (void)rt;
+    if (!*rt->err) {
         int64_t _tep_0 = m->v[4];
         int64_t _tep_1 = m->v[6];
         int64_t _tep_2 = INT64_C(80);
@@ -789,54 +957,56 @@ static int fsa_tcp_act_blk_8(fsa_tcp_machine_t *m, const fsa_val_t *ev, fsa_tcp_
         int64_t _tep_5 = INT64_C(20);
         fsa_slice_t _tep_6 = fsa_slice_make(NULL, 0U);
         fsa_slice_t _tep_7 = fsa_slice_make(fsa_tcp_lit_1, 2U);
-        fsa_tcp_etmpl_0(m, ev, &emits_p[(*nemits_p)++], has_cb, arena, err, _tep_0, _tep_1, _tep_2, _tep_3, _tep_4, _tep_5, _tep_6, _tep_7);
+        fsa_tcp_etmpl_0(m, ev, ec, _tep_0, _tep_1, _tep_2, _tep_3, _tep_4, _tep_5, _tep_6, _tep_7);
     }
-    if (*err) return 0;
-    if (!fsa_tcp_act_blk_3(m, ev, emits_p, nemits_p, has_cb, arena, err)) return 0;
-    return *err == FSA_OK;
+    if (*rt->err) return 0;
+    if (!fsa_tcp_act_blk_3(m, ev, ec)) return 0;
+    return *rt->err == FSA_OK;
 }
 
-static int fsa_tcp_act_blk_9(fsa_tcp_machine_t *m, const fsa_val_t *ev, fsa_tcp_pending_emit_t *emits_p, int *nemits_p, int has_cb, fsa_arena_t *arena, int *err) {
-    (void)m; (void)ev; (void)emits_p; (void)nemits_p; (void)has_cb; (void)arena; (void)err;
-    m->v[15] = fsa_add(m->v[15], INT64_C(1), err);
-    if (*err) return 0;
-    m->v[14] = fsa_min(INT64_C(60000), fsa_mul(m->v[14], INT64_C(2), err));
-    if (*err) return 0;
-    fsa_tcp_arm_tmr(m, 0, m->v[14], err);
-    if (*err) return 0;
-    return *err == FSA_OK;
+static int fsa_tcp_act_blk_9(fsa_tcp_machine_t *m, const fsa_val_t *ev, fsa_tcp_emit_ctx_t *ec) {
+    const fsa_rt_ctx_t *rt = ec->rt;
+    (void)m; (void)ev; (void)ec; (void)rt;
+    m->v[15] = fsa_rt_add(rt, m->v[15], INT64_C(1));
+    if (*rt->err) return 0;
+    m->v[14] = fsa_tcp_expr_16(m, ev, rt);
+    if (*rt->err) return 0;
+    fsa_tcp_arm_tmr(m, 0, m->v[14], rt);
+    if (*rt->err) return 0;
+    return *rt->err == FSA_OK;
 }
 
-static int fsa_tcp_act_blk_10(fsa_tcp_machine_t *m, const fsa_val_t *ev, fsa_tcp_pending_emit_t *emits_p, int *nemits_p, int has_cb, fsa_arena_t *arena, int *err) {
-    (void)m; (void)ev; (void)emits_p; (void)nemits_p; (void)has_cb; (void)arena; (void)err;
-    fsa_buf_assign(m->bdata[2], &m->blen[2], FSA_TCP_BYTE_CAP, fsa_tcp_expr_15(m, ev, arena, err), err);
-    if (*err) return 0;
-    m->v[5] = fsa_seq_add(m->v[5], ((int64_t)(ev[0].bytes).len));
-    return *err == FSA_OK;
+static int fsa_tcp_act_blk_10(fsa_tcp_machine_t *m, const fsa_val_t *ev, fsa_tcp_emit_ctx_t *ec) {
+    const fsa_rt_ctx_t *rt = ec->rt;
+    (void)m; (void)ev; (void)ec; (void)rt;
+    fsa_rt_assign(rt, m->bdata[2], &m->blen[2], fsa_tcp_expr_21(m, ev, rt));
+    if (*rt->err) return 0;
+    m->v[5] = fsa_tcp_expr_14(m, ev, rt);
+    if (*rt->err) return 0;
+    return *rt->err == FSA_OK;
 }
 
-static int fsa_tcp_run_action(fsa_tcp_machine_t *m, const fsa_val_t *ev, int aidx, int next_st, fsa_arena_t *arena, fsa_tcp_emit_fn on_emit, void *ctx, int *err) {
-    (void)m; (void)ev; (void)arena; (void)on_emit; (void)ctx; (void)err;
+static int fsa_tcp_run_action(fsa_tcp_machine_t *m, const fsa_val_t *ev, int aidx, int next_st, fsa_tcp_emit_fn on_emit, void *ctx, const fsa_rt_ctx_t *rt) {
+    (void)m; (void)ev; (void)on_emit; (void)ctx; (void)rt;
     fsa_tcp_pending_emit_t emits[3];
     int nemits = 0;
     memset(emits, 0, sizeof(emits));
-    fsa_tcp_pending_emit_t *emits_p = emits;
-    int *nemits_p = &nemits;
-    int has_cb = (on_emit != NULL);
-    (void)emits_p; (void)nemits_p; (void)has_cb;
+    fsa_tcp_emit_ctx_t _ec_val = { emits, &nemits, on_emit != NULL, rt };
+    fsa_tcp_emit_ctx_t *ec = &_ec_val;
+    (void)ec;
     switch (aidx) {
         case 0: {
-            fsa_buf_assign(m->bdata[0], &m->blen[0], FSA_TCP_BYTE_CAP, fsa_slice_sub(ev[0].bytes, INT64_C(0), INT64_C(4), FSA_TCP_BYTE_CAP, err), err);
-            if (*err) return 0;
+            fsa_rt_assign(rt, m->bdata[0], &m->blen[0], fsa_rt_slice(rt, ev[0].bytes, INT64_C(0), INT64_C(4)));
+            if (*rt->err) return 0;
             m->v[0] = ev[1].i64;
             break;
         }
         case 1: {
-            fsa_buf_assign(m->bdata[0], &m->blen[0], FSA_TCP_BYTE_CAP, fsa_slice_sub(ev[0].bytes, INT64_C(0), INT64_C(4), FSA_TCP_BYTE_CAP, err), err);
-            if (*err) return 0;
+            fsa_rt_assign(rt, m->bdata[0], &m->blen[0], fsa_rt_slice(rt, ev[0].bytes, INT64_C(0), INT64_C(4)));
+            if (*rt->err) return 0;
             m->v[0] = ev[1].i64;
-            fsa_buf_assign(m->bdata[1], &m->blen[1], FSA_TCP_BYTE_CAP, fsa_slice_sub(ev[2].bytes, INT64_C(0), INT64_C(4), FSA_TCP_BYTE_CAP, err), err);
-            if (*err) return 0;
+            fsa_rt_assign(rt, m->bdata[1], &m->blen[1], fsa_rt_slice(rt, ev[2].bytes, INT64_C(0), INT64_C(4)));
+            if (*rt->err) return 0;
             m->v[1] = ev[3].i64;
             m->v[7] = ev[4].i64;
             m->v[3] = ev[4].i64;
@@ -846,9 +1016,9 @@ static int fsa_tcp_run_action(fsa_tcp_machine_t *m, const fsa_val_t *ev, int aid
             m->v[9] = INT64_C(1460);
             m->v[14] = INT64_C(250);
             m->v[15] = INT64_C(0);
-            fsa_tcp_arm_tmr(m, 0, INT64_C(250), err);
-            if (*err) return 0;
-            if (!*err) {
+            fsa_tcp_arm_tmr(m, 0, INT64_C(250), rt);
+            if (*rt->err) return 0;
+            if (!*rt->err) {
                 int64_t _tep_0 = ev[4].i64;
                 int64_t _tep_1 = INT64_C(0);
                 int64_t _tep_2 = INT64_C(96);
@@ -856,17 +1026,17 @@ static int fsa_tcp_run_action(fsa_tcp_machine_t *m, const fsa_val_t *ev, int aid
                 int64_t _tep_4 = INT64_C(8192);
                 int64_t _tep_5 = INT64_C(24);
                 fsa_slice_t _tep_6 = fsa_slice_make(NULL, 0U);
-                fsa_slice_t _tep_7 = fsa_concat3(arena, fsa_slice_make(fsa_tcp_lit_1, 2U), fsa_slice_make(fsa_tcp_lit_2, 2U), fsa_pack16be(arena, INT64_C(1460), FSA_TCP_BYTE_CAP, err), FSA_TCP_BYTE_CAP, err);
-                fsa_tcp_etmpl_0(m, ev, &emits_p[(*nemits_p)++], has_cb, arena, err, _tep_0, _tep_1, _tep_2, _tep_3, _tep_4, _tep_5, _tep_6, _tep_7);
+                fsa_slice_t _tep_7 = fsa_rt_catv(rt, (const fsa_slice_t[]){ fsa_slice_make(fsa_tcp_lit_1, 2U), fsa_slice_make(fsa_tcp_lit_2, 2U), fsa_rt_p16(rt, INT64_C(1460)) }, 3U);
+                fsa_tcp_etmpl_0(m, ev, ec, _tep_0, _tep_1, _tep_2, _tep_3, _tep_4, _tep_5, _tep_6, _tep_7);
             }
-            if (*err) return 0;
+            if (*rt->err) return 0;
             break;
         }
         case 2: {
-            fsa_buf_assign(m->bdata[0], &m->blen[0], FSA_TCP_BYTE_CAP, fsa_slice_sub(ev[1].bytes, INT64_C(0), INT64_C(4), FSA_TCP_BYTE_CAP, err), err);
-            if (*err) return 0;
-            fsa_buf_assign(m->bdata[1], &m->blen[1], FSA_TCP_BYTE_CAP, fsa_slice_sub(ev[0].bytes, INT64_C(0), INT64_C(4), FSA_TCP_BYTE_CAP, err), err);
-            if (*err) return 0;
+            fsa_rt_assign(rt, m->bdata[0], &m->blen[0], fsa_rt_slice(rt, ev[1].bytes, INT64_C(0), INT64_C(4)));
+            if (*rt->err) return 0;
+            fsa_rt_assign(rt, m->bdata[1], &m->blen[1], fsa_rt_slice(rt, ev[0].bytes, INT64_C(0), INT64_C(4)));
+            if (*rt->err) return 0;
             m->v[1] = ev[2].i64;
             m->v[8] = ev[4].i64;
             m->v[6] = fsa_seq_add(ev[4].i64, INT64_C(1));
@@ -874,17 +1044,18 @@ static int fsa_tcp_run_action(fsa_tcp_machine_t *m, const fsa_val_t *ev, int aid
             m->v[3] = INT64_C(1382023300);
             m->v[4] = INT64_C(1382023301);
             m->v[5] = INT64_C(1382023301);
-            m->v[10] = ((INT64_C(1) >= fsa_min(INT64_C(65535), ev[10].i64)) ? INT64_C(1) : fsa_min(INT64_C(65535), ev[10].i64));
-            m->v[9] = fsa_tcp_expr_52(m, ev, arena, err);
-            if (*err) return 0;
+            m->v[10] = fsa_tcp_expr_59(m, ev, rt);
+            if (*rt->err) return 0;
+            m->v[9] = fsa_tcp_expr_76(m, ev, rt);
+            if (*rt->err) return 0;
             m->v[11] = INT64_C(8192);
-            m->v[12] = fsa_mul(INT64_C(2), m->v[9], err);
-            if (*err) return 0;
+            m->v[12] = fsa_rt_mul(rt, INT64_C(2), m->v[9]);
+            if (*rt->err) return 0;
             m->v[14] = INT64_C(250);
             m->v[15] = INT64_C(0);
-            fsa_tcp_arm_tmr(m, 0, INT64_C(250), err);
-            if (*err) return 0;
-            if (!*err) {
+            fsa_tcp_arm_tmr(m, 0, INT64_C(250), rt);
+            if (*rt->err) return 0;
+            if (!*rt->err) {
                 int64_t _tep_0 = m->v[7];
                 int64_t _tep_1 = m->v[6];
                 int64_t _tep_2 = INT64_C(96);
@@ -892,17 +1063,17 @@ static int fsa_tcp_run_action(fsa_tcp_machine_t *m, const fsa_val_t *ev, int aid
                 int64_t _tep_4 = INT64_C(8192);
                 int64_t _tep_5 = INT64_C(24);
                 fsa_slice_t _tep_6 = fsa_slice_make(NULL, 0U);
-                fsa_slice_t _tep_7 = fsa_concat3(arena, fsa_slice_make(fsa_tcp_lit_1, 2U), fsa_slice_make(fsa_tcp_lit_2, 2U), fsa_pack16be(arena, m->v[9], FSA_TCP_BYTE_CAP, err), FSA_TCP_BYTE_CAP, err);
-                fsa_tcp_etmpl_0(m, ev, &emits_p[(*nemits_p)++], has_cb, arena, err, _tep_0, _tep_1, _tep_2, _tep_3, _tep_4, _tep_5, _tep_6, _tep_7);
+                fsa_slice_t _tep_7 = fsa_rt_catv(rt, (const fsa_slice_t[]){ fsa_slice_make(fsa_tcp_lit_1, 2U), fsa_slice_make(fsa_tcp_lit_2, 2U), fsa_rt_p16(rt, m->v[9]) }, 3U);
+                fsa_tcp_etmpl_0(m, ev, ec, _tep_0, _tep_1, _tep_2, _tep_3, _tep_4, _tep_5, _tep_6, _tep_7);
             }
-            if (*err) return 0;
-            if (!*err) {
+            if (*rt->err) return 0;
+            if (!*rt->err) {
                 int64_t _ef0 = m->v[2];
                 fsa_slice_t _ef1 = fsa_slice_make(m->bdata[1], m->blen[1]);
                 int64_t _ef2 = m->v[1];
-                fsa_tcp_push_msg_1(&emits_p[(*nemits_p)++], has_cb, arena, err, _ef0, _ef1, _ef2);
+                fsa_tcp_push_msg_1(ec, _ef0, _ef1, _ef2);
             }
-            if (*err) return 0;
+            if (*rt->err) return 0;
             break;
         }
         case 3: {
@@ -910,14 +1081,15 @@ static int fsa_tcp_run_action(fsa_tcp_machine_t *m, const fsa_val_t *ev, int aid
             m->v[3] = ev[5].i64;
             m->v[8] = ev[4].i64;
             m->v[6] = fsa_seq_add(ev[4].i64, INT64_C(1));
-            m->v[10] = ((INT64_C(1) >= fsa_min(INT64_C(65535), ev[10].i64)) ? INT64_C(1) : fsa_min(INT64_C(65535), ev[10].i64));
-            m->v[9] = fsa_tcp_expr_52(m, ev, arena, err);
-            if (*err) return 0;
-            m->v[12] = fsa_mul(INT64_C(2), m->v[9], err);
-            if (*err) return 0;
+            m->v[10] = fsa_tcp_expr_59(m, ev, rt);
+            if (*rt->err) return 0;
+            m->v[9] = fsa_tcp_expr_76(m, ev, rt);
+            if (*rt->err) return 0;
+            m->v[12] = fsa_rt_mul(rt, INT64_C(2), m->v[9]);
+            if (*rt->err) return 0;
             m->v[15] = INT64_C(0);
             m->v[14] = INT64_C(250);
-            if (!*err) {
+            if (!*rt->err) {
                 int64_t _tep_0 = m->v[4];
                 int64_t _tep_1 = m->v[6];
                 int64_t _tep_2 = INT64_C(80);
@@ -926,14 +1098,14 @@ static int fsa_tcp_run_action(fsa_tcp_machine_t *m, const fsa_val_t *ev, int aid
                 int64_t _tep_5 = INT64_C(20);
                 fsa_slice_t _tep_6 = fsa_slice_make(NULL, 0U);
                 fsa_slice_t _tep_7 = fsa_slice_make(fsa_tcp_lit_1, 2U);
-                fsa_tcp_etmpl_0(m, ev, &emits_p[(*nemits_p)++], has_cb, arena, err, _tep_0, _tep_1, _tep_2, _tep_3, _tep_4, _tep_5, _tep_6, _tep_7);
+                fsa_tcp_etmpl_0(m, ev, ec, _tep_0, _tep_1, _tep_2, _tep_3, _tep_4, _tep_5, _tep_6, _tep_7);
             }
-            if (*err) return 0;
-            if (!*err) {
+            if (*rt->err) return 0;
+            if (!*rt->err) {
                 int64_t _ef0 = m->v[9];
-                fsa_tcp_push_msg_2(&emits_p[(*nemits_p)++], has_cb, arena, err, _ef0);
+                fsa_tcp_push_msg_2(ec, _ef0);
             }
-            if (*err) return 0;
+            if (*rt->err) return 0;
             break;
         }
         case 4: {
@@ -945,97 +1117,99 @@ static int fsa_tcp_run_action(fsa_tcp_machine_t *m, const fsa_val_t *ev, int aid
             break;
         }
         case 5: {
-            if (!fsa_tcp_act_blk_3(m, ev, emits_p, nemits_p, has_cb, arena, err)) return 0;
-            if (!*err) {
+            if (!fsa_tcp_act_blk_3(m, ev, ec)) return 0;
+            if (!*rt->err) {
                 int64_t _ef0 = INT64_C(1);
-                fsa_tcp_push_msg_5(&emits_p[(*nemits_p)++], has_cb, arena, err, _ef0);
+                fsa_tcp_push_msg_5(ec, _ef0);
             }
-            if (*err) return 0;
+            if (*rt->err) return 0;
             break;
         }
         case 6: {
             break;
         }
         case 7: {
-            if (!*err) {
-                fsa_tcp_etmpl_1(m, ev, &emits_p[(*nemits_p)++], has_cb, arena, err);
+            if (!*rt->err) {
+                fsa_tcp_etmpl_1(m, ev, ec);
             }
-            if (*err) return 0;
-            if (!fsa_tcp_act_blk_6(m, ev, emits_p, nemits_p, has_cb, arena, err)) return 0;
+            if (*rt->err) return 0;
+            if (!fsa_tcp_act_blk_6(m, ev, ec)) return 0;
             break;
         }
         case 8: {
-            if (!*err) {
-                fsa_tcp_etmpl_1(m, ev, &emits_p[(*nemits_p)++], has_cb, arena, err);
+            if (!*rt->err) {
+                fsa_tcp_etmpl_1(m, ev, ec);
             }
-            if (*err) return 0;
-            if (!fsa_tcp_act_blk_0(m, ev, emits_p, nemits_p, has_cb, arena, err)) return 0;
-            if (!fsa_tcp_act_blk_2(m, ev, emits_p, nemits_p, has_cb, arena, err)) return 0;
+            if (*rt->err) return 0;
+            if (!fsa_tcp_act_blk_0(m, ev, ec)) return 0;
+            if (!fsa_tcp_act_blk_2(m, ev, ec)) return 0;
             break;
         }
         case 9: {
-            if (!*err) {
-                fsa_tcp_etmpl_1(m, ev, &emits_p[(*nemits_p)++], has_cb, arena, err);
+            if (!*rt->err) {
+                fsa_tcp_etmpl_1(m, ev, ec);
             }
-            if (*err) return 0;
-            if (!fsa_tcp_act_blk_1(m, ev, emits_p, nemits_p, has_cb, arena, err)) return 0;
-            fsa_tcp_arm_tmr(m, 0, m->v[14], err);
-            if (*err) return 0;
+            if (*rt->err) return 0;
+            if (!fsa_tcp_act_blk_1(m, ev, ec)) return 0;
+            fsa_tcp_arm_tmr(m, 0, m->v[14], rt);
+            if (*rt->err) return 0;
             break;
         }
         case 10: {
-            if (!*err) {
-                fsa_tcp_etmpl_1(m, ev, &emits_p[(*nemits_p)++], has_cb, arena, err);
+            if (!*rt->err) {
+                fsa_tcp_etmpl_1(m, ev, ec);
             }
-            if (*err) return 0;
-            if (!fsa_tcp_act_blk_1(m, ev, emits_p, nemits_p, has_cb, arena, err)) return 0;
+            if (*rt->err) return 0;
+            if (!fsa_tcp_act_blk_1(m, ev, ec)) return 0;
             m->active[0] = 0U;
             break;
         }
         case 11: {
-            if (!fsa_tcp_act_blk_7(m, ev, emits_p, nemits_p, has_cb, arena, err)) return 0;
-            if (!fsa_tcp_act_blk_6(m, ev, emits_p, nemits_p, has_cb, arena, err)) return 0;
+            if (!fsa_tcp_act_blk_7(m, ev, ec)) return 0;
+            if (!fsa_tcp_act_blk_6(m, ev, ec)) return 0;
             break;
         }
         case 12: {
-            if (!fsa_tcp_act_blk_7(m, ev, emits_p, nemits_p, has_cb, arena, err)) return 0;
-            if (!fsa_tcp_act_blk_0(m, ev, emits_p, nemits_p, has_cb, arena, err)) return 0;
-            if (!fsa_tcp_act_blk_2(m, ev, emits_p, nemits_p, has_cb, arena, err)) return 0;
+            if (!fsa_tcp_act_blk_7(m, ev, ec)) return 0;
+            if (!fsa_tcp_act_blk_0(m, ev, ec)) return 0;
+            if (!fsa_tcp_act_blk_2(m, ev, ec)) return 0;
             break;
         }
         case 13: {
-            if (!fsa_tcp_act_blk_7(m, ev, emits_p, nemits_p, has_cb, arena, err)) return 0;
-            if (!fsa_tcp_act_blk_1(m, ev, emits_p, nemits_p, has_cb, arena, err)) return 0;
-            fsa_tcp_arm_tmr(m, 0, m->v[14], err);
-            if (*err) return 0;
+            if (!fsa_tcp_act_blk_7(m, ev, ec)) return 0;
+            if (!fsa_tcp_act_blk_1(m, ev, ec)) return 0;
+            fsa_tcp_arm_tmr(m, 0, m->v[14], rt);
+            if (*rt->err) return 0;
             break;
         }
         case 14: {
-            if (!fsa_tcp_act_blk_7(m, ev, emits_p, nemits_p, has_cb, arena, err)) return 0;
-            if (!fsa_tcp_act_blk_1(m, ev, emits_p, nemits_p, has_cb, arena, err)) return 0;
+            if (!fsa_tcp_act_blk_7(m, ev, ec)) return 0;
+            if (!fsa_tcp_act_blk_1(m, ev, ec)) return 0;
             m->active[0] = 0U;
             break;
         }
         case 15: {
-            if (!fsa_tcp_act_blk_0(m, ev, emits_p, nemits_p, has_cb, arena, err)) return 0;
-            m->v[4] = (fsa_seq_lt(m->v[4], m->v[3]) ? m->v[3] : m->v[4]);
-            fsa_tcp_arm_tmr(m, 0, m->v[14], err);
-            if (*err) return 0;
+            if (!fsa_tcp_act_blk_0(m, ev, ec)) return 0;
+            m->v[4] = fsa_tcp_expr_24(m, ev, rt);
+            if (*rt->err) return 0;
+            fsa_tcp_arm_tmr(m, 0, m->v[14], rt);
+            if (*rt->err) return 0;
             break;
         }
         case 16: {
-            if (!fsa_tcp_act_blk_0(m, ev, emits_p, nemits_p, has_cb, arena, err)) return 0;
-            m->v[4] = (fsa_seq_lt(m->v[4], m->v[3]) ? m->v[3] : m->v[4]);
+            if (!fsa_tcp_act_blk_0(m, ev, ec)) return 0;
+            m->v[4] = fsa_tcp_expr_24(m, ev, rt);
+            if (*rt->err) return 0;
             m->active[0] = 0U;
             break;
         }
         case 17: {
-            fsa_buf_assign(m->bdata[3], &m->blen[3], FSA_TCP_BYTE_CAP, fsa_slice_sub(ev[12].bytes, INT64_C(0), INT64_C(1460), FSA_TCP_BYTE_CAP, err), err);
-            if (*err) return 0;
+            fsa_rt_assign(rt, m->bdata[3], &m->blen[3], fsa_rt_slice(rt, ev[12].bytes, INT64_C(0), INT64_C(1460)));
+            if (*rt->err) return 0;
             m->v[22] = ev[4].i64;
             m->v[21] = ev[6].i64;
             m->v[20] = 1;
-            if (!*err) {
+            if (!*rt->err) {
                 int64_t _tep_0 = m->v[4];
                 int64_t _tep_1 = m->v[6];
                 int64_t _tep_2 = INT64_C(80);
@@ -1044,13 +1218,13 @@ static int fsa_tcp_run_action(fsa_tcp_machine_t *m, const fsa_val_t *ev, int aid
                 int64_t _tep_5 = INT64_C(20);
                 fsa_slice_t _tep_6 = fsa_slice_make(NULL, 0U);
                 fsa_slice_t _tep_7 = fsa_slice_make(fsa_tcp_lit_1, 2U);
-                fsa_tcp_etmpl_0(m, ev, &emits_p[(*nemits_p)++], has_cb, arena, err, _tep_0, _tep_1, _tep_2, _tep_3, _tep_4, _tep_5, _tep_6, _tep_7);
+                fsa_tcp_etmpl_0(m, ev, ec, _tep_0, _tep_1, _tep_2, _tep_3, _tep_4, _tep_5, _tep_6, _tep_7);
             }
-            if (*err) return 0;
+            if (*rt->err) return 0;
             break;
         }
         case 18: {
-            if (!*err) {
+            if (!*rt->err) {
                 int64_t _tep_0 = m->v[4];
                 int64_t _tep_1 = m->v[6];
                 int64_t _tep_2 = INT64_C(80);
@@ -1059,168 +1233,170 @@ static int fsa_tcp_run_action(fsa_tcp_machine_t *m, const fsa_val_t *ev, int aid
                 int64_t _tep_5 = INT64_C(20);
                 fsa_slice_t _tep_6 = fsa_slice_make(NULL, 0U);
                 fsa_slice_t _tep_7 = fsa_slice_make(fsa_tcp_lit_1, 2U);
-                fsa_tcp_etmpl_0(m, ev, &emits_p[(*nemits_p)++], has_cb, arena, err, _tep_0, _tep_1, _tep_2, _tep_3, _tep_4, _tep_5, _tep_6, _tep_7);
+                fsa_tcp_etmpl_0(m, ev, ec, _tep_0, _tep_1, _tep_2, _tep_3, _tep_4, _tep_5, _tep_6, _tep_7);
             }
-            if (*err) return 0;
+            if (*rt->err) return 0;
             break;
         }
         case 19: {
-            if (!fsa_tcp_act_blk_7(m, ev, emits_p, nemits_p, has_cb, arena, err)) return 0;
-            if (!fsa_tcp_act_blk_1(m, ev, emits_p, nemits_p, has_cb, arena, err)) return 0;
+            if (!fsa_tcp_act_blk_7(m, ev, ec)) return 0;
+            if (!fsa_tcp_act_blk_1(m, ev, ec)) return 0;
             m->active[0] = 0U;
-            fsa_tcp_arm_tmr(m, 3, INT64_C(2000), err);
-            if (*err) return 0;
+            fsa_tcp_arm_tmr(m, 3, INT64_C(2000), rt);
+            if (*rt->err) return 0;
             break;
         }
         case 20: {
-            if (!*err) {
-                fsa_tcp_etmpl_1(m, ev, &emits_p[(*nemits_p)++], has_cb, arena, err);
+            if (!*rt->err) {
+                fsa_tcp_etmpl_1(m, ev, ec);
             }
-            if (*err) return 0;
-            if (!fsa_tcp_act_blk_5(m, ev, emits_p, nemits_p, has_cb, arena, err)) return 0;
+            if (*rt->err) return 0;
+            if (!fsa_tcp_act_blk_5(m, ev, ec)) return 0;
             break;
         }
         case 21: {
-            m->v[17] = fsa_tcp_expr_49(m, ev, arena, err);
-            if (*err) return 0;
-            m->v[6] = fsa_tcp_tmpl_1(m, ev, arena, err);
-            if (*err) return 0;
-            m->v[11] = fsa_tcp_tmpl_6(m, ev, arena, err);
-            if (*err) return 0;
+            m->v[17] = fsa_tcp_expr_72(m, ev, rt);
+            if (*rt->err) return 0;
+            m->v[6] = fsa_tcp_tmpl_1(m, ev, rt);
+            if (*rt->err) return 0;
+            m->v[11] = fsa_tcp_tmpl_6(m, ev, rt);
+            if (*rt->err) return 0;
             m->v[20] = ((m->v[17] == INT64_C(1)) ? 0 : m->v[20]);
             m->v[21] = ((m->v[17] == INT64_C(1)) ? 0 : m->v[21]);
-            fsa_buf_assign(m->bdata[3], &m->blen[3], FSA_TCP_BYTE_CAP, fsa_tcp_expr_13(m, ev, arena, err), err);
-            if (*err) return 0;
+            fsa_rt_assign(rt, m->bdata[3], &m->blen[3], fsa_tcp_expr_19(m, ev, rt));
+            if (*rt->err) return 0;
             break;
         }
         case 22: {
-            if (!fsa_tcp_act_blk_7(m, ev, emits_p, nemits_p, has_cb, arena, err)) return 0;
-            if (!fsa_tcp_act_blk_5(m, ev, emits_p, nemits_p, has_cb, arena, err)) return 0;
-            fsa_tcp_arm_tmr(m, 3, INT64_C(2000), err);
-            if (*err) return 0;
+            if (!fsa_tcp_act_blk_7(m, ev, ec)) return 0;
+            if (!fsa_tcp_act_blk_5(m, ev, ec)) return 0;
+            fsa_tcp_arm_tmr(m, 3, INT64_C(2000), rt);
+            if (*rt->err) return 0;
             break;
         }
         case 23: {
-            if (!fsa_tcp_act_blk_4(m, ev, emits_p, nemits_p, has_cb, arena, err)) return 0;
-            if (!fsa_tcp_act_blk_2(m, ev, emits_p, nemits_p, has_cb, arena, err)) return 0;
+            if (!fsa_tcp_act_blk_4(m, ev, ec)) return 0;
+            if (!fsa_tcp_act_blk_2(m, ev, ec)) return 0;
             break;
         }
         case 24: {
-            if (!fsa_tcp_act_blk_4(m, ev, emits_p, nemits_p, has_cb, arena, err)) return 0;
-            m->v[4] = (fsa_seq_lt(m->v[4], m->v[3]) ? m->v[3] : m->v[4]);
-            fsa_tcp_arm_tmr(m, 0, m->v[14], err);
-            if (*err) return 0;
+            if (!fsa_tcp_act_blk_4(m, ev, ec)) return 0;
+            m->v[4] = fsa_tcp_expr_24(m, ev, rt);
+            if (*rt->err) return 0;
+            fsa_tcp_arm_tmr(m, 0, m->v[14], rt);
+            if (*rt->err) return 0;
             break;
         }
         case 25: {
-            if (!fsa_tcp_act_blk_4(m, ev, emits_p, nemits_p, has_cb, arena, err)) return 0;
-            m->v[4] = (fsa_seq_lt(m->v[4], m->v[3]) ? m->v[3] : m->v[4]);
+            if (!fsa_tcp_act_blk_4(m, ev, ec)) return 0;
+            m->v[4] = fsa_tcp_expr_24(m, ev, rt);
+            if (*rt->err) return 0;
             m->active[0] = 0U;
             break;
         }
         case 26: {
             m->active[0] = 0U;
             m->v[19] = 0;
-            m->v[3] = (fsa_tcp_expr_67(m, ev, arena, err) ? ev[5].i64 : m->v[3]);
-            if (*err) return 0;
-            fsa_tcp_arm_tmr(m, 3, INT64_C(2000), err);
-            if (*err) return 0;
+            m->v[3] = fsa_tcp_expr_104(m, ev, rt);
+            if (*rt->err) return 0;
+            fsa_tcp_arm_tmr(m, 3, INT64_C(2000), rt);
+            if (*rt->err) return 0;
             break;
         }
         case 27: {
-            if (!fsa_tcp_act_blk_3(m, ev, emits_p, nemits_p, has_cb, arena, err)) return 0;
-            if (!*err) {
+            if (!fsa_tcp_act_blk_3(m, ev, ec)) return 0;
+            if (!*rt->err) {
                 int64_t _ef0 = INT64_C(0);
-                fsa_tcp_push_msg_5(&emits_p[(*nemits_p)++], has_cb, arena, err, _ef0);
+                fsa_tcp_push_msg_5(ec, _ef0);
             }
-            if (*err) return 0;
+            if (*rt->err) return 0;
             break;
         }
         case 28: {
-            if (!*err) {
+            if (!*rt->err) {
                 int64_t _tep_0 = m->v[4];
                 int64_t _tep_1 = m->v[6];
                 int64_t _tep_2 = INT64_C(80);
                 int64_t _tep_3 = INT64_C(24);
                 int64_t _tep_4 = m->v[11];
                 int64_t _tep_5 = INT64_C(20);
-                fsa_slice_t _tep_6 = fsa_tcp_expr_74(m, ev, arena, err);
-                fsa_slice_t _tep_7 = fsa_concat(arena, fsa_slice_make(fsa_tcp_lit_1, 2U), fsa_slice_sub(fsa_concat(arena, fsa_slice_make(m->bdata[2], m->blen[2]), ev[0].bytes, FSA_TCP_BYTE_CAP, err), fsa_seq_dist(m->v[3], m->v[4]), fsa_min(m->v[9], fsa_min(fsa_sub(fsa_min(m->v[10], m->v[12]), fsa_seq_dist(m->v[3], m->v[4]), err), fsa_sub(((int64_t)(fsa_concat(arena, fsa_slice_make(m->bdata[2], m->blen[2]), ev[0].bytes, FSA_TCP_BYTE_CAP, err)).len), fsa_seq_dist(m->v[3], m->v[4]), err))), FSA_TCP_BYTE_CAP, err), FSA_TCP_BYTE_CAP, err);
-                fsa_tcp_etmpl_0(m, ev, &emits_p[(*nemits_p)++], has_cb, arena, err, _tep_0, _tep_1, _tep_2, _tep_3, _tep_4, _tep_5, _tep_6, _tep_7);
+                fsa_slice_t _tep_6 = fsa_tcp_expr_101(m, ev, rt);
+                fsa_slice_t _tep_7 = fsa_rt_cat(rt, fsa_slice_make(fsa_tcp_lit_1, 2U), fsa_rt_slice(rt, fsa_rt_cat(rt, fsa_slice_make(m->bdata[2], m->blen[2]), ev[0].bytes), fsa_seq_dist(m->v[3], m->v[4]), fsa_min(m->v[9], fsa_min(fsa_rt_sub(rt, fsa_min(m->v[10], m->v[12]), fsa_seq_dist(m->v[3], m->v[4])), fsa_rt_sub(rt, ((int64_t)(fsa_rt_cat(rt, fsa_slice_make(m->bdata[2], m->blen[2]), ev[0].bytes)).len), fsa_seq_dist(m->v[3], m->v[4]))))));
+                fsa_tcp_etmpl_0(m, ev, ec, _tep_0, _tep_1, _tep_2, _tep_3, _tep_4, _tep_5, _tep_6, _tep_7);
             }
-            if (*err) return 0;
+            if (*rt->err) return 0;
             {
-                fsa_slice_t _tps_0 = fsa_tcp_expr_0(m, ev, arena, err);
-                m->v[4] = fsa_tcp_tmpl_9(m, ev, arena, err, _tps_0);
+                fsa_slice_t _tps_0 = fsa_tcp_expr_2(m, ev, rt);
+                m->v[4] = fsa_tcp_tmpl_9(m, ev, rt, _tps_0);
             }
-            if (*err) return 0;
-            if (!fsa_tcp_act_blk_10(m, ev, emits_p, nemits_p, has_cb, arena, err)) return 0;
-            fsa_tcp_arm_tmr(m, 0, m->v[14], err);
-            if (*err) return 0;
+            if (*rt->err) return 0;
+            if (!fsa_tcp_act_blk_10(m, ev, ec)) return 0;
+            fsa_tcp_arm_tmr(m, 0, m->v[14], rt);
+            if (*rt->err) return 0;
             break;
         }
         case 29: {
-            if (!fsa_tcp_act_blk_10(m, ev, emits_p, nemits_p, has_cb, arena, err)) return 0;
-            fsa_tcp_arm_tmr(m, 0, INT64_C(250), err);
-            if (*err) return 0;
+            if (!fsa_tcp_act_blk_10(m, ev, ec)) return 0;
+            fsa_tcp_arm_tmr(m, 0, INT64_C(250), rt);
+            if (*rt->err) return 0;
             break;
         }
         case 30: {
-            if (!fsa_tcp_act_blk_10(m, ev, emits_p, nemits_p, has_cb, arena, err)) return 0;
-            fsa_tcp_arm_tmr(m, 0, m->v[14], err);
-            if (*err) return 0;
+            if (!fsa_tcp_act_blk_10(m, ev, ec)) return 0;
+            fsa_tcp_arm_tmr(m, 0, m->v[14], rt);
+            if (*rt->err) return 0;
             break;
         }
         case 31: {
-            if (!*err) {
+            if (!*rt->err) {
                 int64_t _tep_0 = m->v[4];
                 int64_t _tep_1 = m->v[6];
                 int64_t _tep_2 = INT64_C(80);
                 int64_t _tep_3 = INT64_C(24);
                 int64_t _tep_4 = m->v[11];
                 int64_t _tep_5 = INT64_C(20);
-                fsa_slice_t _tep_6 = fsa_tcp_expr_65(m, ev, arena, err);
-                fsa_slice_t _tep_7 = fsa_concat(arena, fsa_slice_make(fsa_tcp_lit_1, 2U), fsa_slice_sub(fsa_slice_make(m->bdata[2], m->blen[2]), fsa_seq_dist(m->v[3], m->v[4]), fsa_min(m->v[9], fsa_min(fsa_sub(fsa_min(m->v[10], m->v[12]), fsa_seq_dist(m->v[3], m->v[4]), err), fsa_sub(((int64_t)(fsa_slice_make(m->bdata[2], m->blen[2])).len), fsa_seq_dist(m->v[3], m->v[4]), err))), FSA_TCP_BYTE_CAP, err), FSA_TCP_BYTE_CAP, err);
-                fsa_tcp_etmpl_0(m, ev, &emits_p[(*nemits_p)++], has_cb, arena, err, _tep_0, _tep_1, _tep_2, _tep_3, _tep_4, _tep_5, _tep_6, _tep_7);
+                fsa_slice_t _tep_6 = fsa_tcp_expr_91(m, ev, rt);
+                fsa_slice_t _tep_7 = fsa_rt_cat(rt, fsa_slice_make(fsa_tcp_lit_1, 2U), fsa_rt_slice(rt, fsa_slice_make(m->bdata[2], m->blen[2]), fsa_seq_dist(m->v[3], m->v[4]), fsa_min(m->v[9], fsa_min(fsa_rt_sub(rt, fsa_min(m->v[10], m->v[12]), fsa_seq_dist(m->v[3], m->v[4])), fsa_rt_sub(rt, ((int64_t)(fsa_slice_make(m->bdata[2], m->blen[2])).len), fsa_seq_dist(m->v[3], m->v[4]))))));
+                fsa_tcp_etmpl_0(m, ev, ec, _tep_0, _tep_1, _tep_2, _tep_3, _tep_4, _tep_5, _tep_6, _tep_7);
             }
-            if (*err) return 0;
+            if (*rt->err) return 0;
             {
                 fsa_slice_t _tps_0 = fsa_slice_make(m->bdata[2], m->blen[2]);
-                m->v[4] = fsa_tcp_tmpl_9(m, ev, arena, err, _tps_0);
+                m->v[4] = fsa_tcp_tmpl_9(m, ev, rt, _tps_0);
             }
-            if (*err) return 0;
-            fsa_tcp_arm_tmr(m, 0, m->v[14], err);
-            if (*err) return 0;
+            if (*rt->err) return 0;
+            fsa_tcp_arm_tmr(m, 0, m->v[14], rt);
+            if (*rt->err) return 0;
             break;
         }
         case 32: {
-            m->v[11] = fsa_min(INT64_C(8192), fsa_add(m->v[11], ev[0].i64, err));
-            if (*err) return 0;
-            if (!*err) {
+            m->v[11] = fsa_tcp_expr_17(m, ev, rt);
+            if (*rt->err) return 0;
+            if (!*rt->err) {
                 int64_t _tep_0 = m->v[4];
                 int64_t _tep_1 = m->v[6];
                 int64_t _tep_2 = INT64_C(80);
                 int64_t _tep_3 = INT64_C(16);
-                int64_t _tep_4 = fsa_min(INT64_C(8192), fsa_add(m->v[11], ev[0].i64, err));
+                int64_t _tep_4 = fsa_tcp_expr_17(m, ev, rt);
                 int64_t _tep_5 = INT64_C(20);
                 fsa_slice_t _tep_6 = fsa_slice_make(NULL, 0U);
                 fsa_slice_t _tep_7 = fsa_slice_make(fsa_tcp_lit_1, 2U);
-                fsa_tcp_etmpl_0(m, ev, &emits_p[(*nemits_p)++], has_cb, arena, err, _tep_0, _tep_1, _tep_2, _tep_3, _tep_4, _tep_5, _tep_6, _tep_7);
+                fsa_tcp_etmpl_0(m, ev, ec, _tep_0, _tep_1, _tep_2, _tep_3, _tep_4, _tep_5, _tep_6, _tep_7);
             }
-            if (*err) return 0;
+            if (*rt->err) return 0;
             break;
         }
         case 33: {
-            m->v[11] = fsa_min(INT64_C(8192), fsa_add(m->v[11], ev[0].i64, err));
-            if (*err) return 0;
+            m->v[11] = fsa_tcp_expr_17(m, ev, rt);
+            if (*rt->err) return 0;
             break;
         }
         case 34: {
-            if (!fsa_tcp_act_blk_3(m, ev, emits_p, nemits_p, has_cb, arena, err)) return 0;
+            if (!fsa_tcp_act_blk_3(m, ev, ec)) return 0;
             break;
         }
         case 35: {
-            if (!*err) {
+            if (!*rt->err) {
                 int64_t _tep_0 = m->v[4];
                 int64_t _tep_1 = m->v[6];
                 int64_t _tep_2 = INT64_C(80);
@@ -1229,28 +1405,28 @@ static int fsa_tcp_run_action(fsa_tcp_machine_t *m, const fsa_val_t *ev, int aid
                 int64_t _tep_5 = INT64_C(20);
                 fsa_slice_t _tep_6 = fsa_slice_make(NULL, 0U);
                 fsa_slice_t _tep_7 = fsa_slice_make(fsa_tcp_lit_1, 2U);
-                fsa_tcp_etmpl_0(m, ev, &emits_p[(*nemits_p)++], has_cb, arena, err, _tep_0, _tep_1, _tep_2, _tep_3, _tep_4, _tep_5, _tep_6, _tep_7);
+                fsa_tcp_etmpl_0(m, ev, ec, _tep_0, _tep_1, _tep_2, _tep_3, _tep_4, _tep_5, _tep_6, _tep_7);
             }
-            if (*err) return 0;
+            if (*rt->err) return 0;
             m->v[19] = 1;
             m->v[4] = fsa_seq_add(m->v[4], INT64_C(1));
             m->v[5] = fsa_seq_add(m->v[5], INT64_C(1));
-            fsa_tcp_arm_tmr(m, 0, m->v[14], err);
-            if (*err) return 0;
+            fsa_tcp_arm_tmr(m, 0, m->v[14], rt);
+            if (*rt->err) return 0;
             break;
         }
         case 36: {
-            if (!fsa_tcp_act_blk_8(m, ev, emits_p, nemits_p, has_cb, arena, err)) return 0;
-            if (!*err) {
+            if (!fsa_tcp_act_blk_8(m, ev, ec)) return 0;
+            if (!*rt->err) {
                 int64_t _ef0 = INT64_C(1);
-                fsa_tcp_push_msg_5(&emits_p[(*nemits_p)++], has_cb, arena, err, _ef0);
+                fsa_tcp_push_msg_5(ec, _ef0);
             }
-            if (*err) return 0;
+            if (*rt->err) return 0;
             break;
         }
         case 37: {
-            if (!fsa_tcp_act_blk_9(m, ev, emits_p, nemits_p, has_cb, arena, err)) return 0;
-            if (!*err) {
+            if (!fsa_tcp_act_blk_9(m, ev, ec)) return 0;
+            if (!*rt->err) {
                 int64_t _tep_0 = m->v[3];
                 int64_t _tep_1 = INT64_C(0);
                 int64_t _tep_2 = INT64_C(96);
@@ -1258,15 +1434,15 @@ static int fsa_tcp_run_action(fsa_tcp_machine_t *m, const fsa_val_t *ev, int aid
                 int64_t _tep_4 = m->v[11];
                 int64_t _tep_5 = INT64_C(24);
                 fsa_slice_t _tep_6 = fsa_slice_make(NULL, 0U);
-                fsa_slice_t _tep_7 = fsa_concat3(arena, fsa_slice_make(fsa_tcp_lit_1, 2U), fsa_slice_make(fsa_tcp_lit_2, 2U), fsa_pack16be(arena, INT64_C(1460), FSA_TCP_BYTE_CAP, err), FSA_TCP_BYTE_CAP, err);
-                fsa_tcp_etmpl_0(m, ev, &emits_p[(*nemits_p)++], has_cb, arena, err, _tep_0, _tep_1, _tep_2, _tep_3, _tep_4, _tep_5, _tep_6, _tep_7);
+                fsa_slice_t _tep_7 = fsa_rt_catv(rt, (const fsa_slice_t[]){ fsa_slice_make(fsa_tcp_lit_1, 2U), fsa_slice_make(fsa_tcp_lit_2, 2U), fsa_rt_p16(rt, INT64_C(1460)) }, 3U);
+                fsa_tcp_etmpl_0(m, ev, ec, _tep_0, _tep_1, _tep_2, _tep_3, _tep_4, _tep_5, _tep_6, _tep_7);
             }
-            if (*err) return 0;
+            if (*rt->err) return 0;
             break;
         }
         case 38: {
-            if (!fsa_tcp_act_blk_9(m, ev, emits_p, nemits_p, has_cb, arena, err)) return 0;
-            if (!*err) {
+            if (!fsa_tcp_act_blk_9(m, ev, ec)) return 0;
+            if (!*rt->err) {
                 int64_t _tep_0 = m->v[3];
                 int64_t _tep_1 = m->v[6];
                 int64_t _tep_2 = INT64_C(96);
@@ -1274,57 +1450,57 @@ static int fsa_tcp_run_action(fsa_tcp_machine_t *m, const fsa_val_t *ev, int aid
                 int64_t _tep_4 = m->v[11];
                 int64_t _tep_5 = INT64_C(24);
                 fsa_slice_t _tep_6 = fsa_slice_make(NULL, 0U);
-                fsa_slice_t _tep_7 = fsa_concat3(arena, fsa_slice_make(fsa_tcp_lit_1, 2U), fsa_slice_make(fsa_tcp_lit_2, 2U), fsa_pack16be(arena, m->v[9], FSA_TCP_BYTE_CAP, err), FSA_TCP_BYTE_CAP, err);
-                fsa_tcp_etmpl_0(m, ev, &emits_p[(*nemits_p)++], has_cb, arena, err, _tep_0, _tep_1, _tep_2, _tep_3, _tep_4, _tep_5, _tep_6, _tep_7);
+                fsa_slice_t _tep_7 = fsa_rt_catv(rt, (const fsa_slice_t[]){ fsa_slice_make(fsa_tcp_lit_1, 2U), fsa_slice_make(fsa_tcp_lit_2, 2U), fsa_rt_p16(rt, m->v[9]) }, 3U);
+                fsa_tcp_etmpl_0(m, ev, ec, _tep_0, _tep_1, _tep_2, _tep_3, _tep_4, _tep_5, _tep_6, _tep_7);
             }
-            if (*err) return 0;
+            if (*rt->err) return 0;
             break;
         }
         case 39: {
-            fsa_tcp_arm_tmr(m, 0, INT64_C(250), err);
-            if (*err) return 0;
-            if (!*err) {
+            fsa_tcp_arm_tmr(m, 0, INT64_C(250), rt);
+            if (*rt->err) return 0;
+            if (!*rt->err) {
                 int64_t _tep_0 = m->v[3];
                 int64_t _tep_1 = m->v[6];
                 int64_t _tep_2 = INT64_C(80);
                 int64_t _tep_3 = INT64_C(24);
                 int64_t _tep_4 = m->v[11];
                 int64_t _tep_5 = INT64_C(20);
-                fsa_slice_t _tep_6 = fsa_tcp_expr_5(m, ev, arena, err);
-                fsa_slice_t _tep_7 = fsa_concat(arena, fsa_slice_make(fsa_tcp_lit_1, 2U), fsa_slice_sub(fsa_slice_make(m->bdata[2], m->blen[2]), INT64_C(0), INT64_C(1), FSA_TCP_BYTE_CAP, err), FSA_TCP_BYTE_CAP, err);
-                fsa_tcp_etmpl_0(m, ev, &emits_p[(*nemits_p)++], has_cb, arena, err, _tep_0, _tep_1, _tep_2, _tep_3, _tep_4, _tep_5, _tep_6, _tep_7);
+                fsa_slice_t _tep_6 = fsa_tcp_expr_7(m, ev, rt);
+                fsa_slice_t _tep_7 = fsa_rt_cat(rt, fsa_slice_make(fsa_tcp_lit_1, 2U), fsa_rt_slice(rt, fsa_slice_make(m->bdata[2], m->blen[2]), INT64_C(0), INT64_C(1)));
+                fsa_tcp_etmpl_0(m, ev, ec, _tep_0, _tep_1, _tep_2, _tep_3, _tep_4, _tep_5, _tep_6, _tep_7);
             }
-            if (*err) return 0;
+            if (*rt->err) return 0;
             break;
         }
         case 40: {
-            m->v[15] = fsa_add(m->v[15], INT64_C(1), err);
-            if (*err) return 0;
-            m->v[14] = fsa_min(INT64_C(60000), fsa_mul(m->v[14], INT64_C(2), err));
-            if (*err) return 0;
-            m->v[13] = fsa_tcp_tmpl_4(m, ev, arena, err);
-            if (*err) return 0;
+            m->v[15] = fsa_rt_add(rt, m->v[15], INT64_C(1));
+            if (*rt->err) return 0;
+            m->v[14] = fsa_tcp_expr_16(m, ev, rt);
+            if (*rt->err) return 0;
+            m->v[13] = fsa_tcp_tmpl_4(m, ev, rt);
+            if (*rt->err) return 0;
             m->v[12] = m->v[9];
             m->v[16] = INT64_C(0);
-            fsa_tcp_arm_tmr(m, 0, m->v[14], err);
-            if (*err) return 0;
-            if (!*err) {
+            fsa_tcp_arm_tmr(m, 0, m->v[14], rt);
+            if (*rt->err) return 0;
+            if (!*rt->err) {
                 int64_t _tep_0 = m->v[3];
                 int64_t _tep_1 = m->v[6];
                 int64_t _tep_2 = INT64_C(80);
                 int64_t _tep_3 = INT64_C(24);
                 int64_t _tep_4 = m->v[11];
                 int64_t _tep_5 = INT64_C(20);
-                fsa_slice_t _tep_6 = fsa_tcp_expr_19(m, ev, arena, err);
-                fsa_slice_t _tep_7 = fsa_concat(arena, fsa_slice_make(fsa_tcp_lit_1, 2U), fsa_slice_sub(fsa_slice_make(m->bdata[2], m->blen[2]), INT64_C(0), fsa_min(m->v[9], ((int64_t)(fsa_slice_make(m->bdata[2], m->blen[2])).len)), FSA_TCP_BYTE_CAP, err), FSA_TCP_BYTE_CAP, err);
-                fsa_tcp_etmpl_0(m, ev, &emits_p[(*nemits_p)++], has_cb, arena, err, _tep_0, _tep_1, _tep_2, _tep_3, _tep_4, _tep_5, _tep_6, _tep_7);
+                fsa_slice_t _tep_6 = fsa_tcp_expr_32(m, ev, rt);
+                fsa_slice_t _tep_7 = fsa_rt_cat(rt, fsa_slice_make(fsa_tcp_lit_1, 2U), fsa_rt_slice(rt, fsa_slice_make(m->bdata[2], m->blen[2]), INT64_C(0), fsa_min(m->v[9], ((int64_t)(fsa_slice_make(m->bdata[2], m->blen[2])).len))));
+                fsa_tcp_etmpl_0(m, ev, ec, _tep_0, _tep_1, _tep_2, _tep_3, _tep_4, _tep_5, _tep_6, _tep_7);
             }
-            if (*err) return 0;
+            if (*rt->err) return 0;
             break;
         }
         case 41: {
-            if (!fsa_tcp_act_blk_9(m, ev, emits_p, nemits_p, has_cb, arena, err)) return 0;
-            if (!*err) {
+            if (!fsa_tcp_act_blk_9(m, ev, ec)) return 0;
+            if (!*rt->err) {
                 int64_t _tep_0 = m->v[3];
                 int64_t _tep_1 = m->v[6];
                 int64_t _tep_2 = INT64_C(80);
@@ -1333,33 +1509,33 @@ static int fsa_tcp_run_action(fsa_tcp_machine_t *m, const fsa_val_t *ev, int aid
                 int64_t _tep_5 = INT64_C(20);
                 fsa_slice_t _tep_6 = fsa_slice_make(NULL, 0U);
                 fsa_slice_t _tep_7 = fsa_slice_make(fsa_tcp_lit_1, 2U);
-                fsa_tcp_etmpl_0(m, ev, &emits_p[(*nemits_p)++], has_cb, arena, err, _tep_0, _tep_1, _tep_2, _tep_3, _tep_4, _tep_5, _tep_6, _tep_7);
+                fsa_tcp_etmpl_0(m, ev, ec, _tep_0, _tep_1, _tep_2, _tep_3, _tep_4, _tep_5, _tep_6, _tep_7);
             }
-            if (*err) return 0;
+            if (*rt->err) return 0;
             break;
         }
         case 42: {
-            if (!fsa_tcp_act_blk_8(m, ev, emits_p, nemits_p, has_cb, arena, err)) return 0;
-            if (!*err) {
+            if (!fsa_tcp_act_blk_8(m, ev, ec)) return 0;
+            if (!*rt->err) {
                 int64_t _ef0 = INT64_C(2);
-                fsa_tcp_push_msg_5(&emits_p[(*nemits_p)++], has_cb, arena, err, _ef0);
+                fsa_tcp_push_msg_5(ec, _ef0);
             }
-            if (*err) return 0;
+            if (*rt->err) return 0;
             break;
         }
         case 43: {
-            if (!fsa_tcp_act_blk_3(m, ev, emits_p, nemits_p, has_cb, arena, err)) return 0;
-            if (!*err) {
+            if (!fsa_tcp_act_blk_3(m, ev, ec)) return 0;
+            if (!*rt->err) {
                 int64_t _ef0 = INT64_C(2);
-                fsa_tcp_push_msg_5(&emits_p[(*nemits_p)++], has_cb, arena, err, _ef0);
+                fsa_tcp_push_msg_5(ec, _ef0);
             }
-            if (*err) return 0;
+            if (*rt->err) return 0;
             break;
         }
         case 44: {
-            fsa_tcp_arm_tmr(m, 2, INT64_C(250), err);
-            if (*err) return 0;
-            if (!*err) {
+            fsa_tcp_arm_tmr(m, 2, INT64_C(250), rt);
+            if (*rt->err) return 0;
+            if (!*rt->err) {
                 int64_t _tep_0 = fsa_seq_add(m->v[4], (-INT64_C(1)));
                 int64_t _tep_1 = m->v[6];
                 int64_t _tep_2 = INT64_C(80);
@@ -1368,20 +1544,20 @@ static int fsa_tcp_run_action(fsa_tcp_machine_t *m, const fsa_val_t *ev, int aid
                 int64_t _tep_5 = INT64_C(20);
                 fsa_slice_t _tep_6 = fsa_slice_make(NULL, 0U);
                 fsa_slice_t _tep_7 = fsa_slice_make(fsa_tcp_lit_1, 2U);
-                fsa_tcp_etmpl_0(m, ev, &emits_p[(*nemits_p)++], has_cb, arena, err, _tep_0, _tep_1, _tep_2, _tep_3, _tep_4, _tep_5, _tep_6, _tep_7);
+                fsa_tcp_etmpl_0(m, ev, ec, _tep_0, _tep_1, _tep_2, _tep_3, _tep_4, _tep_5, _tep_6, _tep_7);
             }
-            if (*err) return 0;
+            if (*rt->err) return 0;
             break;
         }
-        default: *err = FSA_ERR_INVALID_ARG; return 0;
+        default: *rt->err = FSA_ERR_INVALID_ARG; return 0;
     }
-    if (*err) return 0;
+    if (*rt->err) return 0;
     m->state = next_st;
 #if FSA_TCP_CHECK_INVARIANTS
-    if (!fsa_tcp_check_inv_err(m, arena, err)) return 0;
+    if (!fsa_tcp_check_inv_err(m, rt)) return 0;
 #endif
     fsa_tcp_flush_emits(emits, nemits, on_emit, ctx);
-    return *err == FSA_OK;
+    return *rt->err == FSA_OK;
 }
 
 static const uint16_t fsa_tcp_rule_gidx[] = { 0U, 1U, 2U, 3U, 4U, 5U, 5U, 5U, 5U, 5U, 5U, 5U, 5U, 5U, 6U, 7U, 8U, 9U, 10U, 11U, 12U, 13U, 14U, 15U, 16U, 17U, 18U, 19U, 20U, 21U, 22U, 23U, 24U, 25U, 16U, 17U, 26U, 27U, 28U, 16U, 17U, 29U, 30U, 31U, 32U, 33U, 34U, 32U, 33U, 34U, 32U, 35U, 36U, 37U, 38U, 39U, 40U, 41U, 42U, 43U, 39U, 40U, 41U, 42U, 43U, 44U, 45U, 44U, 45U, 44U, 45U, 46U, 46U, 46U, 46U, 46U, 46U, 46U, 46U, 46U, 46U, 46U, 47U, 47U, 48U, 49U, 50U, 51U, 52U, 48U, 49U, 50U, 51U, 52U, 48U, 49U, 50U, 51U, 52U, 48U, 49U, 50U, 51U, 52U, 53U, 53U, 46U, 46U, 46U, 46U, 46U, 46U, 46U, 46U, 46U, 46U, 46U, 46U, 46U, 46U, 46U, 46U, 46U, 46U, 46U, 46U, 46U, 46U, 46U, 46U, 46U, 46U, 46U, 46U, 46U, 46U, 46U, 46U, 46U, 46U, 46U, 46U, 46U, 46U };
@@ -1403,12 +1579,12 @@ static const int16_t fsa_tcp_se_bkt[11][13] = {
     { -1, -1, -1, -1, -1, -1, 62, -1, 63, 64, 65, 66, 67 },
     { -1, -1, -1, -1, -1, -1, 68, -1, 69, 70, 71, 72, 73 },
 };
-static void fsa_tcp_eval_bucket(const fsa_tcp_machine_t *m, const fsa_val_t *ev, fsa_arena_t *arena, uint32_t saved_used, const uint16_t *rlist, int n, int *match, int *count, int *err) {
+static void fsa_tcp_eval_bucket(const fsa_tcp_machine_t *m, const fsa_val_t *ev, uint32_t saved_used, const uint16_t *rlist, int n, int *match, int *count, const fsa_rt_ctx_t *rt) {
     (void)count;
     for (int i = 0; i < n; i++) {
         uint16_t r = rlist[i];
-        arena->used = saved_used;
-        if (fsa_tcp_eval_guard(m, ev, (int)fsa_tcp_rule_gidx[r], arena, err)) {
+        rt->arena->used = saved_used;
+        if (fsa_tcp_eval_guard(m, ev, (int)fsa_tcp_rule_gidx[r], rt)) {
 #if FSA_TCP_CHECK_CONFLICTS
             *match = (int)r;
             (*count)++;
@@ -1420,29 +1596,29 @@ static void fsa_tcp_eval_bucket(const fsa_tcp_machine_t *m, const fsa_val_t *ev,
     }
 }
 
-static int fsa_tcp_fire(fsa_tcp_machine_t *m, int event, const fsa_val_t *ev, int expiring, fsa_arena_t *arena, fsa_tcp_emit_fn on_emit, void *ctx, int *last_rule_out, int *err) {
+static int fsa_tcp_fire(fsa_tcp_machine_t *m, int event, const fsa_val_t *ev, int expiring, fsa_tcp_emit_fn on_emit, void *ctx, int *last_rule_out, const fsa_rt_ctx_t *rt) {
     (void)event; (void)ev; (void)on_emit; (void)ctx; (void)last_rule_out;
     int match = -1;
     int count = 0;
     int handled = 0;
     (void)count;
-    uint32_t saved_used = arena->used;
+    uint32_t saved_used = rt->arena->used;
     if (!handled && m->state >= 0 && m->state < 11 && event >= 0 && event < 13) {
         int16_t bid = fsa_tcp_se_bkt[m->state][event];
         if (bid >= 0) {
-            fsa_tcp_eval_bucket(m, ev, arena, saved_used, &fsa_tcp_bkt_rules[fsa_tcp_bkt_off[bid]], (int)fsa_tcp_bkt_len[bid], &match, &count, err);
+            fsa_tcp_eval_bucket(m, ev, saved_used, &fsa_tcp_bkt_rules[fsa_tcp_bkt_off[bid]], (int)fsa_tcp_bkt_len[bid], &match, &count, rt);
         }
     }
-    if (*err) return 0;
+    if (*rt->err) return 0;
 #if FSA_TCP_CHECK_CONFLICTS
-    if (count != 1) { *err = count ? FSA_ERR_CONFLICT : FSA_ERR_UNCOVERED; return 0; }
+    if (count != 1) { *rt->err = count ? FSA_ERR_CONFLICT : FSA_ERR_UNCOVERED; return 0; }
 #else
-    if (match < 0) { *err = FSA_ERR_UNCOVERED; return 0; }
+    if (match < 0) { *rt->err = FSA_ERR_UNCOVERED; return 0; }
 #endif
     if (expiring >= 0) m->active[expiring] = 0U;
     if (last_rule_out) *last_rule_out = match;
-    arena->used = saved_used;
-    return fsa_tcp_run_action(m, ev, (int)fsa_tcp_rule_aidx[match], (int)fsa_tcp_rule_to_state[match], arena, on_emit, ctx, err);
+    rt->arena->used = saved_used;
+    return fsa_tcp_run_action(m, ev, (int)fsa_tcp_rule_aidx[match], (int)fsa_tcp_rule_to_state[match], on_emit, ctx, rt);
 }
 
 int64_t fsa_tcp_next_due_ms(const fsa_tcp_machine_t *m) {
@@ -1454,8 +1630,8 @@ int64_t fsa_tcp_next_due_ms(const fsa_tcp_machine_t *m) {
     return next >= 0 ? m->due[next] : -1;
 }
 
-static int fsa_tcp_advance_one(fsa_tcp_machine_t *m, int64_t at_ms, fsa_arena_t *arena, fsa_tcp_emit_fn on_emit, void *ctx, int *last_rule_out, int *err) {
-    if (at_ms < m->now_ms) { *err = FSA_ERR_NONMONOTONIC; return -1; }
+static int fsa_tcp_advance_one(fsa_tcp_machine_t *m, int64_t at_ms, fsa_tcp_emit_fn on_emit, void *ctx, int *last_rule_out, const fsa_rt_ctx_t *rt) {
+    if (at_ms < m->now_ms) { *rt->err = FSA_ERR_NONMONOTONIC; return -1; }
     int next = -1;
     for (int i = 0; i < 4; i++) {
         if (m->active[i] && (next < 0 || m->due[i] < m->due[next] ||
@@ -1466,16 +1642,16 @@ static int fsa_tcp_advance_one(fsa_tcp_machine_t *m, int64_t at_ms, fsa_arena_t 
         return 0;
     }
     m->now_ms = m->due[next];
-    arena->used = 0U;
-    if (!fsa_tcp_fire(m, fsa_tcp_timer_events[next], NULL, next, arena, on_emit, ctx, last_rule_out, err)) return -1;
+    rt->arena->used = 0U;
+    if (!fsa_tcp_fire(m, fsa_tcp_timer_events[next], NULL, next, on_emit, ctx, last_rule_out, rt)) return -1;
     return 1;
 }
 
-static int fsa_tcp_advance(fsa_tcp_machine_t *m, int64_t at_ms, fsa_arena_t *arena, fsa_tcp_emit_fn on_emit, void *ctx, int *err) {
+static int fsa_tcp_advance(fsa_tcp_machine_t *m, int64_t at_ms, fsa_tcp_emit_fn on_emit, void *ctx, const fsa_rt_ctx_t *rt) {
     int steps = 0;
     for (;;) {
-        if (steps >= 4096) { int64_t nd = fsa_tcp_next_due_ms(m); if (nd >= 0 && nd <= at_ms) { *err = FSA_ERR_TIMER_STEPS; return 0; } }
-        int rc = fsa_tcp_advance_one(m, at_ms, arena, on_emit, ctx, NULL, err);
+        if (steps >= 4096) { int64_t nd = fsa_tcp_next_due_ms(m); if (nd >= 0 && nd <= at_ms) { *rt->err = FSA_ERR_TIMER_STEPS; return 0; } }
+        int rc = fsa_tcp_advance_one(m, at_ms, on_emit, ctx, NULL, rt);
         if (rc < 0) return 0;
         if (rc == 0) break;
         steps++;
@@ -1487,6 +1663,7 @@ int fsa_tcp_step_ws(fsa_tcp_machine_t *m, int64_t now_ms, int event, const fsa_v
     int err = FSA_OK;
     fsa_val_t ev_norm[13];
     if (!m || !arena || !arena->buf) return -FSA_ERR_INVALID_ARG;
+    fsa_rt_ctx_t rt = { arena, &err, FSA_TCP_BYTE_CAP };
 #if FSA_TCP_ATOMIC_ROLLBACK
     if (!saved_buf) return -FSA_ERR_INVALID_ARG;
 #endif
@@ -1499,14 +1676,14 @@ int fsa_tcp_step_ws(fsa_tcp_machine_t *m, int64_t now_ms, int event, const fsa_v
 #else
     (void)saved_buf;
 #endif
-    if (!fsa_tcp_advance(m, now_ms, arena, on_emit, ctx, &err)) goto fail;
+    if (!fsa_tcp_advance(m, now_ms, on_emit, ctx, &rt)) goto fail;
     arena->used = 0U;
     if (event >= 0) {
-        if (!fsa_tcp_fire(m, event, ev_norm, -1, arena, on_emit, ctx, last_rule_out, &err)) goto fail;
+        if (!fsa_tcp_fire(m, event, ev_norm, -1, on_emit, ctx, last_rule_out, &rt)) goto fail;
     }
 #if FSA_TCP_CHECK_INVARIANTS
     else {
-        if (!fsa_tcp_check_inv_err(m, arena, &err)) goto fail;
+        if (!fsa_tcp_check_inv_err(m, &rt)) goto fail;
     }
 #endif
     return FSA_OK;
@@ -1520,6 +1697,7 @@ fail:
 int fsa_tcp_tick_one_ws(fsa_tcp_machine_t *m, int64_t up_to_ms, fsa_tcp_emit_fn on_emit, void *ctx, fsa_arena_t *arena, fsa_tcp_machine_t *saved_buf, int *last_rule_out) {
     int err = FSA_OK;
     if (!m || !arena || !arena->buf) return -FSA_ERR_INVALID_ARG;
+    fsa_rt_ctx_t rt = { arena, &err, FSA_TCP_BYTE_CAP };
     if (last_rule_out) *last_rule_out = -1;
 #if FSA_TCP_ATOMIC_ROLLBACK
     if (!saved_buf) return -FSA_ERR_INVALID_ARG;
@@ -1527,7 +1705,7 @@ int fsa_tcp_tick_one_ws(fsa_tcp_machine_t *m, int64_t up_to_ms, fsa_tcp_emit_fn 
 #else
     (void)saved_buf;
 #endif
-    int rc = fsa_tcp_advance_one(m, up_to_ms, arena, on_emit, ctx, last_rule_out, &err);
+    int rc = fsa_tcp_advance_one(m, up_to_ms, on_emit, ctx, last_rule_out, &rt);
     if (rc < 0) {
 #if FSA_TCP_ATOMIC_ROLLBACK
         *m = *saved_buf;

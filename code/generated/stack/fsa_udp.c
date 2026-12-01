@@ -24,39 +24,64 @@ static const uint8_t fsa_udp_event_kinds[6][5] = {
     { 3, 3, 0, 0, 3 },
 };
 
-static int64_t fsa_udp_expr_4(const fsa_udp_machine_t *m, const fsa_val_t *ev, fsa_arena_t *arena, int *err) {
-    (void)m; (void)ev; (void)arena; (void)err;
-    return (((((int64_t)(ev[1].bytes).len) == INT64_C(4)) && (((int64_t)(ev[0].bytes).len) == INT64_C(4))) && (ev[2].i64 >= INT64_C(1)));
+static fsa_slice_t fsa_udp_expr_0(const fsa_udp_machine_t *m, const fsa_val_t *ev, const fsa_rt_ctx_t *rt) {
+    (void)m; (void)ev; (void)rt;
+    return fsa_rt_slice(rt, ev[0].bytes, INT64_C(0), INT64_C(4));
+}
+static fsa_slice_t fsa_udp_expr_1(const fsa_udp_machine_t *m, const fsa_val_t *ev, const fsa_rt_ctx_t *rt) {
+    (void)m; (void)ev; (void)rt;
+    return fsa_rt_slice(rt, ev[1].bytes, INT64_C(0), INT64_C(4));
+}
+static int64_t fsa_udp_expr_5(const fsa_udp_machine_t *m, const fsa_val_t *ev, const fsa_rt_ctx_t *rt) {
+    (void)m; (void)ev; (void)rt;
+    return ((((int64_t)(ev[0].bytes).len) == INT64_C(4)) && (ev[1].i64 >= INT64_C(1)));
+}
+static int64_t fsa_udp_expr_6(const fsa_udp_machine_t *m, const fsa_val_t *ev, const fsa_rt_ctx_t *rt) {
+    (void)m; (void)ev; (void)rt;
+    return ((((int64_t)(ev[1].bytes).len) == INT64_C(4)) && (((int64_t)(ev[0].bytes).len) == INT64_C(4)));
 }
 
-static int fsa_udp_check_inv_err(const fsa_udp_machine_t *m, fsa_arena_t *arena, int *err) {
+#if FSA_UDP_CHECK_INVARIANTS || !defined(FSA_SYSTEM_MODULE)
+static int fsa_udp_check_inv_err(const fsa_udp_machine_t *m, const fsa_rt_ctx_t *rt) {
     const fsa_val_t *ev = NULL;
-    (void)m; (void)ev; (void)arena; (void)err;
-    if (!(((((int64_t)(fsa_slice_make(m->bdata[0], m->blen[0])).len) <= INT64_C(4)) && (((int64_t)(fsa_slice_make(m->bdata[1], m->blen[1])).len) <= INT64_C(4))))) { if (!*err) *err = FSA_ERR_INVARIANT; return 0; }
-    if (*err) return 0;
-    if (!(((((m->v[0] >= INT64_C(0)) && (m->v[0] <= INT64_C(65535))) && (m->v[1] >= INT64_C(0))) && (m->v[1] <= INT64_C(65535))))) { if (!*err) *err = FSA_ERR_INVARIANT; return 0; }
-    if (*err) return 0;
-    return *err == FSA_OK;
+    (void)m; (void)ev; (void)rt;
+    if (!(((((int64_t)(fsa_slice_make(m->bdata[0], m->blen[0])).len) <= INT64_C(4)) && (((int64_t)(fsa_slice_make(m->bdata[1], m->blen[1])).len) <= INT64_C(4))))) { if (!*rt->err) *rt->err = FSA_ERR_INVARIANT; return 0; }
+    if (*rt->err) return 0;
+    if (!(((((m->v[0] >= INT64_C(0)) && (m->v[0] <= INT64_C(65535))) && (m->v[1] >= INT64_C(0))) && (m->v[1] <= INT64_C(65535))))) { if (!*rt->err) *rt->err = FSA_ERR_INVARIANT; return 0; }
+    if (*rt->err) return 0;
+    return *rt->err == FSA_OK;
 }
 
 int fsa_udp_check_invariants(const fsa_udp_machine_t *m) {
     int err = FSA_OK;
     uint8_t scratch[FSA_UDP_STEP_SCRATCH_BYTES];
     fsa_arena_t arena = { scratch, 0U, FSA_UDP_STEP_SCRATCH_BYTES };
+    fsa_rt_ctx_t rt = { &arena, &err, FSA_UDP_BYTE_CAP };
     if (!m) return -FSA_ERR_INVALID_ARG;
-    if (!fsa_udp_check_inv_err(m, &arena, &err)) return err ? -err : -FSA_ERR_INVARIANT;
+    if (!fsa_udp_check_inv_err(m, &rt)) return err ? -err : -FSA_ERR_INVARIANT;
     return FSA_OK;
 }
+#endif
 
 int fsa_udp_init(fsa_udp_machine_t *m) {
     int err = FSA_OK;
     if (!m) return -FSA_ERR_INVALID_ARG;
     memset(m, 0, sizeof(*m));
+    fsa_arena_t _init_arena = { NULL, 0U, 0U };
+    fsa_rt_ctx_t _init_rt = { &_init_arena, &err, FSA_UDP_BYTE_CAP };
+    const fsa_rt_ctx_t *rt = &_init_rt;
+    (void)rt;
+    (void)fsa_udp_lit_0;
+    (void)fsa_udp_lit_1;
     m->state = 0;
     m->v[0] = INT64_C(0);
     m->v[1] = INT64_C(0);
     if (err) return -err;
+#if FSA_UDP_CHECK_INVARIANTS || !defined(FSA_SYSTEM_MODULE)
     return fsa_udp_check_invariants(m);
+#else
+    return FSA_OK;
+#endif
 }
 
 typedef struct {
@@ -64,141 +89,144 @@ typedef struct {
     int nfields;
     fsa_val_t fields[4];
 } fsa_udp_pending_emit_t;
-static void fsa_udp_pe_bytes(fsa_udp_pending_emit_t *pe, int j, fsa_slice_t bs, int has_cb, fsa_arena_t *arena, int *err) {
-    if ((size_t)bs.len > (size_t)FSA_UDP_BYTE_CAP) { if (!*err) *err = FSA_ERR_BYTE_CAP; }
-    else if (has_cb) { pe->fields[j] = fsa_val_bytes(NULL, 0); pe->fields[j].bytes = fsa_arena_copy(arena, bs, FSA_UDP_BYTE_CAP, err); }
-}
+typedef struct {
+    fsa_udp_pending_emit_t *emits;
+    int *nemits;
+    int has_cb;
+    const fsa_rt_ctx_t *rt;
+} fsa_udp_emit_ctx_t;
 static void fsa_udp_flush_emits(const fsa_udp_pending_emit_t *emits, int nemits, fsa_udp_emit_fn on_emit, void *ctx) {
     if (!on_emit) return;
     for (int k = 0; k < nemits; k++) {
         on_emit(ctx, emits[k].msg_id, emits[k].fields, emits[k].nfields);
     }
 }
-static void fsa_udp_push_msg_0(fsa_udp_pending_emit_t *pe, int has_cb, fsa_arena_t *arena, int *err, fsa_slice_t a0, fsa_slice_t a1, int64_t a2, fsa_slice_t a3) {
-    (void)has_cb; (void)arena;
-    if (*err) return;
+static void fsa_udp_push_msg_0(fsa_udp_emit_ctx_t *ec, fsa_slice_t a0, fsa_slice_t a1, int64_t a2, fsa_slice_t a3) {
+    if (*ec->rt->err) return;
+    fsa_udp_pending_emit_t *pe = &ec->emits[(*ec->nemits)++];
     pe->msg_id = 0;
     pe->nfields = 4;
-    fsa_udp_pe_bytes(pe, 0, a0, has_cb, arena, err);
-    fsa_udp_pe_bytes(pe, 1, a1, has_cb, arena, err);
+    fsa_rt_pe_bytes(ec->rt, &pe->fields[0], a0, ec->has_cb);
+    fsa_rt_pe_bytes(ec->rt, &pe->fields[1], a1, ec->has_cb);
     pe->fields[2] = fsa_val_int(a2);
-    fsa_udp_pe_bytes(pe, 3, a3, has_cb, arena, err);
+    fsa_rt_pe_bytes(ec->rt, &pe->fields[3], a3, ec->has_cb);
 }
-static void fsa_udp_push_msg_1(fsa_udp_pending_emit_t *pe, int has_cb, fsa_arena_t *arena, int *err, fsa_slice_t a0, int64_t a1, int64_t a2, fsa_slice_t a3) {
-    (void)has_cb; (void)arena;
-    if (*err) return;
+static void fsa_udp_push_msg_1(fsa_udp_emit_ctx_t *ec, fsa_slice_t a0, int64_t a1, int64_t a2, fsa_slice_t a3) {
+    if (*ec->rt->err) return;
+    fsa_udp_pending_emit_t *pe = &ec->emits[(*ec->nemits)++];
     pe->msg_id = 1;
     pe->nfields = 4;
-    fsa_udp_pe_bytes(pe, 0, a0, has_cb, arena, err);
+    fsa_rt_pe_bytes(ec->rt, &pe->fields[0], a0, ec->has_cb);
     pe->fields[1] = fsa_val_int(a1);
     pe->fields[2] = fsa_val_int(a2);
-    fsa_udp_pe_bytes(pe, 3, a3, has_cb, arena, err);
+    fsa_rt_pe_bytes(ec->rt, &pe->fields[3], a3, ec->has_cb);
 }
-static void fsa_udp_etmpl_0(const fsa_udp_machine_t *m, const fsa_val_t *ev, fsa_udp_pending_emit_t *pe, int has_cb, fsa_arena_t *arena, int *err, fsa_slice_t _p0, int64_t _p1, fsa_slice_t _p2) {
-    (void)m; (void)ev; (void)has_cb; (void)arena; (void)_p0; (void)_p1; (void)_p2;
-    if (*err) return;
-    fsa_slice_t _tcse_0 = fsa_pack16be(arena, fsa_add(INT64_C(8), ((int64_t)(_p2).len), err), FSA_UDP_BYTE_CAP, err);
-    fsa_slice_t _tcse_1 = ((((int64_t)(ev[0].bytes).len) == INT64_C(4)) ? fsa_slice_sub(ev[0].bytes, INT64_C(0), INT64_C(4), FSA_UDP_BYTE_CAP, err) : fsa_slice_sub(fsa_slice_make(m->bdata[0], m->blen[0]), INT64_C(0), INT64_C(4), FSA_UDP_BYTE_CAP, err));
-    fsa_slice_t _tcse_2 = fsa_concat(arena, fsa_concat4(arena, fsa_pack16be(arena, m->v[0], FSA_UDP_BYTE_CAP, err), fsa_pack16be(arena, _p1, FSA_UDP_BYTE_CAP, err), _tcse_0, fsa_slice_make(fsa_udp_lit_1, 2U), FSA_UDP_BYTE_CAP, err), _p2, FSA_UDP_BYTE_CAP, err);
-    fsa_slice_t _tcse_3 = fsa_pack16be(arena, ((int64_t)(_tcse_2).len), FSA_UDP_BYTE_CAP, err);
-    fsa_slice_t _tcse_4 = fsa_concat3(arena, fsa_concat4(arena, fsa_concat4(arena, _tcse_1, _p0, fsa_slice_make(fsa_udp_lit_0, 2U), _tcse_3, FSA_UDP_BYTE_CAP, err), fsa_pack16be(arena, m->v[0], FSA_UDP_BYTE_CAP, err), fsa_pack16be(arena, _p1, FSA_UDP_BYTE_CAP, err), _tcse_0, FSA_UDP_BYTE_CAP, err), fsa_slice_make(fsa_udp_lit_1, 2U), _p2, FSA_UDP_BYTE_CAP, err);
-    fsa_slice_t _ef0 = _tcse_1;
+static void fsa_udp_etmpl_0(const fsa_udp_machine_t *m, const fsa_val_t *ev, fsa_udp_emit_ctx_t *ec, fsa_slice_t _p0, int64_t _p1, fsa_slice_t _p2) {
+    const fsa_rt_ctx_t *rt = ec->rt;
+    (void)m; (void)ev; (void)rt; (void)_p0; (void)_p1; (void)_p2;
+    if (*rt->err) return;
+    int64_t _tcse_0 = (((int64_t)(ev[0].bytes).len) == INT64_C(4));
+    int64_t _tcse_1 = fsa_rt_add(rt, INT64_C(8), ((int64_t)(_p2).len));
+    fsa_slice_t _tcse_2 = (_tcse_0 ? fsa_rt_slice(rt, ev[0].bytes, INT64_C(0), INT64_C(4)) : fsa_rt_slice(rt, fsa_slice_make(m->bdata[0], m->blen[0]), INT64_C(0), INT64_C(4)));
+    fsa_slice_t _tcse_3 = fsa_rt_catv(rt, (const fsa_slice_t[]){ fsa_rt_p16(rt, m->v[0]), fsa_rt_p16(rt, _p1), fsa_rt_p16(rt, _tcse_1), fsa_slice_make(fsa_udp_lit_1, 2U), _p2 }, 5U);
+    fsa_slice_t _tcse_4 = fsa_rt_p16(rt, ((int64_t)(_tcse_3).len));
+    fsa_slice_t _tcse_5 = fsa_rt_catv(rt, (const fsa_slice_t[]){ _tcse_2, _p0, fsa_slice_make(fsa_udp_lit_0, 2U), _tcse_4, fsa_rt_p16(rt, m->v[0]), fsa_rt_p16(rt, _p1), fsa_rt_p16(rt, _tcse_1), fsa_slice_make(fsa_udp_lit_1, 2U), _p2 }, 9U);
+    fsa_slice_t _ef0 = _tcse_2;
     fsa_slice_t _ef1 = _p0;
     int64_t _ef2 = INT64_C(17);
-    fsa_slice_t _ef3 = fsa_concat(arena, fsa_concat4(arena, fsa_pack16be(arena, m->v[0], FSA_UDP_BYTE_CAP, err), fsa_pack16be(arena, _p1, FSA_UDP_BYTE_CAP, err), _tcse_0, fsa_pack16be(arena, ((fsa_checksum16(_tcse_4, FSA_UDP_BYTE_CAP, err) == INT64_C(0)) ? INT64_C(65535) : fsa_checksum16(_tcse_4, FSA_UDP_BYTE_CAP, err)), FSA_UDP_BYTE_CAP, err), FSA_UDP_BYTE_CAP, err), _p2, FSA_UDP_BYTE_CAP, err);
-    fsa_udp_push_msg_0(pe, has_cb, arena, err, _ef0, _ef1, _ef2, _ef3);
+    fsa_slice_t _ef3 = fsa_rt_catv(rt, (const fsa_slice_t[]){ fsa_rt_p16(rt, m->v[0]), fsa_rt_p16(rt, _p1), fsa_rt_p16(rt, _tcse_1), fsa_rt_p16(rt, ((fsa_rt_csum(rt, _tcse_5) == INT64_C(0)) ? INT64_C(65535) : fsa_rt_csum(rt, _tcse_5))), _p2 }, 5U);
+    fsa_udp_push_msg_0(ec, _ef0, _ef1, _ef2, _ef3);
 }
 
-static int fsa_udp_eval_guard(const fsa_udp_machine_t *m, const fsa_val_t *ev, int gidx, fsa_arena_t *arena, int *err) {
-    (void)m; (void)ev; (void)arena; (void)err;
+static int fsa_udp_eval_guard(const fsa_udp_machine_t *m, const fsa_val_t *ev, int gidx, const fsa_rt_ctx_t *rt) {
+    (void)m; (void)ev; (void)rt;
     switch (gidx) {
         case 0: return ((((((int64_t)(ev[0].bytes).len) <= INT64_C(4)) && (ev[1].i64 >= INT64_C(1))) && (ev[1].i64 <= INT64_C(65535)))) != 0;
-        case 1: return ((((((int64_t)(ev[0].bytes).len) == INT64_C(4)) && (ev[1].i64 >= INT64_C(1))) && (ev[1].i64 <= INT64_C(65535)))) != 0;
-        case 2: return (fsa_udp_expr_4(m, ev, arena, err)) != 0;
+        case 1: return ((fsa_udp_expr_5(m, ev, rt) && (ev[1].i64 <= INT64_C(65535)))) != 0;
+        case 2: return ((fsa_udp_expr_6(m, ev, rt) && (ev[2].i64 >= INT64_C(1)))) != 0;
         case 3: return ((((int64_t)(ev[0].bytes).len) == INT64_C(4))) != 0;
         case 4: return (1) != 0;
         default: return 0;
     }
 }
 
-static int fsa_udp_run_action(fsa_udp_machine_t *m, const fsa_val_t *ev, int aidx, int next_st, fsa_arena_t *arena, fsa_udp_emit_fn on_emit, void *ctx, int *err) {
-    (void)m; (void)ev; (void)arena; (void)on_emit; (void)ctx; (void)err;
+static int fsa_udp_run_action(fsa_udp_machine_t *m, const fsa_val_t *ev, int aidx, int next_st, fsa_udp_emit_fn on_emit, void *ctx, const fsa_rt_ctx_t *rt) {
+    (void)m; (void)ev; (void)on_emit; (void)ctx; (void)rt;
     fsa_udp_pending_emit_t emits[1];
     int nemits = 0;
     memset(emits, 0, sizeof(emits));
-    fsa_udp_pending_emit_t *emits_p = emits;
-    int *nemits_p = &nemits;
-    int has_cb = (on_emit != NULL);
-    (void)emits_p; (void)nemits_p; (void)has_cb;
+    fsa_udp_emit_ctx_t _ec_val = { emits, &nemits, on_emit != NULL, rt };
+    fsa_udp_emit_ctx_t *ec = &_ec_val;
+    (void)ec;
     switch (aidx) {
         case 0: {
-            fsa_buf_assign(m->bdata[0], &m->blen[0], FSA_UDP_BYTE_CAP, fsa_slice_sub(ev[0].bytes, INT64_C(0), INT64_C(4), FSA_UDP_BYTE_CAP, err), err);
-            if (*err) return 0;
+            fsa_rt_assign(rt, m->bdata[0], &m->blen[0], fsa_udp_expr_0(m, ev, rt));
+            if (*rt->err) return 0;
             m->v[0] = ev[1].i64;
             break;
         }
         case 1: {
             m->v[0] = INT64_C(49152);
-            fsa_buf_assign(m->bdata[1], &m->blen[1], FSA_UDP_BYTE_CAP, fsa_slice_sub(ev[0].bytes, INT64_C(0), INT64_C(4), FSA_UDP_BYTE_CAP, err), err);
-            if (*err) return 0;
+            fsa_rt_assign(rt, m->bdata[1], &m->blen[1], fsa_udp_expr_0(m, ev, rt));
+            if (*rt->err) return 0;
             m->v[1] = ev[1].i64;
             break;
         }
         case 2: {
-            fsa_buf_assign(m->bdata[1], &m->blen[1], FSA_UDP_BYTE_CAP, fsa_slice_sub(ev[0].bytes, INT64_C(0), INT64_C(4), FSA_UDP_BYTE_CAP, err), err);
-            if (*err) return 0;
+            fsa_rt_assign(rt, m->bdata[1], &m->blen[1], fsa_udp_expr_0(m, ev, rt));
+            if (*rt->err) return 0;
             m->v[1] = ev[1].i64;
             break;
         }
         case 3: {
-            if (!*err) {
-                fsa_slice_t _tep_0 = fsa_slice_sub(ev[1].bytes, INT64_C(0), INT64_C(4), FSA_UDP_BYTE_CAP, err);
+            if (!*rt->err) {
+                fsa_slice_t _tep_0 = fsa_udp_expr_1(m, ev, rt);
                 int64_t _tep_1 = ev[2].i64;
                 fsa_slice_t _tep_2 = ev[3].bytes;
-                fsa_udp_etmpl_0(m, ev, &emits_p[(*nemits_p)++], has_cb, arena, err, _tep_0, _tep_1, _tep_2);
+                fsa_udp_etmpl_0(m, ev, ec, _tep_0, _tep_1, _tep_2);
             }
-            if (*err) return 0;
+            if (*rt->err) return 0;
             break;
         }
         case 4: {
-            if (!*err) {
+            if (!*rt->err) {
                 fsa_slice_t _tep_0 = fsa_slice_make(m->bdata[1], m->blen[1]);
                 int64_t _tep_1 = m->v[1];
                 fsa_slice_t _tep_2 = ev[1].bytes;
-                fsa_udp_etmpl_0(m, ev, &emits_p[(*nemits_p)++], has_cb, arena, err, _tep_0, _tep_1, _tep_2);
+                fsa_udp_etmpl_0(m, ev, ec, _tep_0, _tep_1, _tep_2);
             }
-            if (*err) return 0;
+            if (*rt->err) return 0;
             break;
         }
         case 5: {
-            if (!*err) {
+            if (!*rt->err) {
                 fsa_slice_t _ef0 = ev[0].bytes;
                 int64_t _ef1 = ev[2].i64;
                 int64_t _ef2 = ev[3].i64;
                 fsa_slice_t _ef3 = ev[4].bytes;
-                fsa_udp_push_msg_1(&emits_p[(*nemits_p)++], has_cb, arena, err, _ef0, _ef1, _ef2, _ef3);
+                fsa_udp_push_msg_1(ec, _ef0, _ef1, _ef2, _ef3);
             }
-            if (*err) return 0;
+            if (*rt->err) return 0;
             break;
         }
         case 6: {
-            fsa_buf_assign(m->bdata[0], &m->blen[0], FSA_UDP_BYTE_CAP, fsa_slice_make(NULL, 0U), err);
-            if (*err) return 0;
-            fsa_buf_assign(m->bdata[1], &m->blen[1], FSA_UDP_BYTE_CAP, fsa_slice_make(NULL, 0U), err);
-            if (*err) return 0;
+            fsa_rt_assign(rt, m->bdata[0], &m->blen[0], fsa_slice_make(NULL, 0U));
+            if (*rt->err) return 0;
+            fsa_rt_assign(rt, m->bdata[1], &m->blen[1], fsa_slice_make(NULL, 0U));
+            if (*rt->err) return 0;
             m->v[0] = INT64_C(0);
             m->v[1] = INT64_C(0);
             break;
         }
-        default: *err = FSA_ERR_INVALID_ARG; return 0;
+        default: *rt->err = FSA_ERR_INVALID_ARG; return 0;
     }
-    if (*err) return 0;
+    if (*rt->err) return 0;
     m->state = next_st;
 #if FSA_UDP_CHECK_INVARIANTS
-    if (!fsa_udp_check_inv_err(m, arena, err)) return 0;
+    if (!fsa_udp_check_inv_err(m, rt)) return 0;
 #endif
     fsa_udp_flush_emits(emits, nemits, on_emit, ctx);
-    return *err == FSA_OK;
+    return *rt->err == FSA_OK;
 }
 
 static const uint16_t fsa_udp_rule_gidx[] = { 0U, 1U, 1U, 2U, 2U, 3U, 4U, 4U, 4U, 4U };
@@ -212,12 +240,12 @@ static const int16_t fsa_udp_se_bkt[3][6] = {
     { -1, 2, 3, -1, 4, 5 },
     { -1, -1, 6, 7, 8, 9 },
 };
-static void fsa_udp_eval_bucket(const fsa_udp_machine_t *m, const fsa_val_t *ev, fsa_arena_t *arena, uint32_t saved_used, const uint16_t *rlist, int n, int *match, int *count, int *err) {
+static void fsa_udp_eval_bucket(const fsa_udp_machine_t *m, const fsa_val_t *ev, uint32_t saved_used, const uint16_t *rlist, int n, int *match, int *count, const fsa_rt_ctx_t *rt) {
     (void)count;
     for (int i = 0; i < n; i++) {
         uint16_t r = rlist[i];
-        arena->used = saved_used;
-        if (fsa_udp_eval_guard(m, ev, (int)fsa_udp_rule_gidx[r], arena, err)) {
+        rt->arena->used = saved_used;
+        if (fsa_udp_eval_guard(m, ev, (int)fsa_udp_rule_gidx[r], rt)) {
 #if FSA_UDP_CHECK_CONFLICTS
             *match = (int)r;
             (*count)++;
@@ -229,50 +257,51 @@ static void fsa_udp_eval_bucket(const fsa_udp_machine_t *m, const fsa_val_t *ev,
     }
 }
 
-static int fsa_udp_fire(fsa_udp_machine_t *m, int event, const fsa_val_t *ev, int expiring, fsa_arena_t *arena, fsa_udp_emit_fn on_emit, void *ctx, int *last_rule_out, int *err) {
+static int fsa_udp_fire(fsa_udp_machine_t *m, int event, const fsa_val_t *ev, int expiring, fsa_udp_emit_fn on_emit, void *ctx, int *last_rule_out, const fsa_rt_ctx_t *rt) {
     (void)event; (void)ev; (void)on_emit; (void)ctx; (void)last_rule_out;
     int match = -1;
     int count = 0;
     int handled = 0;
     (void)count;
-    uint32_t saved_used = arena->used;
+    uint32_t saved_used = rt->arena->used;
     if (!handled && m->state >= 0 && m->state < 3 && event >= 0 && event < 6) {
         int16_t bid = fsa_udp_se_bkt[m->state][event];
         if (bid >= 0) {
-            fsa_udp_eval_bucket(m, ev, arena, saved_used, &fsa_udp_bkt_rules[fsa_udp_bkt_off[bid]], (int)fsa_udp_bkt_len[bid], &match, &count, err);
+            fsa_udp_eval_bucket(m, ev, saved_used, &fsa_udp_bkt_rules[fsa_udp_bkt_off[bid]], (int)fsa_udp_bkt_len[bid], &match, &count, rt);
         }
     }
-    if (*err) return 0;
+    if (*rt->err) return 0;
 #if FSA_UDP_CHECK_CONFLICTS
-    if (count != 1) { *err = count ? FSA_ERR_CONFLICT : FSA_ERR_UNCOVERED; return 0; }
+    if (count != 1) { *rt->err = count ? FSA_ERR_CONFLICT : FSA_ERR_UNCOVERED; return 0; }
 #else
-    if (match < 0) { *err = FSA_ERR_UNCOVERED; return 0; }
+    if (match < 0) { *rt->err = FSA_ERR_UNCOVERED; return 0; }
 #endif
     (void)expiring;
     if (last_rule_out) *last_rule_out = match;
-    arena->used = saved_used;
-    return fsa_udp_run_action(m, ev, (int)fsa_udp_rule_aidx[match], (int)fsa_udp_rule_to_state[match], arena, on_emit, ctx, err);
+    rt->arena->used = saved_used;
+    return fsa_udp_run_action(m, ev, (int)fsa_udp_rule_aidx[match], (int)fsa_udp_rule_to_state[match], on_emit, ctx, rt);
 }
 
 int64_t fsa_udp_next_due_ms(const fsa_udp_machine_t *m) {
     (void)m; return -1;
 }
 
-static int fsa_udp_advance_one(fsa_udp_machine_t *m, int64_t at_ms, fsa_arena_t *arena, fsa_udp_emit_fn on_emit, void *ctx, int *last_rule_out, int *err) {
-    if (at_ms < m->now_ms) { *err = FSA_ERR_NONMONOTONIC; return -1; }
-    (void)arena; (void)on_emit; (void)ctx; (void)last_rule_out; (void)err;
+static int fsa_udp_advance_one(fsa_udp_machine_t *m, int64_t at_ms, fsa_udp_emit_fn on_emit, void *ctx, int *last_rule_out, const fsa_rt_ctx_t *rt) {
+    if (at_ms < m->now_ms) { *rt->err = FSA_ERR_NONMONOTONIC; return -1; }
+    (void)on_emit; (void)ctx; (void)last_rule_out; (void)rt;
     m->now_ms = at_ms;
     return 0;
 }
 
-static int fsa_udp_advance(fsa_udp_machine_t *m, int64_t at_ms, fsa_arena_t *arena, fsa_udp_emit_fn on_emit, void *ctx, int *err) {
-    return fsa_udp_advance_one(m, at_ms, arena, on_emit, ctx, NULL, err) >= 0;
+static int fsa_udp_advance(fsa_udp_machine_t *m, int64_t at_ms, fsa_udp_emit_fn on_emit, void *ctx, const fsa_rt_ctx_t *rt) {
+    return fsa_udp_advance_one(m, at_ms, on_emit, ctx, NULL, rt) >= 0;
 }
 
 int fsa_udp_step_ws(fsa_udp_machine_t *m, int64_t now_ms, int event, const fsa_val_t *args, int nargs, fsa_udp_emit_fn on_emit, void *ctx, fsa_arena_t *arena, fsa_udp_machine_t *saved_buf, int *last_rule_out) {
     int err = FSA_OK;
     fsa_val_t ev_norm[5];
     if (!m || !arena || !arena->buf) return -FSA_ERR_INVALID_ARG;
+    fsa_rt_ctx_t rt = { arena, &err, FSA_UDP_BYTE_CAP };
 #if FSA_UDP_ATOMIC_ROLLBACK
     if (!saved_buf) return -FSA_ERR_INVALID_ARG;
 #endif
@@ -285,14 +314,14 @@ int fsa_udp_step_ws(fsa_udp_machine_t *m, int64_t now_ms, int event, const fsa_v
 #else
     (void)saved_buf;
 #endif
-    if (!fsa_udp_advance(m, now_ms, arena, on_emit, ctx, &err)) goto fail;
+    if (!fsa_udp_advance(m, now_ms, on_emit, ctx, &rt)) goto fail;
     arena->used = 0U;
     if (event >= 0) {
-        if (!fsa_udp_fire(m, event, ev_norm, -1, arena, on_emit, ctx, last_rule_out, &err)) goto fail;
+        if (!fsa_udp_fire(m, event, ev_norm, -1, on_emit, ctx, last_rule_out, &rt)) goto fail;
     }
 #if FSA_UDP_CHECK_INVARIANTS
     else {
-        if (!fsa_udp_check_inv_err(m, arena, &err)) goto fail;
+        if (!fsa_udp_check_inv_err(m, &rt)) goto fail;
     }
 #endif
     return FSA_OK;
@@ -306,6 +335,7 @@ fail:
 int fsa_udp_tick_one_ws(fsa_udp_machine_t *m, int64_t up_to_ms, fsa_udp_emit_fn on_emit, void *ctx, fsa_arena_t *arena, fsa_udp_machine_t *saved_buf, int *last_rule_out) {
     int err = FSA_OK;
     if (!m || !arena || !arena->buf) return -FSA_ERR_INVALID_ARG;
+    fsa_rt_ctx_t rt = { arena, &err, FSA_UDP_BYTE_CAP };
     if (last_rule_out) *last_rule_out = -1;
 #if FSA_UDP_ATOMIC_ROLLBACK
     if (!saved_buf) return -FSA_ERR_INVALID_ARG;
@@ -313,7 +343,7 @@ int fsa_udp_tick_one_ws(fsa_udp_machine_t *m, int64_t up_to_ms, fsa_udp_emit_fn 
 #else
     (void)saved_buf;
 #endif
-    int rc = fsa_udp_advance_one(m, up_to_ms, arena, on_emit, ctx, last_rule_out, &err);
+    int rc = fsa_udp_advance_one(m, up_to_ms, on_emit, ctx, last_rule_out, &rt);
     if (rc < 0) {
 #if FSA_UDP_ATOMIC_ROLLBACK
         *m = *saved_buf;

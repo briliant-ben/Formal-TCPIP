@@ -111,9 +111,12 @@ def build_stack(out: Path, cc: str = None, opt: str = '-Os', extra_cflags: str =
 
     out.mkdir(parents=True)
     gen_c_sources = sorted(GEN_DIR.glob('*.c'))
+    opt_flags = [opt]
+    if opt == '-Os':
+        opt_flags.extend(['-fno-unwind-tables', '-fno-asynchronous-unwind-tables'])
     base_flags = [
         '-std=c99', '-Wall', '-Wextra', '-Werror', '-Wsign-compare', '-Wtype-limits',
-        opt, f'-I{ROOT / "code"}', f'-I{GEN_DIR}',
+        *opt_flags, f'-I{ROOT / "code"}', f'-I{GEN_DIR}',
         *shlex.split(extra_cflags),
     ]
 

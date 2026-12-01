@@ -90,7 +90,9 @@ typedef struct fsa_udp_machine {
 typedef void (*fsa_udp_emit_fn)(void *ctx, int msg_id, const fsa_val_t *fields, int nfields);
 
 int fsa_udp_init(fsa_udp_machine_t *m);
+#if FSA_UDP_CHECK_INVARIANTS || !defined(FSA_SYSTEM_MODULE)
 int fsa_udp_check_invariants(const fsa_udp_machine_t *m);
+#endif
 int64_t fsa_udp_next_due_ms(const fsa_udp_machine_t *m);
 int fsa_udp_step_ws(fsa_udp_machine_t *m, int64_t now_ms, int event, const fsa_val_t *args, int nargs, fsa_udp_emit_fn on_emit, void *ctx, fsa_arena_t *arena, fsa_udp_machine_t *saved_buf, int *last_rule_out);
 int fsa_udp_tick_one_ws(fsa_udp_machine_t *m, int64_t up_to_ms, fsa_udp_emit_fn on_emit, void *ctx, fsa_arena_t *arena, fsa_udp_machine_t *saved_buf, int *last_rule_out);
