@@ -48,7 +48,7 @@ def main():
     parser.add_argument('--framework', type=Path, required=True)
     parser.add_argument('--out', type=Path, required=True)
     parser.add_argument('--lean', default='lean')
-    parser.add_argument('--jobs', type=int, default=min(4, os.cpu_count() or 2))
+    parser.add_argument('--jobs', type=int, default=min(2, os.cpu_count() or 2))
     args = parser.parse_args()
 
     pin = json.loads((ROOT / 'formal/stack/framework.json').read_text(encoding='utf-8'))

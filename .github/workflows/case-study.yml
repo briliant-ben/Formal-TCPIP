@@ -185,6 +185,9 @@ jobs:
           set -o pipefail
           make stack-formal FRAMEWORK=/tmp/Formal-Spec-Agent-Stack \
             LEAN=/tmp/lean-4.35.0-linux/bin/lean OUT=/tmp/tcpip-ci-stack-formal 2>&1 | tee -a stack-formal.log
+      - name: Annotate tcpip-stack-formal failure tail
+        if: failure()
+        run: tail -n 25 stack-formal.log 2>/dev/null | sed 's/^/::error::/' || true
       - name: Upload stack formal verification artifacts
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
