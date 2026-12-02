@@ -90,10 +90,34 @@ typedef struct fsa_arp_machine {
     int64_t now_ms;
     int64_t v[1];
     uint16_t blen[5];
-    uint8_t bdata[5][FSA_ARP_BYTE_CAP];
+    uint8_t bpool[1520];
     int64_t due[2];
     uint8_t active[2];
 } fsa_arp_machine_t;
+
+#define FSA_ARP_BYTE_POOL_BYTES 1520U
+#define FSA_ARP_BVAR_OFF_0 0U
+#define FSA_ARP_BVAR_CAP_0 4U
+#define FSA_ARP_BVAR_OFF_1 4U
+#define FSA_ARP_BVAR_CAP_1 6U
+#define FSA_ARP_BVAR_OFF_2 10U
+#define FSA_ARP_BVAR_CAP_2 4U
+#define FSA_ARP_BVAR_OFF_3 14U
+#define FSA_ARP_BVAR_CAP_3 6U
+#define FSA_ARP_BVAR_OFF_4 20U
+#define FSA_ARP_BVAR_CAP_4 1500U
+static inline uint8_t *fsa_arp_bvar_ptr(fsa_arp_machine_t *m, int bi) {
+    static const uint32_t offs[5] = { 0U, 4U, 10U, 14U, 20U };
+    return m->bpool + offs[bi];
+}
+static inline const uint8_t *fsa_arp_bvar_cptr(const fsa_arp_machine_t *m, int bi) {
+    static const uint32_t offs[5] = { 0U, 4U, 10U, 14U, 20U };
+    return m->bpool + offs[bi];
+}
+static inline uint16_t fsa_arp_bvar_cap(int bi) {
+    static const uint16_t caps[5] = { 4U, 6U, 4U, 6U, 1500U };
+    return caps[bi];
+}
 
 typedef void (*fsa_arp_emit_fn)(void *ctx, int msg_id, const fsa_val_t *fields, int nfields);
 

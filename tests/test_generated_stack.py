@@ -38,9 +38,12 @@ class GeneratedStackTests(unittest.TestCase):
             ROOT / 'model/arch', ROOT / 'model/stack', ROOT / 'model/tcpip-stack-system.json',
             ROOT / 'formal/stack',
             ROOT / 'code/generated/stack', ROOT / 'code/host_runtime.h', ROOT / 'code/host_runtime.c',
+            ROOT / 'code/tcpip_sock.h', ROOT / 'code/tcpip_sock.c',
             ROOT / 'code/author_models.py', ROOT / 'code/build_stack.py', ROOT / 'code/regenerate_stack.py',
-            ROOT / 'tests/stack_suite.c',
+            ROOT / 'formal/stack/verify_system_composition.py',
+            ROOT / 'tests/stack_suite.c', ROOT / 'tests/stack_fuzz.c',
             ROOT / 'demo/stack_live_driver.c', ROOT / 'demo/stack_demo.py', ROOT / 'demo/stack_bench.c',
+            ROOT / 'demo/stack_tap_demo.c', ROOT / 'demo/tap_interop.py',
         ]
         for entry in scan_roots:
             files = [entry] if entry.is_file() else [
@@ -62,6 +65,7 @@ class GeneratedStackTests(unittest.TestCase):
             )
             self.assertEqual(fast_build['status'], 'pass')
             self.assertLessEqual(fast_build['generated_text_bytes'], 90 * 1024)
+            self.assertLessEqual(fast_build['system_ram_bytes'], 280 * 1024)
 
             strict_build = build_stack.build_stack(
                 troot / 'strict', cc=cc, opt='-Os', extra_cflags='-DFSA_STRICT=1', check_freertos=True
@@ -80,7 +84,7 @@ class GeneratedStackTests(unittest.TestCase):
                 check=True,
             )
             r_nosys = subprocess.run([str(nosys_bin)], capture_output=True, text=True, timeout=60, check=True)
-            self.assertIn('ALL 8 STACK SUITE TESTS PASSED (NO_SYS=1)', r_nosys.stdout)
+            self.assertIn('ALL 9 STACK SUITE TESTS PASSED (NO_SYS=1)', r_nosys.stdout)
 
             # 2. NO_SYS=0 multi-threaded POSIX actor suite (with -DFSA_STRICT=1 runtime checks!)
             posix_bin = troot / 'suite_posix_strict'
@@ -90,7 +94,7 @@ class GeneratedStackTests(unittest.TestCase):
                 check=True,
             )
             r_posix = subprocess.run([str(posix_bin)], capture_output=True, text=True, timeout=60, check=True)
-            self.assertIn('ALL 9 STACK SUITE TESTS PASSED (NO_SYS=0)', r_posix.stdout)
+            self.assertIn('ALL 10 STACK SUITE TESTS PASSED (NO_SYS=0)', r_posix.stdout)
 
             # 3. Live PCAP demo
             demo_res = stack_demo.run_demo(troot / 'demo_out')
@@ -108,6 +112,38 @@ class GeneratedStackTests(unittest.TestCase):
             r_bench = subprocess.run([str(bench_bin)], capture_output=True, text=True, timeout=60, check=True)
             bench_data = json.loads(r_bench.stdout.strip())
             self.assertGreater(bench_data['tcp_bulk_8mib_mbps'], 10.0)
+
+            # 5. Strict wire fuzzer smoke under -DFSA_STRICT=1
+            fuzz_bin = troot / 'stack_fuzz'
+            subprocess.run(
+                [cc, *base_flags, '-DFSA_STRICT=1', '-DFSA_FUZZ_STANDALONE',
+                 '-DFSA_HOST_NO_SYS=1', str(ROOT / 'tests/stack_fuzz.c'),
+                 strict_build['nosys_archive'], '-o', str(fuzz_bin)],
+                check=True,
+            )
+            r_fuzz = subprocess.run(
+                [str(fuzz_bin), '--iters', '2000'],
+                capture_output=True, text=True, timeout=60, check=True,
+            )
+            self.assertIn('PASS: stack_fuzz completed 2000 strict mutated iterations', r_fuzz.stdout)
+
+    def test_system_composition_dag_and_tap_compile(self):
+        comp_res = subprocess.run(
+            [sys.executable, str(ROOT / 'formal/stack/verify_system_composition.py')],
+            capture_output=True, text=True, timeout=30, check=True,
+        )
+        comp_data = json.loads(comp_res.stdout)
+        self.assertEqual(comp_data['status'], 'pass')
+        self.assertEqual(comp_data['modules'], 10)
+        self.assertEqual(comp_data['cycles'], [])
+        self.assertEqual(comp_data['errors'], [])
+
+        with tempfile.TemporaryDirectory(prefix='tcpip-tap-ut-') as tmp:
+            tap_res = subprocess.run(
+                [sys.executable, str(ROOT / 'demo/tap_interop.py'), '--out', tmp],
+                capture_output=True, text=True, timeout=60, check=True,
+            )
+            self.assertEqual(tap_res.returncode, 0)
 
 
 if __name__ == '__main__':

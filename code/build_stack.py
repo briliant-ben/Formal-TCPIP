@@ -12,6 +12,7 @@ import sys
 ROOT = Path(__file__).resolve().parents[1]
 GEN_DIR = ROOT / 'code/generated/stack'
 MAX_GENERATED_TEXT_BYTES = 90 * 1024  # 92,160 B
+MAX_SYSTEM_RAM_BYTES = 280 * 1024     # 286,720 B (280 KiB)
 
 FREERTOS_STUBS = {
     'FreeRTOS.h': """#ifndef FREERTOS_STUB_H
@@ -125,7 +126,7 @@ def build_stack(out: Path, cc: str = None, opt: str = '-Os', extra_cflags: str =
         vdir.mkdir(parents=True)
         gen_objs: list[Path] = []
         all_objs: list[Path] = []
-        for src in [*gen_c_sources, ROOT / 'code/host_runtime.c']:
+        for src in [*gen_c_sources, ROOT / 'code/host_runtime.c', ROOT / 'code/tcpip_sock.c']:
             obj = vdir / f'{src.stem}.o'
             cmd = [compiler, *base_flags, *mode_flags, '-c', str(src), '-o', str(obj)]
             proc = subprocess.run(cmd, capture_output=True, text=True)
@@ -163,6 +164,24 @@ def build_stack(out: Path, cc: str = None, opt: str = '-Os', extra_cflags: str =
         if total_text > MAX_GENERATED_TEXT_BYTES:
             raise ValueError(
                 f'Generated -Os text size {total_text} B exceeds budget {MAX_GENERATED_TEXT_BYTES} B'
+            )
+        probe_c = out / '_ram_probe.c'
+        probe_exe = out / '_ram_probe'
+        probe_c.write_text(
+            '#include <stdio.h>\n#include "tcpip_stack.h"\n'
+            'int main(void) { printf("%zu\\n", sizeof(tcpip_stack_system_t)); return 0; }\n',
+            encoding='utf-8',
+        )
+        subprocess.run(
+            [compiler, '-std=c99', '-Wall', '-Wextra', '-Werror', f'-I{GEN_DIR}', str(probe_c), '-o', str(probe_exe)],
+            check=True,
+        )
+        sys_ram = int(subprocess.check_output([str(probe_exe)], text=True).strip())
+        result['system_ram_bytes'] = sys_ram
+        result['max_system_ram_bytes'] = MAX_SYSTEM_RAM_BYTES
+        if sys_ram > MAX_SYSTEM_RAM_BYTES:
+            raise ValueError(
+                f'Static tcpip_stack_system_t RAM size {sys_ram} B exceeds budget {MAX_SYSTEM_RAM_BYTES} B'
             )
 
     if check_freertos:

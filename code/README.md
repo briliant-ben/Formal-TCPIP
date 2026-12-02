@@ -5,11 +5,12 @@
 [generated/stack/](generated/stack/) is generated directly from
 `model/tcpip-stack-system.json` and the 10 IR `0.6` models via `Formal-Spec-Agent`
 `system-codegen` (`fsa-system-v1` + `c99-lib-v1`), pinned in
-[stack_framework.json](stack_framework.json) (`ba31499af2aa0b55d3134c3a6f317534e7923047`):
+[stack_framework.json](stack_framework.json) (`4dcf12fd6d4c66ef3688a8d48d467e9abb2f52c8`):
 
-- `fsa_lib_runtime.h` + `tcpip_stack.{h,c}`: shared runtime primitives, static inter-module event bus, slot allocators, and software-architecture hooks.
-- `fsa_{sys_port,frame_pool,stack_actor,eth_ip,arp,reass,udp,tcp,dhcp,dns}.{h,c}`: generated C99 state machines (`73,378 B` / `71.66 KiB` arm64 and `86,304 B` / `84.28 KiB` x86_64 total `-Os` `__TEXT` across all 11 `.o` files).
-- [host_runtime.h](host_runtime.h) & [host_runtime.c](host_runtime.c): thin protocol-agnostic OS/wire/PCAP adapter supporting `FSA_HOST_NO_SYS=1`, POSIX `pthread` actor mode (`FSA_HOST_NO_SYS=0`), and `FSA_HOST_FREERTOS`.
+- `fsa_lib_runtime.h` + `tcpip_stack.{h,c}`: shared runtime primitives, shared circular `bus_pool`, per-variable packed byte storage, slot allocators, and software-architecture hooks (`263,304 B` / `257.13 KiB` total `tcpip_stack_system_t` RAM).
+- `fsa_{sys_port,frame_pool,stack_actor,eth_ip,arp,reass,udp,tcp,dhcp,dns}.{h,c}`: generated C99 state machines (`73,642 B` / `71.92 KiB` arm64 and `87,187 B` / `85.14 KiB` x86_64 total `-Os` `.text` across all 11 `.o` files).
+- [host_runtime.h](host_runtime.h) & [host_runtime.c](host_runtime.c): thin protocol-agnostic OS/wire/PCAP/Linux-TAP adapter supporting `FSA_HOST_NO_SYS=1`, POSIX `pthread` actor mode (`FSA_HOST_NO_SYS=0`), and `FSA_HOST_FREERTOS`.
+- [tcpip_sock.h](tcpip_sock.h) & [tcpip_sock.c](tcpip_sock.c): thin BSD/POSIX-style socket facade (`tcpip_socket`, `tcpip_bind`, `tcpip_listen`, `tcpip_accept`, `tcpip_connect`, `tcpip_send`, `tcpip_recv`, `tcpip_sendto`, `tcpip_recvfrom`, `tcpip_close`, `tcpip_resolve`) over `fsa_host_stack_t`.
 
 ```sh
 python3 code/build_stack.py --out /tmp/tcpip-stack-build --run-size-check --check-freertos

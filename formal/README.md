@@ -3,11 +3,12 @@
 ## 1. 10-Module Generated Stack (`formal/stack/`)
 
 [stack/framework.json](stack/framework.json) pins `Formal-Spec-Agent` commit
-`ba31499af2aa0b55d3134c3a6f317534e7923047` and Lean `4.35.0` across all 10
+`4dcf12fd6d4c66ef3688a8d48d467e9abb2f52c8` and Lean `4.35.0` across all 10
 modules in `model/{arch,stack}/` (`243` raw firings, `145` conflict groups).
-Run the hermetic verifier from this checkout:
+In addition to the per-module Lean proofs, [stack/verify_system_composition.py](stack/verify_system_composition.py) statically validates system routes, field types, `byte_var_caps`, `architecture_hooks`, entrypoints, and strict event-message DAG acyclicity (`52` nodes, `60` edges, max path depth `11`, `0` cycles).
 
 ```sh
+make stack-composition
 make stack-formal FRAMEWORK=../Formal-Spec-Agent LEAN=/path/to/lean OUT=/tmp/tcpip-stack-out
 ```
 

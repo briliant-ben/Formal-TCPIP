@@ -92,10 +92,32 @@ typedef struct fsa_dns_machine {
     int64_t now_ms;
     int64_t v[3];
     uint16_t blen[4];
-    uint8_t bdata[4][FSA_DNS_BYTE_CAP];
+    uint8_t bpool[268];
     int64_t due[2];
     uint8_t active[2];
 } fsa_dns_machine_t;
+
+#define FSA_DNS_BYTE_POOL_BYTES 268U
+#define FSA_DNS_BVAR_OFF_0 0U
+#define FSA_DNS_BVAR_CAP_0 4U
+#define FSA_DNS_BVAR_OFF_1 4U
+#define FSA_DNS_BVAR_CAP_1 4U
+#define FSA_DNS_BVAR_OFF_2 8U
+#define FSA_DNS_BVAR_CAP_2 256U
+#define FSA_DNS_BVAR_OFF_3 264U
+#define FSA_DNS_BVAR_CAP_3 4U
+static inline uint8_t *fsa_dns_bvar_ptr(fsa_dns_machine_t *m, int bi) {
+    static const uint32_t offs[4] = { 0U, 4U, 8U, 264U };
+    return m->bpool + offs[bi];
+}
+static inline const uint8_t *fsa_dns_bvar_cptr(const fsa_dns_machine_t *m, int bi) {
+    static const uint32_t offs[4] = { 0U, 4U, 8U, 264U };
+    return m->bpool + offs[bi];
+}
+static inline uint16_t fsa_dns_bvar_cap(int bi) {
+    static const uint16_t caps[4] = { 4U, 4U, 256U, 4U };
+    return caps[bi];
+}
 
 typedef void (*fsa_dns_emit_fn)(void *ctx, int msg_id, const fsa_val_t *fields, int nfields);
 

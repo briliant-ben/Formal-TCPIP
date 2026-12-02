@@ -130,13 +130,25 @@ jobs:
         run: |
           set -o pipefail
           setarch $(uname -m) -R make stack-tsan CC=gcc OUT=/tmp/tcpip-ci-stack 2>&1 | tee -a stack-c99.log
-      - name: Run live PCAP demo, tcpdump verification, and -O2 throughput benchmark
+      - name: Run strict ASan/UBSan wire fuzzer (20,000 iterations)
+        run: |
+          set -o pipefail
+          make stack-fuzz CC=gcc OUT=/tmp/tcpip-ci-stack 2>&1 | tee -a stack-c99.log
+      - name: Build and test out-of-tree via CMake + CTest
+        run: |
+          set -o pipefail
+          rm -rf /tmp/tcpip-ci-cmake
+          cmake -S . -B /tmp/tcpip-ci-cmake -DCMAKE_BUILD_TYPE=Release 2>&1 | tee -a stack-c99.log
+          cmake --build /tmp/tcpip-ci-cmake -j"$(nproc)" 2>&1 | tee -a stack-c99.log
+          ctest --test-dir /tmp/tcpip-ci-cmake --output-on-failure 2>&1 | tee -a stack-c99.log
+      - name: Run live PCAP demo, Linux TAP interop, and -O2 benchmark
         run: |
           set -o pipefail
           make stack-demo stack-bench CC=gcc OUT=/tmp/tcpip-ci-stack 2>&1 | tee -a stack-c99.log
           if command -v tcpdump >/dev/null 2>&1; then
             tcpdump -nn -r /tmp/tcpip-ci-stack/demo/stack-live.pcap 2>&1 | tee -a stack-c99.log
           fi
+          sudo -E "$(command -v python3)" demo/tap_interop.py --out /tmp/tcpip-ci-tap --require-tap 2>&1 | tee -a stack-c99.log
       - name: Publish stack build & test summary
         if: always()
         run: |
@@ -172,6 +184,10 @@ jobs:
         run: |
           set -o pipefail
           make stack-regen FRAMEWORK=/tmp/Formal-Spec-Agent-Stack 2>&1 | tee stack-formal.log
+      - name: Verify static system composition and DAG bus termination
+        run: |
+          set -o pipefail
+          make stack-composition 2>&1 | tee -a stack-formal.log
       - name: Install checksum-pinned official Lean 4.35.0
         run: |
           curl --fail --location --connect-timeout 20 --max-time 300 \

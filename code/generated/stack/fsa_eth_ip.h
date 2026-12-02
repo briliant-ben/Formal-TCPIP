@@ -91,8 +91,32 @@ typedef struct fsa_eth_ip_machine {
     int64_t now_ms;
     int64_t v[3];
     uint16_t blen[5];
-    uint8_t bdata[5][FSA_ETH_IP_BYTE_CAP];
+    uint8_t bpool[22];
 } fsa_eth_ip_machine_t;
+
+#define FSA_ETH_IP_BYTE_POOL_BYTES 22U
+#define FSA_ETH_IP_BVAR_OFF_0 0U
+#define FSA_ETH_IP_BVAR_CAP_0 4U
+#define FSA_ETH_IP_BVAR_OFF_1 4U
+#define FSA_ETH_IP_BVAR_CAP_1 4U
+#define FSA_ETH_IP_BVAR_OFF_2 8U
+#define FSA_ETH_IP_BVAR_CAP_2 4U
+#define FSA_ETH_IP_BVAR_OFF_3 12U
+#define FSA_ETH_IP_BVAR_CAP_3 6U
+#define FSA_ETH_IP_BVAR_OFF_4 18U
+#define FSA_ETH_IP_BVAR_CAP_4 4U
+static inline uint8_t *fsa_eth_ip_bvar_ptr(fsa_eth_ip_machine_t *m, int bi) {
+    static const uint32_t offs[5] = { 0U, 4U, 8U, 12U, 18U };
+    return m->bpool + offs[bi];
+}
+static inline const uint8_t *fsa_eth_ip_bvar_cptr(const fsa_eth_ip_machine_t *m, int bi) {
+    static const uint32_t offs[5] = { 0U, 4U, 8U, 12U, 18U };
+    return m->bpool + offs[bi];
+}
+static inline uint16_t fsa_eth_ip_bvar_cap(int bi) {
+    static const uint16_t caps[5] = { 4U, 4U, 4U, 6U, 4U };
+    return caps[bi];
+}
 
 typedef void (*fsa_eth_ip_emit_fn)(void *ctx, int msg_id, const fsa_val_t *fields, int nfields);
 

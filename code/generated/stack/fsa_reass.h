@@ -94,10 +94,36 @@ typedef struct fsa_reass_machine {
     int64_t now_ms;
     int64_t v[9];
     uint16_t blen[6];
-    uint8_t bdata[6][FSA_REASS_BYTE_CAP];
+    uint8_t bpool[4568];
     int64_t due[1];
     uint8_t active[1];
 } fsa_reass_machine_t;
+
+#define FSA_REASS_BYTE_POOL_BYTES 4568U
+#define FSA_REASS_BVAR_OFF_0 0U
+#define FSA_REASS_BVAR_CAP_0 4U
+#define FSA_REASS_BVAR_OFF_1 4U
+#define FSA_REASS_BVAR_CAP_1 4U
+#define FSA_REASS_BVAR_OFF_2 8U
+#define FSA_REASS_BVAR_CAP_2 60U
+#define FSA_REASS_BVAR_OFF_3 68U
+#define FSA_REASS_BVAR_CAP_3 1500U
+#define FSA_REASS_BVAR_OFF_4 1568U
+#define FSA_REASS_BVAR_CAP_4 1500U
+#define FSA_REASS_BVAR_OFF_5 3068U
+#define FSA_REASS_BVAR_CAP_5 1500U
+static inline uint8_t *fsa_reass_bvar_ptr(fsa_reass_machine_t *m, int bi) {
+    static const uint32_t offs[6] = { 0U, 4U, 8U, 68U, 1568U, 3068U };
+    return m->bpool + offs[bi];
+}
+static inline const uint8_t *fsa_reass_bvar_cptr(const fsa_reass_machine_t *m, int bi) {
+    static const uint32_t offs[6] = { 0U, 4U, 8U, 68U, 1568U, 3068U };
+    return m->bpool + offs[bi];
+}
+static inline uint16_t fsa_reass_bvar_cap(int bi) {
+    static const uint16_t caps[6] = { 4U, 4U, 60U, 1500U, 1500U, 1500U };
+    return caps[bi];
+}
 
 typedef void (*fsa_reass_emit_fn)(void *ctx, int msg_id, const fsa_val_t *fields, int nfields);
 

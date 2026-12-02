@@ -1,5 +1,5 @@
 .DEFAULT_GOAL := help
-.PHONY: help run live formal demo test stack-build stack-test stack-asan stack-tsan stack-demo stack-bench stack-regen stack-formal clean
+.PHONY: help run live formal demo test stack-build stack-test stack-asan stack-tsan stack-fuzz stack-demo stack-bench stack-tap stack-composition stack-regen stack-formal clean
 
 PYTHON ?= python3
 LEAN ?= lean
@@ -30,8 +30,11 @@ help:
 	@echo "  make stack-test   OUT=/tmp/tcpip-stack-out"
 	@echo "  make stack-asan   OUT=/tmp/tcpip-stack-out"
 	@echo "  make stack-tsan   OUT=/tmp/tcpip-stack-out"
+	@echo "  make stack-fuzz   OUT=/tmp/tcpip-stack-out"
 	@echo "  make stack-demo   OUT=/tmp/tcpip-stack-out"
 	@echo "  make stack-bench  OUT=/tmp/tcpip-stack-out"
+	@echo "  make stack-tap    OUT=/tmp/tcpip-stack-out"
+	@echo "  make stack-composition"
 	@echo "  make stack-regen  FRAMEWORK=../Formal-Spec-Agent"
 	@echo "  make stack-formal FRAMEWORK=../Formal-Spec-Agent LEAN=$(LEAN) OUT=/tmp/tcpip-stack-out"
 
@@ -81,6 +84,18 @@ stack-tsan:
 	$(PYTHON) code/build_stack.py --cc "$(CC)" --out "$(OUT)/tsan" --opt=-O1 --extra-cflags="-g -fsanitize=thread -fno-omit-frame-pointer"
 	$(CC) $(CFLAGS_STACK) -O1 -g -fsanitize=thread -fno-omit-frame-pointer -DFSA_HOST_NO_SYS=0 -pthread tests/stack_suite.c "$(OUT)/tsan/libtcpip_stack_posix.a" -o "$(OUT)/tsan/suite_tsan"
 	$(TSAN_ENV) "$(OUT)/tsan/suite_tsan"
+
+stack-fuzz:
+	rm -rf "$(OUT)/fuzz"
+	$(PYTHON) code/build_stack.py --cc "$(CC)" --out "$(OUT)/fuzz" --opt=-O2 --extra-cflags="-g -DFSA_STRICT=1 -fsanitize=address,undefined -fno-omit-frame-pointer"
+	$(CC) $(CFLAGS_STACK) -O2 -g -DFSA_STRICT=1 -DFSA_FUZZ_STANDALONE -DFSA_HOST_NO_SYS=1 -fsanitize=address,undefined -fno-omit-frame-pointer tests/stack_fuzz.c "$(OUT)/fuzz/libtcpip_stack_nosys.a" -o "$(OUT)/fuzz/stack_fuzz"
+	$(ASAN_ENV) "$(OUT)/fuzz/stack_fuzz" --iters 20000
+
+stack-tap:
+	$(PYTHON) demo/tap_interop.py --out "$(OUT)/tap"
+
+stack-composition:
+	$(PYTHON) formal/stack/verify_system_composition.py
 
 stack-demo:
 	rm -rf "$(OUT)/demo"

@@ -93,10 +93,36 @@ typedef struct fsa_dhcp_machine {
     int64_t now_ms;
     int64_t v[3];
     uint16_t blen[6];
-    uint8_t bdata[6][FSA_DHCP_BYTE_CAP];
+    uint8_t bpool[26];
     int64_t due[1];
     uint8_t active[1];
 } fsa_dhcp_machine_t;
+
+#define FSA_DHCP_BYTE_POOL_BYTES 26U
+#define FSA_DHCP_BVAR_OFF_0 0U
+#define FSA_DHCP_BVAR_CAP_0 6U
+#define FSA_DHCP_BVAR_OFF_1 6U
+#define FSA_DHCP_BVAR_CAP_1 4U
+#define FSA_DHCP_BVAR_OFF_2 10U
+#define FSA_DHCP_BVAR_CAP_2 4U
+#define FSA_DHCP_BVAR_OFF_3 14U
+#define FSA_DHCP_BVAR_CAP_3 4U
+#define FSA_DHCP_BVAR_OFF_4 18U
+#define FSA_DHCP_BVAR_CAP_4 4U
+#define FSA_DHCP_BVAR_OFF_5 22U
+#define FSA_DHCP_BVAR_CAP_5 4U
+static inline uint8_t *fsa_dhcp_bvar_ptr(fsa_dhcp_machine_t *m, int bi) {
+    static const uint32_t offs[6] = { 0U, 6U, 10U, 14U, 18U, 22U };
+    return m->bpool + offs[bi];
+}
+static inline const uint8_t *fsa_dhcp_bvar_cptr(const fsa_dhcp_machine_t *m, int bi) {
+    static const uint32_t offs[6] = { 0U, 6U, 10U, 14U, 18U, 22U };
+    return m->bpool + offs[bi];
+}
+static inline uint16_t fsa_dhcp_bvar_cap(int bi) {
+    static const uint16_t caps[6] = { 6U, 4U, 4U, 4U, 4U, 4U };
+    return caps[bi];
+}
 
 typedef void (*fsa_dhcp_emit_fn)(void *ctx, int msg_id, const fsa_val_t *fields, int nfields);
 

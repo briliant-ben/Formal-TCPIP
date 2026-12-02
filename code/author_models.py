@@ -1919,17 +1919,46 @@ def build_system_recipe():
         "system_name": "tcpip_stack",
         "bus_queue_cap": 32,
         "bus_byte_cap": 8192,
+        "bus_pool_bytes": 32768,
         "modules": {
             "sys_port": {"model": "arch/sys_port.json", "prefix": "fsa_sys_port", "capacity": 1, "byte_cap": 64, "arena_cap": 1024},
             "frame_pool": {"model": "arch/frame_pool.json", "prefix": "fsa_frame_pool", "capacity": 1, "byte_cap": 64, "arena_cap": 1024},
             "stack_actor": {"model": "arch/stack_actor.json", "prefix": "fsa_stack_actor", "capacity": 1, "byte_cap": 64, "arena_cap": 1024},
-            "eth_ipv4_icmp": {"model": "stack/eth_ipv4_icmp.json", "prefix": "fsa_eth_ip", "capacity": 1, "byte_cap": 4608, "arena_cap": 24576},
-            "arp_neighbor": {"model": "stack/arp_neighbor.json", "prefix": "fsa_arp", "capacity": 16, "byte_cap": 1536, "arena_cap": 4096, "free_state": "FREE"},
-            "ipv4_reass": {"model": "stack/ipv4_reass.json", "prefix": "fsa_reass", "capacity": 4, "byte_cap": 4608, "arena_cap": 16384, "free_state": "IDLE"},
-            "udp_endpoint": {"model": "stack/udp_endpoint.json", "prefix": "fsa_udp", "capacity": 16, "byte_cap": 2048, "arena_cap": 8192, "free_state": "UNBOUND"},
-            "tcp_connection": {"model": "stack/tcp_connection.json", "prefix": "fsa_tcp", "capacity": 12, "byte_cap": 8192, "arena_cap": 65536, "free_state": "CLOSED"},
-            "dhcpv4_client": {"model": "stack/dhcpv4_client.json", "prefix": "fsa_dhcp", "capacity": 1, "byte_cap": 600, "arena_cap": 4096},
-            "dns_resolver": {"model": "stack/dns_resolver.json", "prefix": "fsa_dns", "capacity": 4, "byte_cap": 512, "arena_cap": 4096, "free_state": "IDLE"},
+            "eth_ipv4_icmp": {
+                "model": "stack/eth_ipv4_icmp.json", "prefix": "fsa_eth_ip", "capacity": 1,
+                "byte_cap": 4608, "arena_cap": 24576,
+                "byte_var_caps": {"local_ip": 4, "netmask": 4, "gateway": 4, "local_mac": 6, "dns_ip": 4},
+            },
+            "arp_neighbor": {
+                "model": "stack/arp_neighbor.json", "prefix": "fsa_arp", "capacity": 16,
+                "byte_cap": 1536, "arena_cap": 4096, "free_state": "FREE",
+                "byte_var_caps": {"ip": 4, "mac": 6, "src_ip": 4, "src_mac": 6, "pending_pkt": 1500},
+            },
+            "ipv4_reass": {
+                "model": "stack/ipv4_reass.json", "prefix": "fsa_reass", "capacity": 4,
+                "byte_cap": 4608, "arena_cap": 16384, "free_state": "IDLE",
+                "byte_var_caps": {"src_ip": 4, "dst_ip": 4, "hdr": 60, "f0": 1500, "f1": 1500, "f2": 1500},
+            },
+            "udp_endpoint": {
+                "model": "stack/udp_endpoint.json", "prefix": "fsa_udp", "capacity": 16,
+                "byte_cap": 2048, "arena_cap": 8192, "free_state": "UNBOUND",
+                "byte_var_caps": {"local_ip": 4, "remote_ip": 4},
+            },
+            "tcp_connection": {
+                "model": "stack/tcp_connection.json", "prefix": "fsa_tcp", "capacity": 12,
+                "byte_cap": 8192, "arena_cap": 40960, "free_state": "CLOSED",
+                "byte_var_caps": {"local_ip": 4, "remote_ip": 4, "snd_buf": 8192, "ooo_buf": 1460},
+            },
+            "dhcpv4_client": {
+                "model": "stack/dhcpv4_client.json", "prefix": "fsa_dhcp", "capacity": 1,
+                "byte_cap": 600, "arena_cap": 4096,
+                "byte_var_caps": {"client_mac": 6, "offered_ip": 4, "server_ip": 4, "netmask": 4, "gateway": 4, "dns_ip": 4},
+            },
+            "dns_resolver": {
+                "model": "stack/dns_resolver.json", "prefix": "fsa_dns", "capacity": 4,
+                "byte_cap": 512, "arena_cap": 4096, "free_state": "IDLE",
+                "byte_var_caps": {"src_ip": 4, "server_ip": 4, "qname_wire": 256, "resolved_ip": 4},
+            },
         },
         "architecture_hooks": {
             "port": "sys_port",

@@ -45,7 +45,7 @@ static int64_t fsa_udp_expr_6(const fsa_udp_machine_t *m, const fsa_val_t *ev, c
 static int fsa_udp_check_inv_err(const fsa_udp_machine_t *m, const fsa_rt_ctx_t *rt) {
     const fsa_val_t *ev = NULL;
     (void)m; (void)ev; (void)rt;
-    if (!(((((int64_t)(fsa_slice_make(m->bdata[0], m->blen[0])).len) <= INT64_C(4)) && (((int64_t)(fsa_slice_make(m->bdata[1], m->blen[1])).len) <= INT64_C(4))))) { if (!*rt->err) *rt->err = FSA_ERR_INVARIANT; return 0; }
+    if (!(((((int64_t)(fsa_slice_make(m->bpool, m->blen[0])).len) <= INT64_C(4)) && (((int64_t)(fsa_slice_make((m->bpool + FSA_UDP_BVAR_OFF_1), m->blen[1])).len) <= INT64_C(4))))) { if (!*rt->err) *rt->err = FSA_ERR_INVARIANT; return 0; }
     if (*rt->err) return 0;
     if (!(((((m->v[0] >= INT64_C(0)) && (m->v[0] <= INT64_C(65535))) && (m->v[1] >= INT64_C(0))) && (m->v[1] <= INT64_C(65535))))) { if (!*rt->err) *rt->err = FSA_ERR_INVARIANT; return 0; }
     if (*rt->err) return 0;
@@ -127,7 +127,7 @@ static void fsa_udp_etmpl_0(const fsa_udp_machine_t *m, const fsa_val_t *ev, fsa
     if (*rt->err) return;
     int64_t _tcse_0 = (((int64_t)(ev[0].bytes).len) == INT64_C(4));
     int64_t _tcse_1 = fsa_rt_add(rt, INT64_C(8), ((int64_t)(_p2).len));
-    fsa_slice_t _tcse_2 = (_tcse_0 ? fsa_rt_slice(rt, ev[0].bytes, INT64_C(0), INT64_C(4)) : fsa_rt_slice(rt, fsa_slice_make(m->bdata[0], m->blen[0]), INT64_C(0), INT64_C(4)));
+    fsa_slice_t _tcse_2 = (_tcse_0 ? fsa_rt_slice(rt, ev[0].bytes, INT64_C(0), INT64_C(4)) : fsa_rt_slice(rt, fsa_slice_make(m->bpool, m->blen[0]), INT64_C(0), INT64_C(4)));
     fsa_slice_t _tcse_3 = fsa_rt_catv(rt, (const fsa_slice_t[]){ fsa_rt_p16(rt, m->v[0]), fsa_rt_p16(rt, _p1), fsa_rt_p16(rt, _tcse_1), fsa_slice_make(fsa_udp_lit_1, 2U), _p2 }, 5U);
     fsa_slice_t _tcse_4 = fsa_rt_p16(rt, ((int64_t)(_tcse_3).len));
     fsa_slice_t _tcse_5 = fsa_rt_catv(rt, (const fsa_slice_t[]){ _tcse_2, _p0, fsa_slice_make(fsa_udp_lit_0, 2U), _tcse_4, fsa_rt_p16(rt, m->v[0]), fsa_rt_p16(rt, _p1), fsa_rt_p16(rt, _tcse_1), fsa_slice_make(fsa_udp_lit_1, 2U), _p2 }, 9U);
@@ -160,20 +160,20 @@ static int fsa_udp_run_action(fsa_udp_machine_t *m, const fsa_val_t *ev, int aid
     (void)ec;
     switch (aidx) {
         case 0: {
-            fsa_rt_assign(rt, m->bdata[0], &m->blen[0], fsa_udp_expr_0(m, ev, rt));
+            fsa_rt_assign(rt, m->bpool, &m->blen[0], 4U, fsa_udp_expr_0(m, ev, rt));
             if (*rt->err) return 0;
             m->v[0] = ev[1].i64;
             break;
         }
         case 1: {
             m->v[0] = INT64_C(49152);
-            fsa_rt_assign(rt, m->bdata[1], &m->blen[1], fsa_udp_expr_0(m, ev, rt));
+            fsa_rt_assign(rt, (m->bpool + FSA_UDP_BVAR_OFF_1), &m->blen[1], 4U, fsa_udp_expr_0(m, ev, rt));
             if (*rt->err) return 0;
             m->v[1] = ev[1].i64;
             break;
         }
         case 2: {
-            fsa_rt_assign(rt, m->bdata[1], &m->blen[1], fsa_udp_expr_0(m, ev, rt));
+            fsa_rt_assign(rt, (m->bpool + FSA_UDP_BVAR_OFF_1), &m->blen[1], 4U, fsa_udp_expr_0(m, ev, rt));
             if (*rt->err) return 0;
             m->v[1] = ev[1].i64;
             break;
@@ -190,7 +190,7 @@ static int fsa_udp_run_action(fsa_udp_machine_t *m, const fsa_val_t *ev, int aid
         }
         case 4: {
             if (!*rt->err) {
-                fsa_slice_t _tep_0 = fsa_slice_make(m->bdata[1], m->blen[1]);
+                fsa_slice_t _tep_0 = fsa_slice_make((m->bpool + FSA_UDP_BVAR_OFF_1), m->blen[1]);
                 int64_t _tep_1 = m->v[1];
                 fsa_slice_t _tep_2 = ev[1].bytes;
                 fsa_udp_etmpl_0(m, ev, ec, _tep_0, _tep_1, _tep_2);
@@ -210,9 +210,9 @@ static int fsa_udp_run_action(fsa_udp_machine_t *m, const fsa_val_t *ev, int aid
             break;
         }
         case 6: {
-            fsa_rt_assign(rt, m->bdata[0], &m->blen[0], fsa_slice_make(NULL, 0U));
+            fsa_rt_assign(rt, m->bpool, &m->blen[0], 4U, fsa_slice_make(NULL, 0U));
             if (*rt->err) return 0;
-            fsa_rt_assign(rt, m->bdata[1], &m->blen[1], fsa_slice_make(NULL, 0U));
+            fsa_rt_assign(rt, (m->bpool + FSA_UDP_BVAR_OFF_1), &m->blen[1], 4U, fsa_slice_make(NULL, 0U));
             if (*rt->err) return 0;
             m->v[0] = INT64_C(0);
             m->v[1] = INT64_C(0);

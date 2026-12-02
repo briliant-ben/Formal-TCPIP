@@ -1,0 +1,105 @@
+cmake_minimum_required(VERSION 3.16)
+project(tcpip_model C)
+
+option(TCPIP_STACK_STRICT "Enable runtime FSA_STRICT invariant and contract checks" OFF)
+option(TCPIP_BUILD_TESTS "Build verification suites, fuzzer, benchmark, and TAP demo" ON)
+
+set(CMAKE_C_STANDARD 99)
+set(CMAKE_C_STANDARD_REQUIRED ON)
+set(CMAKE_C_EXTENSIONS OFF)
+
+find_package(Threads REQUIRED)
+
+set(TCPIP_STACK_GENERATED_SOURCES
+    code/generated/stack/fsa_sys_port.c
+    code/generated/stack/fsa_frame_pool.c
+    code/generated/stack/fsa_stack_actor.c
+    code/generated/stack/fsa_eth_ip.c
+    code/generated/stack/fsa_arp.c
+    code/generated/stack/fsa_reass.c
+    code/generated/stack/fsa_udp.c
+    code/generated/stack/fsa_tcp.c
+    code/generated/stack/fsa_dhcp.c
+    code/generated/stack/fsa_dns.c
+    code/generated/stack/tcpip_stack.c
+)
+
+set(TCPIP_STACK_RUNTIME_SOURCES
+    code/host_runtime.c
+    code/tcpip_sock.c
+)
+
+set(TCPIP_WARN_FLAGS
+    -Wall
+    -Wextra
+    -Werror
+    -Wsign-compare
+    -Wtype-limits
+)
+
+add_library(tcpip_stack_nosys STATIC
+    ${TCPIP_STACK_GENERATED_SOURCES}
+    ${TCPIP_STACK_RUNTIME_SOURCES}
+)
+target_include_directories(tcpip_stack_nosys PUBLIC
+    ${CMAKE_CURRENT_SOURCE_DIR}/code
+    ${CMAKE_CURRENT_SOURCE_DIR}/code/generated/stack
+)
+target_compile_definitions(tcpip_stack_nosys PUBLIC FSA_HOST_NO_SYS=1)
+if(TCPIP_STACK_STRICT)
+    target_compile_definitions(tcpip_stack_nosys PUBLIC FSA_STRICT=1)
+endif()
+target_compile_options(tcpip_stack_nosys PRIVATE ${TCPIP_WARN_FLAGS})
+
+add_library(tcpip_stack_posix STATIC
+    ${TCPIP_STACK_GENERATED_SOURCES}
+    ${TCPIP_STACK_RUNTIME_SOURCES}
+)
+target_include_directories(tcpip_stack_posix PUBLIC
+    ${CMAKE_CURRENT_SOURCE_DIR}/code
+    ${CMAKE_CURRENT_SOURCE_DIR}/code/generated/stack
+)
+target_compile_definitions(tcpip_stack_posix PUBLIC FSA_HOST_NO_SYS=0)
+if(TCPIP_STACK_STRICT)
+    target_compile_definitions(tcpip_stack_posix PUBLIC FSA_STRICT=1)
+endif()
+target_compile_options(tcpip_stack_posix PRIVATE ${TCPIP_WARN_FLAGS})
+target_link_libraries(tcpip_stack_posix PUBLIC Threads::Threads)
+
+if(TCPIP_BUILD_TESTS)
+    enable_testing()
+
+    add_executable(stack_suite_nosys tests/stack_suite.c)
+    target_compile_options(stack_suite_nosys PRIVATE ${TCPIP_WARN_FLAGS})
+    target_link_libraries(stack_suite_nosys PRIVATE tcpip_stack_nosys)
+    add_test(NAME stack_suite_nosys COMMAND stack_suite_nosys)
+
+    add_executable(stack_suite_posix tests/stack_suite.c)
+    target_compile_options(stack_suite_posix PRIVATE ${TCPIP_WARN_FLAGS})
+    target_link_libraries(stack_suite_posix PRIVATE tcpip_stack_posix)
+    add_test(NAME stack_suite_posix COMMAND stack_suite_posix)
+
+    add_executable(stack_bench demo/stack_bench.c)
+    target_compile_options(stack_bench PRIVATE ${TCPIP_WARN_FLAGS})
+    target_link_libraries(stack_bench PRIVATE tcpip_stack_nosys)
+
+    add_executable(stack_tap_demo demo/stack_tap_demo.c)
+    target_compile_options(stack_tap_demo PRIVATE ${TCPIP_WARN_FLAGS})
+    target_link_libraries(stack_tap_demo PRIVATE tcpip_stack_posix)
+
+    add_executable(stack_fuzz
+        tests/stack_fuzz.c
+        ${TCPIP_STACK_GENERATED_SOURCES}
+    )
+    target_include_directories(stack_fuzz PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/code
+        ${CMAKE_CURRENT_SOURCE_DIR}/code/generated/stack
+    )
+    target_compile_definitions(stack_fuzz PRIVATE
+        FSA_STRICT=1
+        FSA_FUZZ_STANDALONE=1
+        FSA_HOST_NO_SYS=1
+    )
+    target_compile_options(stack_fuzz PRIVATE ${TCPIP_WARN_FLAGS})
+    add_test(NAME stack_fuzz COMMAND stack_fuzz --iters 2000)
+endif()

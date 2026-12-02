@@ -223,4 +223,18 @@ fsa_host_wire_tx_fn fsa_host_udp_wire_tx_a(void);
 fsa_host_wire_tx_fn fsa_host_udp_wire_tx_b(void);
 int fsa_host_udp_wire_pump(fsa_host_udp_wire_t *w, fsa_host_stack_t *side_a, fsa_host_stack_t *side_b, int64_t now_ms);
 
+/* Linux /dev/net/tun TAP interface bridge (returns -1 on non-Linux / NO_SYS=1). */
+typedef struct fsa_host_tap {
+    int fd;
+    char ifname[32];
+    fsa_host_pcap_t *pcap;
+    uint64_t tx_frames;
+    uint64_t rx_frames;
+} fsa_host_tap_t;
+
+int fsa_host_tap_open(fsa_host_tap_t *tap, const char *ifname, fsa_host_pcap_t *pcap);
+void fsa_host_tap_close(fsa_host_tap_t *tap);
+fsa_host_wire_tx_fn fsa_host_tap_tx_fn(void);
+int fsa_host_tap_poll(fsa_host_tap_t *tap, fsa_host_stack_t *st, int timeout_ms);
+
 #endif /* FSA_HOST_RUNTIME_H */

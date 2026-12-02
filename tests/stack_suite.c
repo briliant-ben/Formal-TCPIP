@@ -16,6 +16,7 @@
 #endif
 
 #include "host_runtime.h"
+#include "tcpip_sock.h"
 
 #define CHECK(cond, msg)                                                                   \
     do {                                                                                   \
@@ -911,6 +912,97 @@ static int test_posix_multithreaded_actor(void) {
 }
 #endif
 
+static int test_socket_wrapper_api(void) {
+    static const uint8_t ip_a[4] = {10, 60, 0, 2};
+    static const uint8_t ip_b[4] = {10, 60, 0, 3};
+    static const uint8_t mask[4] = {255, 255, 255, 0};
+    static const uint8_t gw[4]   = {10, 60, 0, 1};
+    static const uint8_t mac_a[6] = {0x02, 0x60, 0x00, 0x00, 0x00, 0x02};
+    static const uint8_t mac_b[6] = {0x02, 0x60, 0x00, 0x00, 0x00, 0x03};
+    fsa_host_veth_link_t veth;
+    fsa_host_stack_t *sa = NULL, *sb = NULL;
+    tcpip_sock_ctx_t ca, cb;
+    tcpip_sockaddr_t l_udp, l_tcp, r_addr, src;
+    int fd_u_srv, fd_u_cli, fd_l, fd_c, fd_acc = -1;
+    uint8_t msg[32];
+    uint8_t tcp_tx[4096];
+    uint8_t tcp_rx[4096];
+    size_t tx_off = 0U, rx_off = 0U;
+    int64_t now = 1000;
+    size_t i;
+
+    fsa_host_veth_init(&veth, NULL);
+    sa = fsa_host_create(fsa_host_veth_tx_fn_a(), &veth, NULL);
+    sb = fsa_host_create(fsa_host_veth_tx_fn_b(), &veth, NULL);
+    CHECK(sa != NULL && sb != NULL, "sock wrapper create");
+    fsa_host_veth_attach(&veth, sa, sb);
+    CHECK(fsa_host_init_if(sa, now, ip_a, mask, gw, mac_a, 1500U) == FSA_OK, "sock init if a");
+    CHECK(fsa_host_init_if(sb, now, ip_b, mask, gw, mac_b, 1500U) == FSA_OK, "sock init if b");
+    CHECK(tcpip_sock_init(&ca, sa) == 0 && tcpip_sock_init(&cb, sb) == 0, "tcpip_sock_init");
+
+    /* DGRAM echo over tcpip_socket / bind / sendto / recvfrom */
+    fd_u_srv = tcpip_socket(&cb, TCPIP_SOCK_DGRAM);
+    fd_u_cli = tcpip_socket(&ca, TCPIP_SOCK_DGRAM);
+    CHECK(fd_u_srv >= 0 && fd_u_cli >= 0, "dgram socket open");
+    memset(&l_udp, 0, sizeof(l_udp));
+    l_udp.port = 7100U;
+    CHECK(tcpip_bind(&cb, fd_u_srv, &l_udp, now) == 0, "dgram srv bind");
+    memcpy(l_udp.ip, ip_a, 4U);
+    l_udp.port = 57100U;
+    CHECK(tcpip_bind(&ca, fd_u_cli, &l_udp, now) == 0, "dgram cli bind");
+    memcpy(r_addr.ip, ip_b, 4U);
+    r_addr.port = 7100U;
+    CHECK(tcpip_sendto(&ca, fd_u_cli, "SOCKUDP!", 8U, &r_addr, now) == 8, "dgram sendto");
+    (void)fsa_host_veth_step_until_quiescent(&veth, now, 16);
+    now += 20;
+    (void)fsa_host_veth_step_until_quiescent(&veth, now, 16);
+    CHECK(tcpip_recvfrom(&cb, fd_u_srv, msg, sizeof(msg), &src, 0U) == 8, "dgram recvfrom");
+    CHECK(memcmp(msg, "SOCKUDP!", 8U) == 0 && memcmp(src.ip, ip_a, 4U) == 0 && src.port == 57100U,
+          "dgram src addr match");
+    CHECK(tcpip_sendto(&cb, fd_u_srv, "ACKUDP!", 7U, &src, now) == 7, "dgram reply");
+    (void)fsa_host_veth_step_until_quiescent(&veth, now, 16);
+    CHECK(tcpip_recv(&ca, fd_u_cli, msg, sizeof(msg), now, 0U) == 7 && memcmp(msg, "ACKUDP!", 7U) == 0,
+          "dgram recv");
+
+    /* STREAM bind / listen / connect / accept / send / recv / close */
+    fd_l = tcpip_socket(&cb, TCPIP_SOCK_STREAM);
+    fd_c = tcpip_socket(&ca, TCPIP_SOCK_STREAM);
+    CHECK(fd_l >= 0 && fd_c >= 0, "stream socket open");
+    memset(&l_tcp, 0, sizeof(l_tcp));
+    l_tcp.port = 8200U;
+    CHECK(tcpip_bind(&cb, fd_l, &l_tcp, now) == 0, "stream bind");
+    CHECK(tcpip_listen(&cb, fd_l, 4, now) == 0, "stream listen");
+    memcpy(r_addr.ip, ip_b, 4U);
+    r_addr.port = 8200U;
+    CHECK(tcpip_connect(&ca, fd_c, &r_addr, now, 0U) == 0, "stream connect");
+    (void)fsa_host_veth_step_until_quiescent(&veth, now, 16);
+    fd_acc = tcpip_accept(&cb, fd_l, &src, 0U);
+    CHECK(fd_acc >= 0 && memcmp(src.ip, ip_a, 4U) == 0, "stream accept");
+
+    for (i = 0U; i < sizeof(tcp_tx); i++) tcp_tx[i] = (uint8_t)((i * 37U + 11U) & 0xFFU);
+    while (rx_off < sizeof(tcp_tx)) {
+        if (tx_off < sizeof(tcp_tx)) {
+            int n = tcpip_send(&ca, fd_c, tcp_tx + tx_off, sizeof(tcp_tx) - tx_off, now);
+            if (n > 0) tx_off += (size_t)n;
+        }
+        now += 10;
+        (void)fsa_host_tcp_pump(sa, now, ca.fds[fd_c].slot);
+        (void)fsa_host_veth_step_until_quiescent(&veth, now, 16);
+        {
+            int r = tcpip_recv(&cb, fd_acc, tcp_rx + rx_off, sizeof(tcp_rx) - rx_off, now, 0U);
+            if (r > 0) rx_off += (size_t)r;
+        }
+    }
+    CHECK(memcmp(tcp_tx, tcp_rx, sizeof(tcp_tx)) == 0, "stream 4KiB exact match");
+    CHECK(tcpip_close(&ca, fd_c, now) == 0 && tcpip_close(&ca, fd_u_cli, now) == 0, "cli sock close");
+    CHECK(tcpip_close(&cb, fd_acc, now) == 0 && tcpip_close(&cb, fd_l, now) == 0 &&
+          tcpip_close(&cb, fd_u_srv, now) == 0, "srv sock close");
+
+    fsa_host_destroy(sa, now);
+    fsa_host_destroy(sb, now);
+    return 0;
+}
+
 int main(void) {
     struct {
         const char *name;
@@ -924,6 +1016,7 @@ int main(void) {
         {"tcp_impairment_chaos_and_persist", test_tcp_impairment_chaos_and_persist},
         {"tcp_multi_mib_bulk_integrity", test_tcp_multi_mib_bulk_integrity},
         {"dhcp_dora_and_dns_resolution", test_dhcp_dora_and_dns_resolution},
+        {"socket_wrapper_api", test_socket_wrapper_api},
 #if !FSA_HOST_NO_SYS
         {"posix_multithreaded_actor", test_posix_multithreaded_actor},
 #endif

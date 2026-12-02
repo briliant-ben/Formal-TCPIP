@@ -11,7 +11,7 @@
 #include "fsa_lib_runtime.h"
 
 #define FSA_TCP_BYTE_CAP 8192U
-#define FSA_TCP_STEP_SCRATCH_BYTES 65536U
+#define FSA_TCP_STEP_SCRATCH_BYTES 40960U
 #define FSA_TCP_NUM_STATES 11
 #define FSA_TCP_NUM_SCALAR_VARS 23
 #define FSA_TCP_NUM_BYTE_VARS 4
@@ -134,10 +134,32 @@ typedef struct fsa_tcp_machine {
     int64_t now_ms;
     int64_t v[23];
     uint16_t blen[4];
-    uint8_t bdata[4][FSA_TCP_BYTE_CAP];
+    uint8_t bpool[9660];
     int64_t due[4];
     uint8_t active[4];
 } fsa_tcp_machine_t;
+
+#define FSA_TCP_BYTE_POOL_BYTES 9660U
+#define FSA_TCP_BVAR_OFF_0 0U
+#define FSA_TCP_BVAR_CAP_0 4U
+#define FSA_TCP_BVAR_OFF_1 4U
+#define FSA_TCP_BVAR_CAP_1 4U
+#define FSA_TCP_BVAR_OFF_2 8U
+#define FSA_TCP_BVAR_CAP_2 8192U
+#define FSA_TCP_BVAR_OFF_3 8200U
+#define FSA_TCP_BVAR_CAP_3 1460U
+static inline uint8_t *fsa_tcp_bvar_ptr(fsa_tcp_machine_t *m, int bi) {
+    static const uint32_t offs[4] = { 0U, 4U, 8U, 8200U };
+    return m->bpool + offs[bi];
+}
+static inline const uint8_t *fsa_tcp_bvar_cptr(const fsa_tcp_machine_t *m, int bi) {
+    static const uint32_t offs[4] = { 0U, 4U, 8U, 8200U };
+    return m->bpool + offs[bi];
+}
+static inline uint16_t fsa_tcp_bvar_cap(int bi) {
+    static const uint16_t caps[4] = { 4U, 4U, 8192U, 1460U };
+    return caps[bi];
+}
 
 typedef void (*fsa_tcp_emit_fn)(void *ctx, int msg_id, const fsa_val_t *fields, int nfields);
 
