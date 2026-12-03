@@ -1,7 +1,7 @@
 {
   "schema": "fsa-lean-timed-proof-manifest-v1",
   "model": {
-    "tcp_connection.json": "eac272b2eb86cf884f99199e1dab78009d0361e7ba27098d39e0b2a8ea68197e"
+    "tcp_connection.json": "e8e96ca6a8999a937c127add1a5afc4ccaa6182eae230c46b725ee66c4cc44a6"
   },
   "modules": [
     {
@@ -10,7 +10,7 @@
     },
     {
       "module": "TimedProof",
-      "sha256": "7a82e4d779f68746620b2035fe6377d27a6f13b564893d6517e98f7fed2e99e7"
+      "sha256": "700f438856c04f9f54f4b0453e8f00975a92fb8c058748a4f9b73f7e4d425a08"
     }
   ]
 }

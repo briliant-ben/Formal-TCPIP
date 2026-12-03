@@ -2,6 +2,8 @@
 #ifndef FSA_STACK_ACTOR_H
 #define FSA_STACK_ACTOR_H
 
+#include "tcpip_config.h"
+
 #ifndef FSA_RUNTIME_SHARED
 #define FSA_RUNTIME_SHARED 1
 #endif
@@ -10,8 +12,12 @@
 #endif
 #include "fsa_lib_runtime.h"
 
+#ifndef FSA_STACK_ACTOR_BYTE_CAP
 #define FSA_STACK_ACTOR_BYTE_CAP 64U
+#endif
+#ifndef FSA_STACK_ACTOR_STEP_SCRATCH_BYTES
 #define FSA_STACK_ACTOR_STEP_SCRATCH_BYTES 1024U
+#endif
 #define FSA_STACK_ACTOR_NUM_STATES 3
 #define FSA_STACK_ACTOR_NUM_SCALAR_VARS 2
 #define FSA_STACK_ACTOR_NUM_BYTE_VARS 0

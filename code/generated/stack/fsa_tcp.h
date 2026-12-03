@@ -2,6 +2,8 @@
 #ifndef FSA_TCP_H
 #define FSA_TCP_H
 
+#include "tcpip_config.h"
+
 #ifndef FSA_RUNTIME_SHARED
 #define FSA_RUNTIME_SHARED 1
 #endif
@@ -10,11 +12,15 @@
 #endif
 #include "fsa_lib_runtime.h"
 
+#ifndef FSA_TCP_BYTE_CAP
 #define FSA_TCP_BYTE_CAP 8192U
+#endif
+#ifndef FSA_TCP_STEP_SCRATCH_BYTES
 #define FSA_TCP_STEP_SCRATCH_BYTES 40960U
+#endif
 #define FSA_TCP_NUM_STATES 11
-#define FSA_TCP_NUM_SCALAR_VARS 23
-#define FSA_TCP_NUM_BYTE_VARS 4
+#define FSA_TCP_NUM_SCALAR_VARS 41
+#define FSA_TCP_NUM_BYTE_VARS 5
 #define FSA_TCP_NUM_EVENTS 13
 #define FSA_TCP_NUM_TIMERS 4
 #define FSA_TCP_NUM_MESSAGES 6
@@ -113,12 +119,30 @@ enum {
     FSA_TCP_SVAR_RTO_MS = 14,
     FSA_TCP_SVAR_RETRIES = 15,
     FSA_TCP_SVAR_DUPACKS = 16,
-    FSA_TCP_SVAR_RX_HIT = 17,
-    FSA_TCP_SVAR_TX_ACKED = 18,
-    FSA_TCP_SVAR_FIN_QUEUED = 19,
-    FSA_TCP_SVAR_OOO_VALID = 20,
-    FSA_TCP_SVAR_OOO_HAS_FIN = 21,
-    FSA_TCP_SVAR_OOO_SEQ = 22,
+    FSA_TCP_SVAR_WS_ENABLED = 17,
+    FSA_TCP_SVAR_SND_WSCALE = 18,
+    FSA_TCP_SVAR_RCV_WSCALE = 19,
+    FSA_TCP_SVAR_TS_ENABLED = 20,
+    FSA_TCP_SVAR_TS_RECENT = 21,
+    FSA_TCP_SVAR_TS_CLOCK = 22,
+    FSA_TCP_SVAR_SRTT_MS = 23,
+    FSA_TCP_SVAR_RTTVAR_MS = 24,
+    FSA_TCP_SVAR_SACK_OK = 25,
+    FSA_TCP_SVAR_HAS_PEER_SACK = 26,
+    FSA_TCP_SVAR_SACK_HIGH_R = 27,
+    FSA_TCP_SVAR_CA_BYTES = 28,
+    FSA_TCP_SVAR_CA_BUMP = 29,
+    FSA_TCP_SVAR_IN_RECOVERY = 30,
+    FSA_TCP_SVAR_RECOVER_SEQ = 31,
+    FSA_TCP_SVAR_RX_HIT = 32,
+    FSA_TCP_SVAR_TX_ACKED = 33,
+    FSA_TCP_SVAR_FIN_QUEUED = 34,
+    FSA_TCP_SVAR_OOO_VALID = 35,
+    FSA_TCP_SVAR_OOO_HAS_FIN = 36,
+    FSA_TCP_SVAR_OOO_SEQ = 37,
+    FSA_TCP_SVAR_OOO2_VALID = 38,
+    FSA_TCP_SVAR_OOO2_HAS_FIN = 39,
+    FSA_TCP_SVAR_OOO2_SEQ = 40,
 };
 
 /* Byte variables */
@@ -127,37 +151,51 @@ enum {
     FSA_TCP_BVAR_REMOTE_IP = 1,
     FSA_TCP_BVAR_SND_BUF = 2,
     FSA_TCP_BVAR_OOO_BUF = 3,
+    FSA_TCP_BVAR_OOO2_BUF = 4,
 };
+
+#ifndef FSA_TCP_BVAR_LOCAL_IP_CAP
+#define FSA_TCP_BVAR_LOCAL_IP_CAP 4U
+#endif
+#ifndef FSA_TCP_BVAR_REMOTE_IP_CAP
+#define FSA_TCP_BVAR_REMOTE_IP_CAP 4U
+#endif
+#ifndef FSA_TCP_BVAR_SND_BUF_CAP
+#define FSA_TCP_BVAR_SND_BUF_CAP 8192U
+#endif
+#ifndef FSA_TCP_BVAR_OOO_BUF_CAP
+#define FSA_TCP_BVAR_OOO_BUF_CAP 1460U
+#endif
+#ifndef FSA_TCP_BVAR_OOO2_BUF_CAP
+#define FSA_TCP_BVAR_OOO2_BUF_CAP 1460U
+#endif
+#define FSA_TCP_BVAR_OFF_0 0U
+#define FSA_TCP_BVAR_OFF_1 (FSA_TCP_BVAR_OFF_0 + FSA_TCP_BVAR_LOCAL_IP_CAP)
+#define FSA_TCP_BVAR_OFF_2 (FSA_TCP_BVAR_OFF_1 + FSA_TCP_BVAR_REMOTE_IP_CAP)
+#define FSA_TCP_BVAR_OFF_3 (FSA_TCP_BVAR_OFF_2 + FSA_TCP_BVAR_SND_BUF_CAP)
+#define FSA_TCP_BVAR_OFF_4 (FSA_TCP_BVAR_OFF_3 + FSA_TCP_BVAR_OOO_BUF_CAP)
+#define FSA_TCP_BYTE_POOL_BYTES (FSA_TCP_BVAR_OFF_4 + FSA_TCP_BVAR_OOO2_BUF_CAP)
 
 typedef struct fsa_tcp_machine {
     int state;
     int64_t now_ms;
-    int64_t v[23];
-    uint16_t blen[4];
-    uint8_t bpool[9660];
+    int64_t v[41];
+    uint16_t blen[5];
+    uint8_t bpool[FSA_TCP_BYTE_POOL_BYTES];
     int64_t due[4];
     uint8_t active[4];
 } fsa_tcp_machine_t;
 
-#define FSA_TCP_BYTE_POOL_BYTES 9660U
-#define FSA_TCP_BVAR_OFF_0 0U
-#define FSA_TCP_BVAR_CAP_0 4U
-#define FSA_TCP_BVAR_OFF_1 4U
-#define FSA_TCP_BVAR_CAP_1 4U
-#define FSA_TCP_BVAR_OFF_2 8U
-#define FSA_TCP_BVAR_CAP_2 8192U
-#define FSA_TCP_BVAR_OFF_3 8200U
-#define FSA_TCP_BVAR_CAP_3 1460U
 static inline uint8_t *fsa_tcp_bvar_ptr(fsa_tcp_machine_t *m, int bi) {
-    static const uint32_t offs[4] = { 0U, 4U, 8U, 8200U };
+    static const uint32_t offs[5] = { FSA_TCP_BVAR_OFF_0, FSA_TCP_BVAR_OFF_1, FSA_TCP_BVAR_OFF_2, FSA_TCP_BVAR_OFF_3, FSA_TCP_BVAR_OFF_4 };
     return m->bpool + offs[bi];
 }
 static inline const uint8_t *fsa_tcp_bvar_cptr(const fsa_tcp_machine_t *m, int bi) {
-    static const uint32_t offs[4] = { 0U, 4U, 8U, 8200U };
+    static const uint32_t offs[5] = { FSA_TCP_BVAR_OFF_0, FSA_TCP_BVAR_OFF_1, FSA_TCP_BVAR_OFF_2, FSA_TCP_BVAR_OFF_3, FSA_TCP_BVAR_OFF_4 };
     return m->bpool + offs[bi];
 }
 static inline uint16_t fsa_tcp_bvar_cap(int bi) {
-    static const uint16_t caps[4] = { 4U, 4U, 8192U, 1460U };
+    static const uint16_t caps[5] = { (uint16_t)FSA_TCP_BVAR_LOCAL_IP_CAP, (uint16_t)FSA_TCP_BVAR_REMOTE_IP_CAP, (uint16_t)FSA_TCP_BVAR_SND_BUF_CAP, (uint16_t)FSA_TCP_BVAR_OOO_BUF_CAP, (uint16_t)FSA_TCP_BVAR_OOO2_BUF_CAP };
     return caps[bi];
 }
 

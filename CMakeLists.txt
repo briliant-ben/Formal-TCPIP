@@ -2,6 +2,7 @@ cmake_minimum_required(VERSION 3.16)
 project(tcpip_model C)
 
 option(TCPIP_STACK_STRICT "Enable runtime FSA_STRICT invariant and contract checks" OFF)
+option(TCPIP_PROFILE_TINY "Build Tiny footprint profile (<56 KiB RAM)" OFF)
 option(TCPIP_BUILD_TESTS "Build verification suites, fuzzer, benchmark, and TAP demo" ON)
 
 set(CMAKE_C_STANDARD 99)
@@ -16,13 +17,18 @@ set(TCPIP_STACK_GENERATED_SOURCES
     code/generated/stack/fsa_stack_actor.c
     code/generated/stack/fsa_eth_ip.c
     code/generated/stack/fsa_arp.c
-    code/generated/stack/fsa_reass.c
     code/generated/stack/fsa_udp.c
     code/generated/stack/fsa_tcp.c
-    code/generated/stack/fsa_dhcp.c
-    code/generated/stack/fsa_dns.c
     code/generated/stack/tcpip_stack.c
 )
+if(NOT TCPIP_PROFILE_TINY)
+    list(APPEND TCPIP_STACK_GENERATED_SOURCES
+        code/generated/stack/fsa_reass.c
+        code/generated/stack/fsa_dhcp.c
+        code/generated/stack/fsa_dns.c
+        code/generated/stack/fsa_igmp.c
+    )
+endif()
 
 set(TCPIP_STACK_RUNTIME_SOURCES
     code/host_runtime.c
@@ -49,6 +55,9 @@ target_compile_definitions(tcpip_stack_nosys PUBLIC FSA_HOST_NO_SYS=1)
 if(TCPIP_STACK_STRICT)
     target_compile_definitions(tcpip_stack_nosys PUBLIC FSA_STRICT=1)
 endif()
+if(TCPIP_PROFILE_TINY)
+    target_compile_definitions(tcpip_stack_nosys PUBLIC TCPIP_PROFILE_TINY=1)
+endif()
 target_compile_options(tcpip_stack_nosys PRIVATE ${TCPIP_WARN_FLAGS})
 
 add_library(tcpip_stack_posix STATIC
@@ -62,6 +71,9 @@ target_include_directories(tcpip_stack_posix PUBLIC
 target_compile_definitions(tcpip_stack_posix PUBLIC FSA_HOST_NO_SYS=0)
 if(TCPIP_STACK_STRICT)
     target_compile_definitions(tcpip_stack_posix PUBLIC FSA_STRICT=1)
+endif()
+if(TCPIP_PROFILE_TINY)
+    target_compile_definitions(tcpip_stack_posix PUBLIC TCPIP_PROFILE_TINY=1)
 endif()
 target_compile_options(tcpip_stack_posix PRIVATE ${TCPIP_WARN_FLAGS})
 target_link_libraries(tcpip_stack_posix PUBLIC Threads::Threads)

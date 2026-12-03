@@ -166,9 +166,9 @@ int fsa_dns_init(fsa_dns_machine_t *m) {
     m->v[0] = INT64_C(0);
     m->v[1] = INT64_C(0);
     m->v[2] = INT64_C(60);
-    fsa_buf_assign(m->bpool, &m->blen[0], 4U, fsa_slice_make((const uint8_t[]){0,0,0,0}, 4U), &err);
-    fsa_buf_assign((m->bpool + FSA_DNS_BVAR_OFF_1), &m->blen[1], 4U, fsa_slice_make((const uint8_t[]){0,0,0,0}, 4U), &err);
-    fsa_buf_assign((m->bpool + FSA_DNS_BVAR_OFF_3), &m->blen[3], 4U, fsa_slice_make((const uint8_t[]){0,0,0,0}, 4U), &err);
+    fsa_buf_assign(m->bpool, &m->blen[0], (uint16_t)FSA_DNS_BVAR_SRC_IP_CAP, fsa_slice_make((const uint8_t[]){0,0,0,0}, 4U), &err);
+    fsa_buf_assign((m->bpool + FSA_DNS_BVAR_OFF_1), &m->blen[1], (uint16_t)FSA_DNS_BVAR_SERVER_IP_CAP, fsa_slice_make((const uint8_t[]){0,0,0,0}, 4U), &err);
+    fsa_buf_assign((m->bpool + FSA_DNS_BVAR_OFF_3), &m->blen[3], (uint16_t)FSA_DNS_BVAR_RESOLVED_IP_CAP, fsa_slice_make((const uint8_t[]){0,0,0,0}, 4U), &err);
     if (err) return -err;
 #if FSA_DNS_CHECK_INVARIANTS || !defined(FSA_SYSTEM_MODULE)
     return fsa_dns_check_invariants(m);
@@ -265,11 +265,11 @@ static int fsa_dns_run_action(fsa_dns_machine_t *m, const fsa_val_t *ev, int aid
     (void)ec;
     switch (aidx) {
         case 0: {
-            fsa_rt_assign(rt, m->bpool, &m->blen[0], 4U, fsa_dns_expr_1(m, ev, rt));
+            fsa_rt_assign(rt, m->bpool, &m->blen[0], (uint16_t)FSA_DNS_BVAR_SRC_IP_CAP, fsa_dns_expr_1(m, ev, rt));
             if (*rt->err) return 0;
-            fsa_rt_assign(rt, (m->bpool + FSA_DNS_BVAR_OFF_1), &m->blen[1], 4U, fsa_dns_expr_2(m, ev, rt));
+            fsa_rt_assign(rt, (m->bpool + FSA_DNS_BVAR_OFF_1), &m->blen[1], (uint16_t)FSA_DNS_BVAR_SERVER_IP_CAP, fsa_dns_expr_2(m, ev, rt));
             if (*rt->err) return 0;
-            fsa_rt_assign(rt, (m->bpool + FSA_DNS_BVAR_OFF_2), &m->blen[2], 256U, fsa_dns_expr_3(m, ev, rt));
+            fsa_rt_assign(rt, (m->bpool + FSA_DNS_BVAR_OFF_2), &m->blen[2], (uint16_t)FSA_DNS_BVAR_QNAME_WIRE_CAP, fsa_dns_expr_3(m, ev, rt));
             if (*rt->err) return 0;
             m->v[0] = ev[3].i64;
             m->v[1] = INT64_C(0);
@@ -287,7 +287,7 @@ static int fsa_dns_run_action(fsa_dns_machine_t *m, const fsa_val_t *ev, int aid
         }
         case 1: {
             m->active[0] = 0U;
-            fsa_rt_assign(rt, (m->bpool + FSA_DNS_BVAR_OFF_3), &m->blen[3], 4U, fsa_dns_tmpl_0(m, ev, rt));
+            fsa_rt_assign(rt, (m->bpool + FSA_DNS_BVAR_OFF_3), &m->blen[3], (uint16_t)FSA_DNS_BVAR_RESOLVED_IP_CAP, fsa_dns_tmpl_0(m, ev, rt));
             if (*rt->err) return 0;
             m->v[2] = ((INT64_C(1) >= fsa_min(INT64_C(86400), fsa_dns_expr_29(m, ev, rt))) ? INT64_C(1) : fsa_min(INT64_C(86400), fsa_dns_expr_29(m, ev, rt)));
             if (*rt->err) return 0;
@@ -330,9 +330,9 @@ static int fsa_dns_run_action(fsa_dns_machine_t *m, const fsa_val_t *ev, int aid
             break;
         }
         case 5: {
-            fsa_rt_assign(rt, (m->bpool + FSA_DNS_BVAR_OFF_3), &m->blen[3], 4U, fsa_slice_make(fsa_dns_lit_4, 4U));
+            fsa_rt_assign(rt, (m->bpool + FSA_DNS_BVAR_OFF_3), &m->blen[3], (uint16_t)FSA_DNS_BVAR_RESOLVED_IP_CAP, fsa_slice_make(fsa_dns_lit_4, 4U));
             if (*rt->err) return 0;
-            fsa_rt_assign(rt, (m->bpool + FSA_DNS_BVAR_OFF_2), &m->blen[2], 256U, fsa_slice_make(NULL, 0U));
+            fsa_rt_assign(rt, (m->bpool + FSA_DNS_BVAR_OFF_2), &m->blen[2], (uint16_t)FSA_DNS_BVAR_QNAME_WIRE_CAP, fsa_slice_make(NULL, 0U));
             if (*rt->err) return 0;
             break;
         }

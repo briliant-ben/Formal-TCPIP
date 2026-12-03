@@ -111,12 +111,12 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
-      - name: Build with GCC & Clang (-Werror), enforce <= 90 KiB .text budget, and check FreeRTOS port
+      - name: Build Standard & Tiny profiles with GCC & Clang (-Werror), enforce budgets, and check FreeRTOS port
         run: |
           set -o pipefail
-          make stack-build CC=gcc OUT=/tmp/tcpip-ci-gcc 2>&1 | tee stack-c99.log
+          make stack-build stack-tiny CC=gcc OUT=/tmp/tcpip-ci-gcc 2>&1 | tee stack-c99.log
           if command -v clang >/dev/null 2>&1; then
-            make stack-build CC=clang OUT=/tmp/tcpip-ci-clang 2>&1 | tee -a stack-c99.log
+            make stack-build stack-tiny CC=clang OUT=/tmp/tcpip-ci-clang 2>&1 | tee -a stack-c99.log
           fi
       - name: Run generated stack suites (NO_SYS=1, NO_SYS=0 actor, fast & FSA_STRICT)
         run: |
@@ -196,7 +196,7 @@ jobs:
           echo '7289597a44543246c9227b8cae501767e095ce17f6d448b95fc4a8dc97268f6d  /tmp/lean.tar.zst' | sha256sum --check
           tar --zstd -xf /tmp/lean.tar.zst -C /tmp
           /tmp/lean-4.35.0-linux/bin/lean --version
-      - name: Verify all 10 stack & architecture Lean 4.35.0 timed proofs
+      - name: Verify all 11 stack & architecture Lean 4.35.0 timed proofs
         run: |
           set -o pipefail
           make stack-formal FRAMEWORK=/tmp/Formal-Spec-Agent-Stack \
@@ -212,4 +212,31 @@ jobs:
           path: |
             stack-formal.log
             /tmp/tcpip-ci-stack-formal/stack-formal-summary.json
+          if-no-files-found: warn
+
+  tcpip-stack-cortex-m:
+    name: Cortex-M3 Bare-Metal Self-Test (QEMU mps2-an385)
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Check out TCPIP-Model
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+      - name: Install ARM bare-metal toolchain and QEMU
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends gcc-arm-none-eabi libnewlib-arm-none-eabi qemu-system-arm
+      - name: Build Tiny profile for Cortex-M3 & run QEMU self-test
+        run: |
+          set -o pipefail
+          python3 demo/cortex_m_check.py --out /tmp/tcpip-ci-cm3 --require-qemu 2>&1 | tee cortex-m.log
+      - name: Annotate tcpip-stack-cortex-m failure tail
+        if: failure()
+        run: tail -n 25 cortex-m.log 2>/dev/null | sed 's/^/::error::/' || true
+      - name: Upload Cortex-M3 verification artifacts
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: tcpip-stack-cortex-m-${{ github.sha }}
+          path: |
+            cortex-m.log
+            /tmp/tcpip-ci-cm3/cortex-m-summary.json
           if-no-files-found: warn

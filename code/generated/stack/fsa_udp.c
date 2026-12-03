@@ -160,20 +160,20 @@ static int fsa_udp_run_action(fsa_udp_machine_t *m, const fsa_val_t *ev, int aid
     (void)ec;
     switch (aidx) {
         case 0: {
-            fsa_rt_assign(rt, m->bpool, &m->blen[0], 4U, fsa_udp_expr_0(m, ev, rt));
+            fsa_rt_assign(rt, m->bpool, &m->blen[0], (uint16_t)FSA_UDP_BVAR_LOCAL_IP_CAP, fsa_udp_expr_0(m, ev, rt));
             if (*rt->err) return 0;
             m->v[0] = ev[1].i64;
             break;
         }
         case 1: {
             m->v[0] = INT64_C(49152);
-            fsa_rt_assign(rt, (m->bpool + FSA_UDP_BVAR_OFF_1), &m->blen[1], 4U, fsa_udp_expr_0(m, ev, rt));
+            fsa_rt_assign(rt, (m->bpool + FSA_UDP_BVAR_OFF_1), &m->blen[1], (uint16_t)FSA_UDP_BVAR_REMOTE_IP_CAP, fsa_udp_expr_0(m, ev, rt));
             if (*rt->err) return 0;
             m->v[1] = ev[1].i64;
             break;
         }
         case 2: {
-            fsa_rt_assign(rt, (m->bpool + FSA_UDP_BVAR_OFF_1), &m->blen[1], 4U, fsa_udp_expr_0(m, ev, rt));
+            fsa_rt_assign(rt, (m->bpool + FSA_UDP_BVAR_OFF_1), &m->blen[1], (uint16_t)FSA_UDP_BVAR_REMOTE_IP_CAP, fsa_udp_expr_0(m, ev, rt));
             if (*rt->err) return 0;
             m->v[1] = ev[1].i64;
             break;
@@ -210,9 +210,9 @@ static int fsa_udp_run_action(fsa_udp_machine_t *m, const fsa_val_t *ev, int aid
             break;
         }
         case 6: {
-            fsa_rt_assign(rt, m->bpool, &m->blen[0], 4U, fsa_slice_make(NULL, 0U));
+            fsa_rt_assign(rt, m->bpool, &m->blen[0], (uint16_t)FSA_UDP_BVAR_LOCAL_IP_CAP, fsa_slice_make(NULL, 0U));
             if (*rt->err) return 0;
-            fsa_rt_assign(rt, (m->bpool + FSA_UDP_BVAR_OFF_1), &m->blen[1], 4U, fsa_slice_make(NULL, 0U));
+            fsa_rt_assign(rt, (m->bpool + FSA_UDP_BVAR_OFF_1), &m->blen[1], (uint16_t)FSA_UDP_BVAR_REMOTE_IP_CAP, fsa_slice_make(NULL, 0U));
             if (*rt->err) return 0;
             m->v[0] = INT64_C(0);
             m->v[1] = INT64_C(0);

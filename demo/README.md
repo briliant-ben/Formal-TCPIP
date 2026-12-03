@@ -1,6 +1,6 @@
 # Demo, Live Captures & Benchmarks
 
-## 1. 10-Module Stack Demos & Benchmarks (`stack_demo.py`, `tap_interop.py`, `stack_bench.c`)
+## 1. 11-Module Stack Demos, Bare-Metal MCU Check & Benchmarks (`stack_demo.py`, `cortex_m_check.py`, `tap_interop.py`, `stack_bench.c`)
 
 - **Loopback PCAP & Benchmark**: Run two live instances of the generated C99 stack (`code/generated/stack/`) over `127.0.0.1` UDP sockets exercising DHCPv4 DORA, ARP, DNS A lookup, ICMP Echo, UDP echo, and two concurrent TCP streams, plus `-O2` throughput measurement:
 
@@ -8,6 +8,12 @@
 python3 demo/stack_demo.py --out /tmp/tcpip-stack-demo
 tcpdump -nn -r /tmp/tcpip-stack-demo/stack-live.pcap
 make stack-bench OUT=/tmp/tcpip-stack-out
+```
+
+- **ARM Cortex-M3 Bare-Metal QEMU Self-Test (`cortex_m/`, `cortex_m_check.py`)**: Cross-compile the Tiny profile (`-DTCPIP_PROFILE_TINY=1`) for `cortex-m3` Thumb-2 `-Os`, enforce `.text <= 75 KiB` and `.data + .bss <= 64 KiB`, and run live loopback ARP/UDP/TCP echo + `FSA_STRICT=1` invariants under `qemu-system-arm -M mps2-an385`:
+
+```sh
+python3 demo/cortex_m_check.py --out /tmp/tcpip-cm3 --require-qemu
 ```
 
 - **Linux Kernel TAP Interop (`stack_tap_demo.c`, `tap_interop.py`)**: Wire the generated stack + `tcpip_sock.h` directly to Linux `/dev/net/tun` (`fsa0` at `10.77.0.2/24` vs host `10.77.0.1/24`), verifying live kernel `ping`, UDP echo (`7007`), and `64 KiB` TCP stream echo (`8080`):

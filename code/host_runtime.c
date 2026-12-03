@@ -59,9 +59,11 @@ struct fsa_host_stack {
     uint16_t rx_in_head;
     uint16_t rx_in_count;
 
-    fsa_host_tcp_slot_t tcp_slots[12];
-    fsa_host_udp_slot_t udp_slots[16];
-    fsa_host_dns_slot_t dns_slots[4];
+    fsa_host_tcp_slot_t tcp_slots[TCPIP_STACK_CAP_TCP_CONNECTION];
+    fsa_host_udp_slot_t udp_slots[TCPIP_STACK_CAP_UDP_ENDPOINT];
+#if TCPIP_STACK_ENABLE_DNS_RESOLVER
+    fsa_host_dns_slot_t dns_slots[TCPIP_STACK_CAP_DNS_RESOLVER];
+#endif
     fsa_host_dhcp_info_t dhcp;
     fsa_host_stats_t stats;
 
@@ -247,9 +249,9 @@ static void on_stack_output(void *raw_ctx, int out_id, uint16_t src_slot,
         }
         case TCPIP_STACK_OUT_TCP_ACCEPTED: {
             int parent_slot;
-            if (nfields < 3 || src_slot >= 12U) break;
+            if (nfields < 3 || src_slot >= (uint16_t)TCPIP_STACK_CAP_TCP_CONNECTION) break;
             parent_slot = (int)fields[0].i64;
-            if (parent_slot < 0 || parent_slot >= 12) break;
+            if (parent_slot < 0 || parent_slot >= TCPIP_STACK_CAP_TCP_CONNECTION) break;
             memset(&st->tcp_slots[src_slot], 0, sizeof(st->tcp_slots[src_slot]));
             st->tcp_slots[src_slot].reserved = 1;
             st->tcp_slots[src_slot].connected = 1;
@@ -266,7 +268,7 @@ static void on_stack_output(void *raw_ctx, int out_id, uint16_t src_slot,
             break;
         }
         case TCPIP_STACK_OUT_TCP_CONNECTED: {
-            if (src_slot >= 12U) break;
+            if (src_slot >= (uint16_t)TCPIP_STACK_CAP_TCP_CONNECTION) break;
             st->tcp_slots[src_slot].connected = 1;
             st->tcp_slots[src_slot].mss = (nfields >= 1 && fields[0].i64 > 0)
                 ? (uint16_t)fields[0].i64 : (uint16_t)1460;
@@ -277,7 +279,7 @@ static void on_stack_output(void *raw_ctx, int out_id, uint16_t src_slot,
             uint16_t dlen;
             fsa_host_tcp_slot_t *ts;
             uint32_t space, take, i;
-            if (src_slot >= 12U || nfields < 1 || fields[0].kind != FSA_KIND_BYTES) break;
+            if (src_slot >= (uint16_t)TCPIP_STACK_CAP_TCP_CONNECTION || nfields < 1 || fields[0].kind != FSA_KIND_BYTES) break;
             dlen = fields[0].bytes.len;
             if (dlen == 0U || !fields[0].bytes.ptr) break;
             ts = &st->tcp_slots[src_slot];
@@ -293,13 +295,13 @@ static void on_stack_output(void *raw_ctx, int out_id, uint16_t src_slot,
             break;
         }
         case TCPIP_STACK_OUT_TCP_PEER_EOF: {
-            if (src_slot >= 12U) break;
+            if (src_slot >= (uint16_t)TCPIP_STACK_CAP_TCP_CONNECTION) break;
             st->tcp_slots[src_slot].peer_eof = 1;
             host_notify_app(st);
             break;
         }
         case TCPIP_STACK_OUT_TCP_CLOSED: {
-            if (src_slot >= 12U) break;
+            if (src_slot >= (uint16_t)TCPIP_STACK_CAP_TCP_CONNECTION) break;
             st->tcp_slots[src_slot].closed = 1;
             st->tcp_slots[src_slot].connected = 0;
             st->tcp_slots[src_slot].close_reason = (nfields >= 1) ? (int)fields[0].i64 : 0;
@@ -309,7 +311,7 @@ static void on_stack_output(void *raw_ctx, int out_id, uint16_t src_slot,
         case TCPIP_STACK_OUT_UDP_RX: {
             fsa_host_udp_slot_t *us;
             uint16_t tail, pay_len;
-            if (src_slot >= 16U || nfields < 4 || fields[3].kind != FSA_KIND_BYTES) break;
+            if (src_slot >= (uint16_t)TCPIP_STACK_CAP_UDP_ENDPOINT || nfields < 4 || fields[3].kind != FSA_KIND_BYTES) break;
             us = &st->udp_slots[src_slot];
             if (us->count >= FSA_HOST_UDP_QUEUE_CAP) break;
             tail = (uint16_t)((us->head + us->count) % FSA_HOST_UDP_QUEUE_CAP);
@@ -337,17 +339,21 @@ static void on_stack_output(void *raw_ctx, int out_id, uint16_t src_slot,
             break;
         }
         case TCPIP_STACK_OUT_DNS_RESOLVED: {
-            if (src_slot >= 4U || nfields < 3) break;
+#if TCPIP_STACK_ENABLE_DNS_RESOLVER
+            if (src_slot >= (uint16_t)TCPIP_STACK_CAP_DNS_RESOLVER || nfields < 3) break;
             st->dns_slots[src_slot].status = 1;
             copy_ip4(st->dns_slots[src_slot].ip, &fields[1]);
             st->dns_slots[src_slot].ttl_s = fields[2].i64;
             host_notify_app(st);
+#endif
             break;
         }
         case TCPIP_STACK_OUT_DNS_FAILED: {
-            if (src_slot >= 4U) break;
+#if TCPIP_STACK_ENABLE_DNS_RESOLVER
+            if (src_slot >= (uint16_t)TCPIP_STACK_CAP_DNS_RESOLVER) break;
             st->dns_slots[src_slot].status = -1;
             host_notify_app(st);
+#endif
             break;
         }
         default:
@@ -680,6 +686,57 @@ int fsa_host_init_if(fsa_host_stack_t *st, int64_t now_ms,
     return rc;
 }
 
+int fsa_host_add_route(fsa_host_stack_t *st, int64_t now_ms,
+                       const uint8_t net[4], const uint8_t mask[4], const uint8_t gw[4], uint8_t prefix_len) {
+    int rc;
+    if (!st || !net || !mask || !gw || prefix_len > 32U) return -1;
+    host_lock(st);
+    now_ms = resolve_now_ms(st, now_ms);
+    rc = tcpip_stack_add_route(&st->sys, now_ms, net, 4U, mask, 4U, gw, 4U, (int64_t)prefix_len);
+    host_unlock(st);
+    return rc;
+}
+
+int fsa_host_mcast_join(fsa_host_stack_t *st, int64_t now_ms, const uint8_t group_ip[4]) {
+    if (!st || !group_ip) return -1;
+#if TCPIP_STACK_ENABLE_IGMPV2_HOST
+    int slot;
+    int rc;
+    uint8_t local_ip[4] = {0, 0, 0, 0};
+    host_lock(st);
+    now_ms = resolve_now_ms(st, now_ms);
+    (void)tcpip_stack_get_eth_ipv4_icmp_var_bytes(&st->sys, 0, FSA_ETH_IP_BVAR_LOCAL_IP, local_ip, 4U);
+    slot = tcpip_stack_alloc_igmpv2_host(&st->sys);
+    if (slot < 0) {
+        host_unlock(st);
+        return -1;
+    }
+    rc = tcpip_stack_mcast_join(&st->sys, now_ms, slot, (int64_t)slot, local_ip, 4U, group_ip, 4U);
+    flush_tx_locked(st, now_ms);
+    host_unlock(st);
+    return (rc == FSA_OK) ? slot : (rc < 0 ? rc : -1);
+#else
+    (void)now_ms;
+    return -FSA_ERR_UNCOVERED;
+#endif
+}
+
+int fsa_host_mcast_leave(fsa_host_stack_t *st, int64_t now_ms, int slot) {
+    if (!st || slot < 0) return -1;
+#if TCPIP_STACK_ENABLE_IGMPV2_HOST
+    int rc;
+    host_lock(st);
+    now_ms = resolve_now_ms(st, now_ms);
+    rc = tcpip_stack_mcast_leave(&st->sys, now_ms, slot);
+    flush_tx_locked(st, now_ms);
+    host_unlock(st);
+    return rc;
+#else
+    (void)now_ms;
+    return -FSA_ERR_UNCOVERED;
+#endif
+}
+
 int fsa_host_input_frame(fsa_host_stack_t *st, int64_t now_ms, const uint8_t *frame, uint16_t len) {
     int rc = 0;
     if (!st || !frame || len == 0U || len > FSA_HOST_MAX_FRAME_LEN) return -1;
@@ -742,7 +799,7 @@ int fsa_host_udp_open(fsa_host_stack_t *st) {
     int slot = -1, i;
     if (!st) return -1;
     host_lock(st);
-    for (i = 0; i < 16; i++) {
+    for (i = 0; i < TCPIP_STACK_CAP_UDP_ENDPOINT; i++) {
         if (tcpip_stack_get_udp_endpoint_state(&st->sys, i) == FSA_UDP_STATE_UNBOUND &&
             !st->udp_slots[i].reserved) {
             memset(&st->udp_slots[i], 0, sizeof(st->udp_slots[i]));
@@ -761,7 +818,7 @@ int fsa_host_udp_bind(fsa_host_stack_t *st, int64_t now_ms, int slot,
     const uint8_t *ip = local_ip_or_null ? local_ip_or_null : zero4;
     uint16_t ip_len = local_ip_or_null ? 4U : 0U;
     int rc;
-    if (!st || slot < 0 || slot >= 16) return -1;
+    if (!st || slot < 0 || slot >= TCPIP_STACK_CAP_UDP_ENDPOINT) return -1;
     host_lock(st);
     now_ms = resolve_now_ms(st, now_ms);
     rc = tcpip_stack_udp_bind(&st->sys, now_ms, slot, ip, ip_len, (int64_t)local_port);
@@ -773,7 +830,7 @@ int fsa_host_udp_bind(fsa_host_stack_t *st, int64_t now_ms, int slot,
 int fsa_host_udp_connect(fsa_host_stack_t *st, int64_t now_ms, int slot,
                          const uint8_t remote_ip[4], uint16_t remote_port) {
     int rc;
-    if (!st || slot < 0 || slot >= 16 || !remote_ip) return -1;
+    if (!st || slot < 0 || slot >= TCPIP_STACK_CAP_UDP_ENDPOINT || !remote_ip) return -1;
     host_lock(st);
     now_ms = resolve_now_ms(st, now_ms);
     rc = tcpip_stack_udp_connect(&st->sys, now_ms, slot, remote_ip, 4U, (int64_t)remote_port);
@@ -786,7 +843,7 @@ int fsa_host_udp_sendto(fsa_host_stack_t *st, int64_t now_ms, int slot,
                         const uint8_t src_ip[4], const uint8_t dst_ip[4], uint16_t dst_port,
                         const uint8_t *data, uint16_t len) {
     int rc;
-    if (!st || slot < 0 || slot >= 16 || !src_ip || !dst_ip) return -1;
+    if (!st || slot < 0 || slot >= TCPIP_STACK_CAP_UDP_ENDPOINT || !src_ip || !dst_ip) return -1;
     host_lock(st);
     now_ms = resolve_now_ms(st, now_ms);
     rc = tcpip_stack_udp_sendto(&st->sys, now_ms, slot, src_ip, 4U, dst_ip, 4U, (int64_t)dst_port, data, len);
@@ -798,7 +855,7 @@ int fsa_host_udp_sendto(fsa_host_stack_t *st, int64_t now_ms, int slot,
 int fsa_host_udp_send(fsa_host_stack_t *st, int64_t now_ms, int slot,
                       const uint8_t src_ip[4], const uint8_t *data, uint16_t len) {
     int rc;
-    if (!st || slot < 0 || slot >= 16 || !src_ip) return -1;
+    if (!st || slot < 0 || slot >= TCPIP_STACK_CAP_UDP_ENDPOINT || !src_ip) return -1;
     host_lock(st);
     now_ms = resolve_now_ms(st, now_ms);
     rc = tcpip_stack_udp_send(&st->sys, now_ms, slot, src_ip, 4U, data, len);
@@ -821,7 +878,7 @@ static void make_deadline(struct timespec *ts, uint32_t timeout_ms) {
 
 int fsa_host_udp_recv(fsa_host_stack_t *st, int slot, fsa_host_udp_dgram_t *out, uint32_t timeout_ms) {
     int rc = -1;
-    if (!st || slot < 0 || slot >= 16 || !out) return -1;
+    if (!st || slot < 0 || slot >= TCPIP_STACK_CAP_UDP_ENDPOINT || !out) return -1;
     host_lock(st);
 #if !FSA_HOST_NO_SYS && !defined(FSA_HOST_FREERTOS)
     if (st->udp_slots[slot].count == 0U && timeout_ms > 0U && st->actor_running) {
@@ -847,7 +904,7 @@ int fsa_host_udp_recv(fsa_host_stack_t *st, int slot, fsa_host_udp_dgram_t *out,
 
 int fsa_host_udp_close(fsa_host_stack_t *st, int64_t now_ms, int slot) {
     int rc;
-    if (!st || slot < 0 || slot >= 16) return -1;
+    if (!st || slot < 0 || slot >= TCPIP_STACK_CAP_UDP_ENDPOINT) return -1;
     host_lock(st);
     now_ms = resolve_now_ms(st, now_ms);
     rc = tcpip_stack_udp_close(&st->sys, now_ms, slot);
@@ -863,7 +920,7 @@ int fsa_host_tcp_open(fsa_host_stack_t *st) {
     int slot = -1, i;
     if (!st) return -1;
     host_lock(st);
-    for (i = 0; i < 12; i++) {
+    for (i = 0; i < TCPIP_STACK_CAP_TCP_CONNECTION; i++) {
         if (tcpip_stack_get_tcp_connection_state(&st->sys, i) == FSA_TCP_STATE_CLOSED) {
             if (st->tcp_slots[i].closed) {
                 st->tcp_slots[i].reserved = 0;
@@ -882,7 +939,7 @@ int fsa_host_tcp_open(fsa_host_stack_t *st) {
 
 int fsa_host_tcp_state(fsa_host_stack_t *st, int slot) {
     int state;
-    if (!st || slot < 0 || slot >= 12) return -1;
+    if (!st || slot < 0 || slot >= TCPIP_STACK_CAP_TCP_CONNECTION) return -1;
     host_lock(st);
     state = tcpip_stack_get_tcp_connection_state(&st->sys, slot);
     host_unlock(st);
@@ -895,7 +952,7 @@ int fsa_host_tcp_listen(fsa_host_stack_t *st, int64_t now_ms, int slot,
     const uint8_t *ip = local_ip_or_null ? local_ip_or_null : zero4;
     uint16_t ip_len = local_ip_or_null ? 4U : 0U;
     int rc;
-    if (!st || slot < 0 || slot >= 12) return -1;
+    if (!st || slot < 0 || slot >= TCPIP_STACK_CAP_TCP_CONNECTION) return -1;
     host_lock(st);
     now_ms = resolve_now_ms(st, now_ms);
     memset(&st->tcp_slots[slot], 0, sizeof(st->tcp_slots[slot]));
@@ -908,7 +965,7 @@ int fsa_host_tcp_listen(fsa_host_stack_t *st, int64_t now_ms, int slot,
 
 int fsa_host_tcp_accept(fsa_host_stack_t *st, int listen_slot, fsa_host_accept_item_t *out, uint32_t timeout_ms) {
     int child = -1;
-    if (!st || listen_slot < 0 || listen_slot >= 12) return -1;
+    if (!st || listen_slot < 0 || listen_slot >= TCPIP_STACK_CAP_TCP_CONNECTION) return -1;
     host_lock(st);
 #if !FSA_HOST_NO_SYS && !defined(FSA_HOST_FREERTOS)
     if (st->tcp_slots[listen_slot].accept_count == 0U && timeout_ms > 0U && st->actor_running) {
@@ -937,7 +994,7 @@ int fsa_host_tcp_connect(fsa_host_stack_t *st, int64_t now_ms, int slot,
                          const uint8_t local_ip[4], uint16_t local_port,
                          const uint8_t remote_ip[4], uint16_t remote_port, uint32_t iss) {
     int rc;
-    if (!st || slot < 0 || slot >= 12 || !local_ip || !remote_ip) return -1;
+    if (!st || slot < 0 || slot >= TCPIP_STACK_CAP_TCP_CONNECTION || !local_ip || !remote_ip) return -1;
     host_lock(st);
     now_ms = resolve_now_ms(st, now_ms);
     memset(&st->tcp_slots[slot], 0, sizeof(st->tcp_slots[slot]));
@@ -951,7 +1008,7 @@ int fsa_host_tcp_connect(fsa_host_stack_t *st, int64_t now_ms, int slot,
 
 int fsa_host_tcp_is_connected(fsa_host_stack_t *st, int slot) {
     int conn;
-    if (!st || slot < 0 || slot >= 12) return 0;
+    if (!st || slot < 0 || slot >= TCPIP_STACK_CAP_TCP_CONNECTION) return 0;
     host_lock(st);
     conn = st->tcp_slots[slot].connected;
     host_unlock(st);
@@ -960,7 +1017,7 @@ int fsa_host_tcp_is_connected(fsa_host_stack_t *st, int slot) {
 
 int fsa_host_tcp_wait_connected(fsa_host_stack_t *st, int slot, uint32_t timeout_ms) {
     int ok = 0;
-    if (!st || slot < 0 || slot >= 12) return -1;
+    if (!st || slot < 0 || slot >= TCPIP_STACK_CAP_TCP_CONNECTION) return -1;
     host_lock(st);
 #if !FSA_HOST_NO_SYS && !defined(FSA_HOST_FREERTOS)
     if (!st->tcp_slots[slot].connected && !st->tcp_slots[slot].closed && timeout_ms > 0U && st->actor_running) {
@@ -996,13 +1053,15 @@ static void pump_tcp_slot_locked(fsa_host_stack_t *st, int64_t now_ms, int slot)
 
 int fsa_host_tcp_write(fsa_host_stack_t *st, int64_t now_ms, int slot, const uint8_t *data, uint32_t len) {
     uint32_t written = 0U;
-    if (!st || slot < 0 || slot >= 12 || (!data && len > 0U)) return -1;
+    uint32_t snd_cap;
+    if (!st || slot < 0 || slot >= TCPIP_STACK_CAP_TCP_CONNECTION || (!data && len > 0U)) return -1;
     if (len == 0U) return 0;
     host_lock(st);
     now_ms = resolve_now_ms(st, now_ms);
+    snd_cap = (uint32_t)fsa_tcp_bvar_cap(FSA_TCP_BVAR_SND_BUF);
     while (written < len) {
         uint16_t cur_blen = st->sys.m_tcp_connection[slot].blen[FSA_TCP_BVAR_SND_BUF];
-        uint32_t avail = cur_blen < 8192U ? (uint32_t)(8192U - cur_blen) : 0U;
+        uint32_t avail = cur_blen < snd_cap ? (snd_cap - (uint32_t)cur_blen) : 0U;
         uint32_t chunk;
         if (avail == 0U) break;
         chunk = (len - written) < avail ? (len - written) : avail;
@@ -1023,7 +1082,7 @@ int fsa_host_tcp_write(fsa_host_stack_t *st, int64_t now_ms, int slot, const uin
 }
 
 int fsa_host_tcp_pump(fsa_host_stack_t *st, int64_t now_ms, int slot) {
-    if (!st || slot < 0 || slot >= 12) return -1;
+    if (!st || slot < 0 || slot >= TCPIP_STACK_CAP_TCP_CONNECTION) return -1;
     host_lock(st);
     now_ms = resolve_now_ms(st, now_ms);
     pump_tcp_slot_locked(st, now_ms, slot);
@@ -1034,7 +1093,7 @@ int fsa_host_tcp_pump(fsa_host_stack_t *st, int64_t now_ms, int slot) {
 int fsa_host_tcp_recv(fsa_host_stack_t *st, int64_t now_ms, int slot,
                       uint8_t *dst, uint32_t cap, int *eof_out, uint32_t timeout_ms) {
     uint32_t take = 0U, i;
-    if (!st || slot < 0 || slot >= 12 || (!dst && cap > 0U)) return -1;
+    if (!st || slot < 0 || slot >= TCPIP_STACK_CAP_TCP_CONNECTION || (!dst && cap > 0U)) return -1;
     host_lock(st);
 #if !FSA_HOST_NO_SYS && !defined(FSA_HOST_FREERTOS)
     if (st->tcp_slots[slot].rx_len == 0U && !st->tcp_slots[slot].peer_eof &&
@@ -1076,7 +1135,7 @@ int fsa_host_tcp_recv(fsa_host_stack_t *st, int64_t now_ms, int slot,
 
 int fsa_host_tcp_close(fsa_host_stack_t *st, int64_t now_ms, int slot) {
     int rc;
-    if (!st || slot < 0 || slot >= 12) return -1;
+    if (!st || slot < 0 || slot >= TCPIP_STACK_CAP_TCP_CONNECTION) return -1;
     host_lock(st);
     now_ms = resolve_now_ms(st, now_ms);
     rc = tcpip_stack_tcp_close(&st->sys, now_ms, slot);
@@ -1087,7 +1146,7 @@ int fsa_host_tcp_close(fsa_host_stack_t *st, int64_t now_ms, int slot) {
 
 int fsa_host_tcp_abort(fsa_host_stack_t *st, int64_t now_ms, int slot) {
     int rc;
-    if (!st || slot < 0 || slot >= 12) return -1;
+    if (!st || slot < 0 || slot >= TCPIP_STACK_CAP_TCP_CONNECTION) return -1;
     host_lock(st);
     now_ms = resolve_now_ms(st, now_ms);
     rc = tcpip_stack_tcp_abort(&st->sys, now_ms, slot);
@@ -1101,6 +1160,7 @@ int fsa_host_tcp_abort(fsa_host_stack_t *st, int64_t now_ms, int slot) {
 /* ---- DHCPv4 & DNS ---- */
 
 int fsa_host_dhcp_start(fsa_host_stack_t *st, int64_t now_ms, const uint8_t mac[6], uint32_t xid) {
+#if TCPIP_STACK_ENABLE_DHCPV4_CLIENT
     int rc;
     if (!st || !mac) return -1;
     host_lock(st);
@@ -1110,9 +1170,14 @@ int fsa_host_dhcp_start(fsa_host_stack_t *st, int64_t now_ms, const uint8_t mac[
     flush_tx_locked(st, now_ms);
     host_unlock(st);
     return rc;
+#else
+    (void)st; (void)now_ms; (void)mac; (void)xid;
+    return -1;
+#endif
 }
 
 int fsa_host_dhcp_poll(fsa_host_stack_t *st, fsa_host_dhcp_info_t *out) {
+#if TCPIP_STACK_ENABLE_DHCPV4_CLIENT
     int bound;
     if (!st) return 0;
     host_lock(st);
@@ -1120,6 +1185,11 @@ int fsa_host_dhcp_poll(fsa_host_stack_t *st, fsa_host_dhcp_info_t *out) {
     if (out) *out = st->dhcp;
     host_unlock(st);
     return bound;
+#else
+    (void)st;
+    if (out) memset(out, 0, sizeof(*out));
+    return 0;
+#endif
 }
 
 uint16_t fsa_host_dns_encode_qname(const char *hostname, uint8_t *out, uint16_t cap) {
@@ -1144,6 +1214,7 @@ uint16_t fsa_host_dns_encode_qname(const char *hostname, uint8_t *out, uint16_t 
 int fsa_host_dns_query(fsa_host_stack_t *st, int64_t now_ms,
                        const uint8_t src_ip[4], const uint8_t server_ip[4],
                        const char *hostname, uint16_t txid) {
+#if TCPIP_STACK_ENABLE_DNS_RESOLVER
     uint8_t qwire[256];
     uint16_t qlen;
     int slot, rc;
@@ -1152,7 +1223,7 @@ int fsa_host_dns_query(fsa_host_stack_t *st, int64_t now_ms,
     if (qlen == 0U) return -1;
     host_lock(st);
     slot = tcpip_stack_alloc_dns_resolver(&st->sys);
-    if (slot < 0 || slot >= 4) {
+    if (slot < 0 || slot >= TCPIP_STACK_CAP_DNS_RESOLVER) {
         host_unlock(st);
         return -1;
     }
@@ -1164,16 +1235,26 @@ int fsa_host_dns_query(fsa_host_stack_t *st, int64_t now_ms,
     flush_tx_locked(st, now_ms);
     host_unlock(st);
     return (rc == FSA_OK) ? slot : -1;
+#else
+    (void)st; (void)now_ms; (void)src_ip; (void)server_ip; (void)hostname; (void)txid;
+    return -1;
+#endif
 }
 
 int fsa_host_dns_poll(fsa_host_stack_t *st, int slot, fsa_host_dns_slot_t *out) {
+#if TCPIP_STACK_ENABLE_DNS_RESOLVER
     int status;
-    if (!st || slot < 0 || slot >= 4) return -1;
+    if (!st || slot < 0 || slot >= TCPIP_STACK_CAP_DNS_RESOLVER) return -1;
     host_lock(st);
     status = st->dns_slots[slot].status;
     if (out) *out = st->dns_slots[slot];
     host_unlock(st);
     return status;
+#else
+    (void)st; (void)slot;
+    if (out) memset(out, 0, sizeof(*out));
+    return -1;
+#endif
 }
 
 /* ---- Deterministic Virtual Ethernet Wire ---- */

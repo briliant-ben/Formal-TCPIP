@@ -181,6 +181,40 @@ static size_t build_seed(int kind, uint8_t *out) {
         tcp[14] = 0x20U; tcp[15] = 0x00U;
         finalize_ipv4(ip, 40U, 6U, 0U);
         return 54U;
+    } else if (kind == 4) {
+        /* TCP SYN with MSS + NOP+WScale + SACK-Permitted + Timestamps (40B TCP header) */
+        write_eth_hdr(out, 0x0800U);
+        uint8_t *ip = out + 14;
+        uint8_t *tcp = ip + 20;
+        tcp[0] = 0xC3U; tcp[1] = 0x51U;
+        tcp[2] = 0x1FU; tcp[3] = 0x90U;
+        tcp[7] = 0x10U;
+        tcp[12] = 0xA0U; /* doff=10 (40B) */
+        tcp[13] = 0x02U; /* SYN */
+        tcp[14] = 0x20U; tcp[15] = 0x00U;
+        tcp[20] = 2U; tcp[21] = 4U; tcp[22] = 0x05U; tcp[23] = 0xB4U;
+        tcp[24] = 1U; tcp[25] = 3U; tcp[26] = 3U; tcp[27] = 2U;
+        tcp[28] = 4U; tcp[29] = 2U;
+        tcp[30] = 8U; tcp[31] = 10U; tcp[35] = 100U;
+        finalize_ipv4(ip, 60U, 6U, 0U);
+        return 74U;
+    } else if (kind == 5) {
+        /* IGMPv2 Membership Report (0x16) */
+        static const uint8_t mc_dst[6] = {0x01, 0x00, 0x5E, 0x01, 0x02, 0x03};
+        write_eth_hdr(out, 0x0800U);
+        memcpy(out, mc_dst, 6U);
+        uint8_t *ip = out + 14;
+        uint8_t *igmp = ip + 20;
+        igmp[0] = 0x16U; igmp[1] = 0U;
+        igmp[4] = 239U; igmp[5] = 1U; igmp[6] = 2U; igmp[7] = 3U;
+        uint16_t gc = ip_checksum(igmp, 8U);
+        igmp[2] = (uint8_t)(gc >> 8); igmp[3] = (uint8_t)(gc & 0xFFU);
+        finalize_ipv4(ip, 28U, 2U, 0U);
+        ip[16] = 239U; ip[17] = 1U; ip[18] = 2U; ip[19] = 3U;
+        ip[10] = 0U; ip[11] = 0U;
+        uint16_t ic = ip_checksum(ip, 20U);
+        ip[10] = (uint8_t)(ic >> 8); ip[11] = (uint8_t)(ic & 0xFFU);
+        return 42U;
     }
     /* IPv4 fragment MF=1 */
     write_eth_hdr(out, 0x0800U);
@@ -197,9 +231,9 @@ int main(int argc, char **argv) {
         }
     }
 
-    uint8_t seeds[5][256];
-    size_t seed_lens[5];
-    for (int k = 0; k < 5; k++) seed_lens[k] = build_seed(k, seeds[k]);
+    uint8_t seeds[7][256];
+    size_t seed_lens[7];
+    for (int k = 0; k < 7; k++) seed_lens[k] = build_seed(k, seeds[k]);
 
     uint8_t *buf = (uint8_t *)malloc(4200U);
     if (!buf) return 1;
@@ -218,7 +252,7 @@ int main(int argc, char **argv) {
             /* Multi-frame sequence combining mutated seeds */
             int nf = 1 + (int)(xorshift32(&rng) % 4U);
             for (int f = 0; f < nf && sz + 260U < 4200U; f++) {
-                int sk = (int)(xorshift32(&rng) % 5U);
+                int sk = (int)(xorshift32(&rng) % 7U);
                 size_t sl = seed_lens[sk];
                 size_t ml = 1U + (size_t)(xorshift32(&rng) % (sl + 16U));
                 if (ml > 240U) ml = 240U;
@@ -236,7 +270,7 @@ int main(int argc, char **argv) {
             }
         } else {
             /* Single mutated protocol seed */
-            int sk = (int)(it % 5U);
+            int sk = (int)(it % 7U);
             size_t sl = seed_lens[sk];
             size_t flen = (it % 7U == 0U) ? (1U + (size_t)(xorshift32(&rng) % sl)) : sl;
             memcpy(buf + sz, seeds[sk], flen);

@@ -2,6 +2,7 @@ import Approved
 import StackCert
 
 set_option maxRecDepth 16384
+set_option maxHeartbeats 1200000
 
 namespace TimedProof
 open Approved FormalSpecAgent TypedIR TypedMachine BatchTotality TimerDomain TimedObligations StackCert

@@ -7,20 +7,56 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include "tcpip_config.h"
 #include "generated/stack/tcpip_stack.h"
+
+#ifndef TCPIP_STACK_CAP_TCP_CONNECTION
+#define TCPIP_STACK_CAP_TCP_CONNECTION 12
+#endif
+#ifndef TCPIP_STACK_CAP_UDP_ENDPOINT
+#define TCPIP_STACK_CAP_UDP_ENDPOINT 16
+#endif
+#ifndef TCPIP_STACK_CAP_DNS_RESOLVER
+#define TCPIP_STACK_CAP_DNS_RESOLVER 4
+#endif
+#ifndef TCPIP_STACK_ENABLE_DHCPV4_CLIENT
+#define TCPIP_STACK_ENABLE_DHCPV4_CLIENT 1
+#endif
+#ifndef TCPIP_STACK_ENABLE_DNS_RESOLVER
+#define TCPIP_STACK_ENABLE_DNS_RESOLVER 1
+#endif
+#ifndef TCPIP_STACK_ENABLE_IGMPV2_HOST
+#define TCPIP_STACK_ENABLE_IGMPV2_HOST 0
+#endif
 
 #ifndef FSA_HOST_NO_SYS
 #define FSA_HOST_NO_SYS 0
 #endif
 
+#ifndef FSA_HOST_MAX_FRAME_LEN
 #define FSA_HOST_MAX_FRAME_LEN      2048U
+#endif
+#ifndef FSA_HOST_TX_STAGING_CAP
 #define FSA_HOST_TX_STAGING_CAP     64U
+#endif
+#ifndef FSA_HOST_RX_MBOX_CAP
 #define FSA_HOST_RX_MBOX_CAP        64U
-#define FSA_HOST_ACCEPT_CAP         12U
+#endif
+#ifndef FSA_HOST_ACCEPT_CAP
+#define FSA_HOST_ACCEPT_CAP         TCPIP_STACK_CAP_TCP_CONNECTION
+#endif
+#ifndef FSA_HOST_TCP_RX_BUF_CAP
 #define FSA_HOST_TCP_RX_BUF_CAP     65536U
+#endif
+#ifndef FSA_HOST_UDP_QUEUE_CAP
 #define FSA_HOST_UDP_QUEUE_CAP      32U
+#endif
+#ifndef FSA_HOST_UDP_MAX_PAYLOAD
 #define FSA_HOST_UDP_MAX_PAYLOAD    2048U
+#endif
+#ifndef FSA_HOST_VETH_QUEUE_CAP
 #define FSA_HOST_VETH_QUEUE_CAP     256U
+#endif
 
 typedef void (*fsa_host_wire_tx_fn)(void *ctx, const uint8_t *frame, uint16_t len, int64_t now_ms);
 
@@ -117,10 +153,14 @@ void fsa_host_get_arch_snapshot(fsa_host_stack_t *st,
 void fsa_host_get_if_config(fsa_host_stack_t *st,
                             uint8_t ip_out[4], uint8_t mask_out[4], uint8_t gw_out[4], uint8_t dns_out[4]);
 
-/* Interface, RX wire input, and timer advancement. */
+/* Interface, RX wire input, routing, multicast, and timer advancement. */
 int fsa_host_init_if(fsa_host_stack_t *st, int64_t now_ms,
                      const uint8_t ip[4], const uint8_t mask[4], const uint8_t gw[4],
                      const uint8_t mac[6], uint16_t mtu);
+int fsa_host_add_route(fsa_host_stack_t *st, int64_t now_ms,
+                       const uint8_t net[4], const uint8_t mask[4], const uint8_t gw[4], uint8_t prefix_len);
+int fsa_host_mcast_join(fsa_host_stack_t *st, int64_t now_ms, const uint8_t group_ip[4]);
+int fsa_host_mcast_leave(fsa_host_stack_t *st, int64_t now_ms, int slot);
 int fsa_host_input_frame(fsa_host_stack_t *st, int64_t now_ms, const uint8_t *frame, uint16_t len);
 int fsa_host_tick(fsa_host_stack_t *st, int64_t now_ms);
 int64_t fsa_host_next_due_ms(fsa_host_stack_t *st);

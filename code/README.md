@@ -1,19 +1,21 @@
 # Generated C
 
-## 1. 10-Module Generated TCP/IPv4 Stack (`generated/stack/`)
+## 1. 11-Module Generated TCP/IPv4 Stack (`generated/stack/`)
 
 [generated/stack/](generated/stack/) is generated directly from
-`model/tcpip-stack-system.json` and the 10 IR `0.6` models via `Formal-Spec-Agent`
+`model/tcpip-stack-system.json` and the 11 IR `0.6` models via `Formal-Spec-Agent`
 `system-codegen` (`fsa-system-v1` + `c99-lib-v1`), pinned in
-[stack_framework.json](stack_framework.json) (`4dcf12fd6d4c66ef3688a8d48d467e9abb2f52c8`):
+[stack_framework.json](stack_framework.json) (`d7c8a040df64d6b84d43de8daad0425c5f7971e0`):
 
-- `fsa_lib_runtime.h` + `tcpip_stack.{h,c}`: shared runtime primitives, shared circular `bus_pool`, per-variable packed byte storage, slot allocators, and software-architecture hooks (`263,304 B` / `257.13 KiB` total `tcpip_stack_system_t` RAM).
-- `fsa_{sys_port,frame_pool,stack_actor,eth_ip,arp,reass,udp,tcp,dhcp,dns}.{h,c}`: generated C99 state machines (`73,642 B` / `71.92 KiB` arm64 and `87,187 B` / `85.14 KiB` x86_64 total `-Os` `.text` across all 11 `.o` files).
+- [tcpip_config.h](tcpip_config.h): compile-time profile header (`TCPIP_PROFILE_TINY` vs Standard) overriding slot capacities, per-byte-variable capacities, `bus_pool` size, and optional module toggles (`ipv4_reass`, `dhcpv4_client`, `dns_resolver`, `igmpv2_host`).
+- `fsa_lib_runtime.h` + `tcpip_stack.{h,c}`: shared runtime primitives, shared circular `bus_pool`, per-variable packed byte storage, slot allocators, and software-architecture hooks (`284,960 B` / `278.28 KiB` Standard and `47,320 B` / `46.21 KiB` Tiny `tcpip_stack_system_t` RAM).
+- `fsa_{sys_port,frame_pool,stack_actor,eth_ip,arp,reass,udp,tcp,dhcp,dns,igmp}.{h,c}`: generated C99 state machines (`107,219 B` arm64 / `123,974 B` x86_64 Standard; `83,870 B` arm64 / `96,409 B` x86_64 Tiny `-Os` `.text`).
 - [host_runtime.h](host_runtime.h) & [host_runtime.c](host_runtime.c): thin protocol-agnostic OS/wire/PCAP/Linux-TAP adapter supporting `FSA_HOST_NO_SYS=1`, POSIX `pthread` actor mode (`FSA_HOST_NO_SYS=0`), and `FSA_HOST_FREERTOS`.
 - [tcpip_sock.h](tcpip_sock.h) & [tcpip_sock.c](tcpip_sock.c): thin BSD/POSIX-style socket facade (`tcpip_socket`, `tcpip_bind`, `tcpip_listen`, `tcpip_accept`, `tcpip_connect`, `tcpip_send`, `tcpip_recv`, `tcpip_sendto`, `tcpip_recvfrom`, `tcpip_close`, `tcpip_resolve`) over `fsa_host_stack_t`.
 
 ```sh
 python3 code/build_stack.py --out /tmp/tcpip-stack-build --run-size-check --check-freertos
+python3 code/build_stack.py --out /tmp/tcpip-stack-tiny --tiny --run-size-check --check-freertos
 python3 code/regenerate_stack.py --framework ../Formal-Spec-Agent --verify
 ```
 

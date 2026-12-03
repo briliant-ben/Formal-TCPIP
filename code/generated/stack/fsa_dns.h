@@ -2,6 +2,8 @@
 #ifndef FSA_DNS_H
 #define FSA_DNS_H
 
+#include "tcpip_config.h"
+
 #ifndef FSA_RUNTIME_SHARED
 #define FSA_RUNTIME_SHARED 1
 #endif
@@ -10,8 +12,12 @@
 #endif
 #include "fsa_lib_runtime.h"
 
+#ifndef FSA_DNS_BYTE_CAP
 #define FSA_DNS_BYTE_CAP 512U
+#endif
+#ifndef FSA_DNS_STEP_SCRATCH_BYTES
 #define FSA_DNS_STEP_SCRATCH_BYTES 4096U
+#endif
 #define FSA_DNS_NUM_STATES 3
 #define FSA_DNS_NUM_SCALAR_VARS 3
 #define FSA_DNS_NUM_BYTE_VARS 4
@@ -87,35 +93,44 @@ enum {
     FSA_DNS_BVAR_RESOLVED_IP = 3,
 };
 
+#ifndef FSA_DNS_BVAR_SRC_IP_CAP
+#define FSA_DNS_BVAR_SRC_IP_CAP 4U
+#endif
+#ifndef FSA_DNS_BVAR_SERVER_IP_CAP
+#define FSA_DNS_BVAR_SERVER_IP_CAP 4U
+#endif
+#ifndef FSA_DNS_BVAR_QNAME_WIRE_CAP
+#define FSA_DNS_BVAR_QNAME_WIRE_CAP 256U
+#endif
+#ifndef FSA_DNS_BVAR_RESOLVED_IP_CAP
+#define FSA_DNS_BVAR_RESOLVED_IP_CAP 4U
+#endif
+#define FSA_DNS_BVAR_OFF_0 0U
+#define FSA_DNS_BVAR_OFF_1 (FSA_DNS_BVAR_OFF_0 + FSA_DNS_BVAR_SRC_IP_CAP)
+#define FSA_DNS_BVAR_OFF_2 (FSA_DNS_BVAR_OFF_1 + FSA_DNS_BVAR_SERVER_IP_CAP)
+#define FSA_DNS_BVAR_OFF_3 (FSA_DNS_BVAR_OFF_2 + FSA_DNS_BVAR_QNAME_WIRE_CAP)
+#define FSA_DNS_BYTE_POOL_BYTES (FSA_DNS_BVAR_OFF_3 + FSA_DNS_BVAR_RESOLVED_IP_CAP)
+
 typedef struct fsa_dns_machine {
     int state;
     int64_t now_ms;
     int64_t v[3];
     uint16_t blen[4];
-    uint8_t bpool[268];
+    uint8_t bpool[FSA_DNS_BYTE_POOL_BYTES];
     int64_t due[2];
     uint8_t active[2];
 } fsa_dns_machine_t;
 
-#define FSA_DNS_BYTE_POOL_BYTES 268U
-#define FSA_DNS_BVAR_OFF_0 0U
-#define FSA_DNS_BVAR_CAP_0 4U
-#define FSA_DNS_BVAR_OFF_1 4U
-#define FSA_DNS_BVAR_CAP_1 4U
-#define FSA_DNS_BVAR_OFF_2 8U
-#define FSA_DNS_BVAR_CAP_2 256U
-#define FSA_DNS_BVAR_OFF_3 264U
-#define FSA_DNS_BVAR_CAP_3 4U
 static inline uint8_t *fsa_dns_bvar_ptr(fsa_dns_machine_t *m, int bi) {
-    static const uint32_t offs[4] = { 0U, 4U, 8U, 264U };
+    static const uint32_t offs[4] = { FSA_DNS_BVAR_OFF_0, FSA_DNS_BVAR_OFF_1, FSA_DNS_BVAR_OFF_2, FSA_DNS_BVAR_OFF_3 };
     return m->bpool + offs[bi];
 }
 static inline const uint8_t *fsa_dns_bvar_cptr(const fsa_dns_machine_t *m, int bi) {
-    static const uint32_t offs[4] = { 0U, 4U, 8U, 264U };
+    static const uint32_t offs[4] = { FSA_DNS_BVAR_OFF_0, FSA_DNS_BVAR_OFF_1, FSA_DNS_BVAR_OFF_2, FSA_DNS_BVAR_OFF_3 };
     return m->bpool + offs[bi];
 }
 static inline uint16_t fsa_dns_bvar_cap(int bi) {
-    static const uint16_t caps[4] = { 4U, 4U, 256U, 4U };
+    static const uint16_t caps[4] = { (uint16_t)FSA_DNS_BVAR_SRC_IP_CAP, (uint16_t)FSA_DNS_BVAR_SERVER_IP_CAP, (uint16_t)FSA_DNS_BVAR_QNAME_WIRE_CAP, (uint16_t)FSA_DNS_BVAR_RESOLVED_IP_CAP };
     return caps[bi];
 }
 

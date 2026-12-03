@@ -1,7 +1,7 @@
 {
   "schema": "tcpip-stack-formal-framework-v1",
   "repository": "https://github.com/briliant-ben/Formal-Spec-Agent",
-  "commit": "4dcf12fd6d4c66ef3688a8d48d467e9abb2f52c8",
+  "commit": "d7c8a040df64d6b84d43de8daad0425c5f7971e0",
   "lean_toolchain": "leanprover/lean4:v4.35.0",
   "modules": [
     {
@@ -38,7 +38,7 @@
       "id": "stack/eth_ipv4_icmp",
       "model": "model/stack/eth_ipv4_icmp.json",
       "manifest": "formal/stack/stack/eth_ipv4_icmp/manifest.json",
-      "proof_manifest_sha256": "1e2f191acec91140953c294c61e9157c572d05aa0ab058bfefe941b34c20949f"
+      "proof_manifest_sha256": "1540308cc799023420567ded22874269f3d3cfacb1d43cb8eab9e4523595335f"
     },
     {
       "id": "stack/udp_endpoint",
@@ -50,7 +50,7 @@
       "id": "stack/tcp_connection",
       "model": "model/stack/tcp_connection.json",
       "manifest": "formal/stack/stack/tcp_connection/manifest.json",
-      "proof_manifest_sha256": "ac080c84b03fad7a4904ca86f14b5a3a3b40d5ec89417a9882b0046f6b71d354"
+      "proof_manifest_sha256": "6e9aeabb1cd59bdc129a9db48b02fd3fb2f0f331c356b6938f6a2b4515ec4d57"
     },
     {
       "id": "stack/dhcpv4_client",
@@ -63,6 +63,12 @@
       "model": "model/stack/dns_resolver.json",
       "manifest": "formal/stack/stack/dns_resolver/manifest.json",
       "proof_manifest_sha256": "3ad7d3e9c403b9758191ea3c6d2077780d7f3b5cecf6016b156029026bb33ed1"
+    },
+    {
+      "id": "stack/igmpv2_host",
+      "model": "model/stack/igmpv2_host.json",
+      "manifest": "formal/stack/stack/igmpv2_host/manifest.json",
+      "proof_manifest_sha256": "42ef244850a9301bb623ddd3d2ddb17153e3e372b5de4969394a754d35e220e8"
     }
   ]
 }

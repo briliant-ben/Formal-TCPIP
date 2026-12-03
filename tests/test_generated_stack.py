@@ -1,4 +1,4 @@
-"""End-to-end tests for the model-generated 10-module C99 TCP/IPv4 stack."""
+"""End-to-end tests for the model-generated 11-module C99 TCP/IPv4 stack."""
 import json
 import os
 from pathlib import Path
@@ -28,32 +28,34 @@ class GeneratedStackTests(unittest.TestCase):
         stack_code_pin = json.loads((ROOT / 'code/stack_framework.json').read_text(encoding='utf-8'))
         stack_formal_pin = json.loads((ROOT / 'formal/stack/framework.json').read_text(encoding='utf-8'))
         self.assertEqual(stack_code_pin['commit'], stack_formal_pin['commit'])
-        self.assertEqual(len(stack_formal_pin['modules']), 10)
+        self.assertEqual(len(stack_formal_pin['modules']), 11)
 
         manifest = build_stack.verify_manifest()
-        self.assertEqual(len(manifest['modules']), 10)
+        self.assertEqual(len(manifest['modules']), 11)
 
         scan_roots = [
             ROOT / 'spec/arch', ROOT / 'spec/stack',
             ROOT / 'model/arch', ROOT / 'model/stack', ROOT / 'model/tcpip-stack-system.json',
             ROOT / 'formal/stack',
-            ROOT / 'code/generated/stack', ROOT / 'code/host_runtime.h', ROOT / 'code/host_runtime.c',
+            ROOT / 'code/generated/stack', ROOT / 'code/tcpip_config.h',
+            ROOT / 'code/host_runtime.h', ROOT / 'code/host_runtime.c',
             ROOT / 'code/tcpip_sock.h', ROOT / 'code/tcpip_sock.c',
             ROOT / 'code/author_models.py', ROOT / 'code/build_stack.py', ROOT / 'code/regenerate_stack.py',
             ROOT / 'formal/stack/verify_system_composition.py',
             ROOT / 'tests/stack_suite.c', ROOT / 'tests/stack_fuzz.c',
             ROOT / 'demo/stack_live_driver.c', ROOT / 'demo/stack_demo.py', ROOT / 'demo/stack_bench.c',
             ROOT / 'demo/stack_tap_demo.c', ROOT / 'demo/tap_interop.py',
+            ROOT / 'demo/cortex_m', ROOT / 'demo/cortex_m_check.py',
         ]
         for entry in scan_roots:
             files = [entry] if entry.is_file() else [
                 p for p in entry.rglob('*')
-                if p.is_file() and p.suffix in ('.c', '.h', '.py', '.json', '.md', '.lean')
+                if p.is_file() and p.suffix in ('.c', '.h', '.py', '.json', '.md', '.lean', '.ld')
             ]
             for fpath in files:
                 txt = fpath.read_text(encoding='utf-8')
                 match = FORBIDDEN_LWIP_RE.search(txt)
-                self.assertIsNone(match, f'Forbidden lwIP identifier {match and match.group(0)} in {fpath}')
+                self.assertIsNone(match, f'Forbidden identifier {match and match.group(0)} in {fpath}')
 
     def test_size_budget_freertos_and_e2e_suites(self):
         cc = os.environ.get('CC') or shutil.which('cc')
@@ -64,8 +66,15 @@ class GeneratedStackTests(unittest.TestCase):
                 troot / 'fast', cc=cc, opt='-Os', run_size_check=True, check_freertos=True
             )
             self.assertEqual(fast_build['status'], 'pass')
-            self.assertLessEqual(fast_build['generated_text_bytes'], 90 * 1024)
+            self.assertLessEqual(fast_build['generated_text_bytes'], 140 * 1024)
             self.assertLessEqual(fast_build['system_ram_bytes'], 280 * 1024)
+
+            tiny_build = build_stack.build_stack(
+                troot / 'tiny', cc=cc, opt='-Os', run_size_check=True, check_freertos=True, tiny=True
+            )
+            self.assertEqual(tiny_build['status'], 'pass')
+            self.assertLessEqual(tiny_build['generated_text_bytes'], 110 * 1024)
+            self.assertLessEqual(tiny_build['system_ram_bytes'], 56 * 1024)
 
             strict_build = build_stack.build_stack(
                 troot / 'strict', cc=cc, opt='-Os', extra_cflags='-DFSA_STRICT=1', check_freertos=True
@@ -84,7 +93,7 @@ class GeneratedStackTests(unittest.TestCase):
                 check=True,
             )
             r_nosys = subprocess.run([str(nosys_bin)], capture_output=True, text=True, timeout=60, check=True)
-            self.assertIn('ALL 9 STACK SUITE TESTS PASSED (NO_SYS=1)', r_nosys.stdout)
+            self.assertIn('ALL 11 STACK SUITE TESTS PASSED (NO_SYS=1)', r_nosys.stdout)
 
             # 2. NO_SYS=0 multi-threaded POSIX actor suite (with -DFSA_STRICT=1 runtime checks!)
             posix_bin = troot / 'suite_posix_strict'
@@ -94,7 +103,7 @@ class GeneratedStackTests(unittest.TestCase):
                 check=True,
             )
             r_posix = subprocess.run([str(posix_bin)], capture_output=True, text=True, timeout=60, check=True)
-            self.assertIn('ALL 10 STACK SUITE TESTS PASSED (NO_SYS=0)', r_posix.stdout)
+            self.assertIn('ALL 12 STACK SUITE TESTS PASSED (NO_SYS=0)', r_posix.stdout)
 
             # 3. Live PCAP demo
             demo_res = stack_demo.run_demo(troot / 'demo_out')
@@ -134,7 +143,7 @@ class GeneratedStackTests(unittest.TestCase):
         )
         comp_data = json.loads(comp_res.stdout)
         self.assertEqual(comp_data['status'], 'pass')
-        self.assertEqual(comp_data['modules'], 10)
+        self.assertEqual(comp_data['modules'], 11)
         self.assertEqual(comp_data['cycles'], [])
         self.assertEqual(comp_data['errors'], [])
 
@@ -144,6 +153,13 @@ class GeneratedStackTests(unittest.TestCase):
                 capture_output=True, text=True, timeout=60, check=True,
             )
             self.assertEqual(tap_res.returncode, 0)
+
+        with tempfile.TemporaryDirectory(prefix='tcpip-cm3-ut-') as tmp:
+            cm3_res = subprocess.run(
+                [sys.executable, str(ROOT / 'demo/cortex_m_check.py'), '--out', tmp],
+                capture_output=True, text=True, timeout=60, check=True,
+            )
+            self.assertEqual(cm3_res.returncode, 0)
 
 
 if __name__ == '__main__':

@@ -219,12 +219,12 @@ int fsa_dhcp_init(fsa_dhcp_machine_t *m) {
     m->v[0] = INT64_C(270544960);
     m->v[1] = INT64_C(0);
     m->v[2] = INT64_C(240);
-    fsa_buf_assign(m->bpool, &m->blen[0], 6U, fsa_slice_make((const uint8_t[]){2,0,0,0,0,1}, 6U), &err);
-    fsa_buf_assign((m->bpool + FSA_DHCP_BVAR_OFF_1), &m->blen[1], 4U, fsa_slice_make((const uint8_t[]){0,0,0,0}, 4U), &err);
-    fsa_buf_assign((m->bpool + FSA_DHCP_BVAR_OFF_2), &m->blen[2], 4U, fsa_slice_make((const uint8_t[]){0,0,0,0}, 4U), &err);
-    fsa_buf_assign((m->bpool + FSA_DHCP_BVAR_OFF_3), &m->blen[3], 4U, fsa_slice_make((const uint8_t[]){255,255,255,0}, 4U), &err);
-    fsa_buf_assign((m->bpool + FSA_DHCP_BVAR_OFF_4), &m->blen[4], 4U, fsa_slice_make((const uint8_t[]){0,0,0,0}, 4U), &err);
-    fsa_buf_assign((m->bpool + FSA_DHCP_BVAR_OFF_5), &m->blen[5], 4U, fsa_slice_make((const uint8_t[]){0,0,0,0}, 4U), &err);
+    fsa_buf_assign(m->bpool, &m->blen[0], (uint16_t)FSA_DHCP_BVAR_CLIENT_MAC_CAP, fsa_slice_make((const uint8_t[]){2,0,0,0,0,1}, 6U), &err);
+    fsa_buf_assign((m->bpool + FSA_DHCP_BVAR_OFF_1), &m->blen[1], (uint16_t)FSA_DHCP_BVAR_OFFERED_IP_CAP, fsa_slice_make((const uint8_t[]){0,0,0,0}, 4U), &err);
+    fsa_buf_assign((m->bpool + FSA_DHCP_BVAR_OFF_2), &m->blen[2], (uint16_t)FSA_DHCP_BVAR_SERVER_IP_CAP, fsa_slice_make((const uint8_t[]){0,0,0,0}, 4U), &err);
+    fsa_buf_assign((m->bpool + FSA_DHCP_BVAR_OFF_3), &m->blen[3], (uint16_t)FSA_DHCP_BVAR_NETMASK_CAP, fsa_slice_make((const uint8_t[]){255,255,255,0}, 4U), &err);
+    fsa_buf_assign((m->bpool + FSA_DHCP_BVAR_OFF_4), &m->blen[4], (uint16_t)FSA_DHCP_BVAR_GATEWAY_CAP, fsa_slice_make((const uint8_t[]){0,0,0,0}, 4U), &err);
+    fsa_buf_assign((m->bpool + FSA_DHCP_BVAR_OFF_5), &m->blen[5], (uint16_t)FSA_DHCP_BVAR_DNS_IP_CAP, fsa_slice_make((const uint8_t[]){0,0,0,0}, 4U), &err);
     if (err) return -err;
 #if FSA_DHCP_CHECK_INVARIANTS || !defined(FSA_SYSTEM_MODULE)
     return fsa_dhcp_check_invariants(m);
@@ -310,11 +310,11 @@ static int fsa_dhcp_eval_guard(const fsa_dhcp_machine_t *m, const fsa_val_t *ev,
 static int fsa_dhcp_act_blk_0(fsa_dhcp_machine_t *m, const fsa_val_t *ev, fsa_dhcp_emit_ctx_t *ec) {
     const fsa_rt_ctx_t *rt = ec->rt;
     (void)m; (void)ev; (void)ec; (void)rt;
-    fsa_rt_assign(rt, (m->bpool + FSA_DHCP_BVAR_OFF_3), &m->blen[3], 4U, fsa_dhcp_tmpl_0(m, ev, rt));
+    fsa_rt_assign(rt, (m->bpool + FSA_DHCP_BVAR_OFF_3), &m->blen[3], (uint16_t)FSA_DHCP_BVAR_NETMASK_CAP, fsa_dhcp_tmpl_0(m, ev, rt));
     if (*rt->err) return 0;
-    fsa_rt_assign(rt, (m->bpool + FSA_DHCP_BVAR_OFF_4), &m->blen[4], 4U, fsa_dhcp_tmpl_1(m, ev, rt));
+    fsa_rt_assign(rt, (m->bpool + FSA_DHCP_BVAR_OFF_4), &m->blen[4], (uint16_t)FSA_DHCP_BVAR_GATEWAY_CAP, fsa_dhcp_tmpl_1(m, ev, rt));
     if (*rt->err) return 0;
-    fsa_rt_assign(rt, (m->bpool + FSA_DHCP_BVAR_OFF_5), &m->blen[5], 4U, fsa_dhcp_tmpl_3(m, ev, rt));
+    fsa_rt_assign(rt, (m->bpool + FSA_DHCP_BVAR_OFF_5), &m->blen[5], (uint16_t)FSA_DHCP_BVAR_DNS_IP_CAP, fsa_dhcp_tmpl_3(m, ev, rt));
     if (*rt->err) return 0;
     return *rt->err == FSA_OK;
 }
@@ -323,7 +323,7 @@ static int fsa_dhcp_act_blk_1(fsa_dhcp_machine_t *m, const fsa_val_t *ev, fsa_dh
     const fsa_rt_ctx_t *rt = ec->rt;
     (void)m; (void)ev; (void)ec; (void)rt;
     if (!fsa_dhcp_act_blk_0(m, ev, ec)) return 0;
-    fsa_rt_assign(rt, (m->bpool + FSA_DHCP_BVAR_OFF_2), &m->blen[2], 4U, fsa_dhcp_tmpl_2(m, ev, rt));
+    fsa_rt_assign(rt, (m->bpool + FSA_DHCP_BVAR_OFF_2), &m->blen[2], (uint16_t)FSA_DHCP_BVAR_SERVER_IP_CAP, fsa_dhcp_tmpl_2(m, ev, rt));
     if (*rt->err) return 0;
     m->v[2] = fsa_dhcp_tmpl_4(m, ev, rt);
     if (*rt->err) return 0;
@@ -349,7 +349,7 @@ static int fsa_dhcp_run_action(fsa_dhcp_machine_t *m, const fsa_val_t *ev, int a
     (void)ec;
     switch (aidx) {
         case 0: {
-            fsa_rt_assign(rt, m->bpool, &m->blen[0], 6U, fsa_dhcp_expr_0(m, ev, rt));
+            fsa_rt_assign(rt, m->bpool, &m->blen[0], (uint16_t)FSA_DHCP_BVAR_CLIENT_MAC_CAP, fsa_dhcp_expr_0(m, ev, rt));
             if (*rt->err) return 0;
             m->v[0] = ev[1].i64;
             m->v[1] = INT64_C(0);
@@ -366,17 +366,17 @@ static int fsa_dhcp_run_action(fsa_dhcp_machine_t *m, const fsa_val_t *ev, int a
             break;
         }
         case 1: {
-            fsa_rt_assign(rt, (m->bpool + FSA_DHCP_BVAR_OFF_1), &m->blen[1], 4U, fsa_dhcp_expr_1(m, ev, rt));
+            fsa_rt_assign(rt, (m->bpool + FSA_DHCP_BVAR_OFF_1), &m->blen[1], (uint16_t)FSA_DHCP_BVAR_OFFERED_IP_CAP, fsa_dhcp_expr_1(m, ev, rt));
             if (*rt->err) return 0;
             m->v[2] = INT64_C(240);
-            fsa_rt_assign(rt, (m->bpool + FSA_DHCP_BVAR_OFF_2), &m->blen[2], 4U, fsa_slice_make(fsa_dhcp_lit_0, 4U));
+            fsa_rt_assign(rt, (m->bpool + FSA_DHCP_BVAR_OFF_2), &m->blen[2], (uint16_t)FSA_DHCP_BVAR_SERVER_IP_CAP, fsa_slice_make(fsa_dhcp_lit_0, 4U));
             if (*rt->err) return 0;
             if (!fsa_dhcp_act_blk_1(m, ev, ec)) return 0;
             if (!fsa_dhcp_act_blk_1(m, ev, ec)) return 0;
             if (!fsa_dhcp_act_blk_1(m, ev, ec)) return 0;
             if (!fsa_dhcp_act_blk_1(m, ev, ec)) return 0;
             if (!fsa_dhcp_act_blk_1(m, ev, ec)) return 0;
-            fsa_rt_assign(rt, (m->bpool + FSA_DHCP_BVAR_OFF_2), &m->blen[2], 4U, (fsa_slice_eq(fsa_slice_make((m->bpool + FSA_DHCP_BVAR_OFF_2), m->blen[2]), fsa_slice_make(fsa_dhcp_lit_0, 4U)) ? fsa_rt_slice(rt, ev[0].bytes, INT64_C(0), INT64_C(4)) : fsa_slice_make((m->bpool + FSA_DHCP_BVAR_OFF_2), m->blen[2])));
+            fsa_rt_assign(rt, (m->bpool + FSA_DHCP_BVAR_OFF_2), &m->blen[2], (uint16_t)FSA_DHCP_BVAR_SERVER_IP_CAP, (fsa_slice_eq(fsa_slice_make((m->bpool + FSA_DHCP_BVAR_OFF_2), m->blen[2]), fsa_slice_make(fsa_dhcp_lit_0, 4U)) ? fsa_rt_slice(rt, ev[0].bytes, INT64_C(0), INT64_C(4)) : fsa_slice_make((m->bpool + FSA_DHCP_BVAR_OFF_2), m->blen[2])));
             if (*rt->err) return 0;
             m->v[1] = INT64_C(0);
             fsa_dhcp_arm_tmr(m, 0, INT64_C(1000), rt);
@@ -393,7 +393,7 @@ static int fsa_dhcp_run_action(fsa_dhcp_machine_t *m, const fsa_val_t *ev, int a
         }
         case 2: {
             m->active[0] = 0U;
-            fsa_rt_assign(rt, (m->bpool + FSA_DHCP_BVAR_OFF_1), &m->blen[1], 4U, fsa_dhcp_expr_1(m, ev, rt));
+            fsa_rt_assign(rt, (m->bpool + FSA_DHCP_BVAR_OFF_1), &m->blen[1], (uint16_t)FSA_DHCP_BVAR_OFFERED_IP_CAP, fsa_dhcp_expr_1(m, ev, rt));
             if (*rt->err) return 0;
             m->v[2] = INT64_C(240);
             if (!fsa_dhcp_act_blk_2(m, ev, ec)) return 0;

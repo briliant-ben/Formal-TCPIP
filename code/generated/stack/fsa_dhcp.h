@@ -2,6 +2,8 @@
 #ifndef FSA_DHCP_H
 #define FSA_DHCP_H
 
+#include "tcpip_config.h"
+
 #ifndef FSA_RUNTIME_SHARED
 #define FSA_RUNTIME_SHARED 1
 #endif
@@ -10,8 +12,12 @@
 #endif
 #include "fsa_lib_runtime.h"
 
+#ifndef FSA_DHCP_BYTE_CAP
 #define FSA_DHCP_BYTE_CAP 600U
+#endif
+#ifndef FSA_DHCP_STEP_SCRATCH_BYTES
 #define FSA_DHCP_STEP_SCRATCH_BYTES 4096U
+#endif
 #define FSA_DHCP_NUM_STATES 5
 #define FSA_DHCP_NUM_SCALAR_VARS 3
 #define FSA_DHCP_NUM_BYTE_VARS 6
@@ -88,39 +94,52 @@ enum {
     FSA_DHCP_BVAR_DNS_IP = 5,
 };
 
+#ifndef FSA_DHCP_BVAR_CLIENT_MAC_CAP
+#define FSA_DHCP_BVAR_CLIENT_MAC_CAP 6U
+#endif
+#ifndef FSA_DHCP_BVAR_OFFERED_IP_CAP
+#define FSA_DHCP_BVAR_OFFERED_IP_CAP 4U
+#endif
+#ifndef FSA_DHCP_BVAR_SERVER_IP_CAP
+#define FSA_DHCP_BVAR_SERVER_IP_CAP 4U
+#endif
+#ifndef FSA_DHCP_BVAR_NETMASK_CAP
+#define FSA_DHCP_BVAR_NETMASK_CAP 4U
+#endif
+#ifndef FSA_DHCP_BVAR_GATEWAY_CAP
+#define FSA_DHCP_BVAR_GATEWAY_CAP 4U
+#endif
+#ifndef FSA_DHCP_BVAR_DNS_IP_CAP
+#define FSA_DHCP_BVAR_DNS_IP_CAP 4U
+#endif
+#define FSA_DHCP_BVAR_OFF_0 0U
+#define FSA_DHCP_BVAR_OFF_1 (FSA_DHCP_BVAR_OFF_0 + FSA_DHCP_BVAR_CLIENT_MAC_CAP)
+#define FSA_DHCP_BVAR_OFF_2 (FSA_DHCP_BVAR_OFF_1 + FSA_DHCP_BVAR_OFFERED_IP_CAP)
+#define FSA_DHCP_BVAR_OFF_3 (FSA_DHCP_BVAR_OFF_2 + FSA_DHCP_BVAR_SERVER_IP_CAP)
+#define FSA_DHCP_BVAR_OFF_4 (FSA_DHCP_BVAR_OFF_3 + FSA_DHCP_BVAR_NETMASK_CAP)
+#define FSA_DHCP_BVAR_OFF_5 (FSA_DHCP_BVAR_OFF_4 + FSA_DHCP_BVAR_GATEWAY_CAP)
+#define FSA_DHCP_BYTE_POOL_BYTES (FSA_DHCP_BVAR_OFF_5 + FSA_DHCP_BVAR_DNS_IP_CAP)
+
 typedef struct fsa_dhcp_machine {
     int state;
     int64_t now_ms;
     int64_t v[3];
     uint16_t blen[6];
-    uint8_t bpool[26];
+    uint8_t bpool[FSA_DHCP_BYTE_POOL_BYTES];
     int64_t due[1];
     uint8_t active[1];
 } fsa_dhcp_machine_t;
 
-#define FSA_DHCP_BYTE_POOL_BYTES 26U
-#define FSA_DHCP_BVAR_OFF_0 0U
-#define FSA_DHCP_BVAR_CAP_0 6U
-#define FSA_DHCP_BVAR_OFF_1 6U
-#define FSA_DHCP_BVAR_CAP_1 4U
-#define FSA_DHCP_BVAR_OFF_2 10U
-#define FSA_DHCP_BVAR_CAP_2 4U
-#define FSA_DHCP_BVAR_OFF_3 14U
-#define FSA_DHCP_BVAR_CAP_3 4U
-#define FSA_DHCP_BVAR_OFF_4 18U
-#define FSA_DHCP_BVAR_CAP_4 4U
-#define FSA_DHCP_BVAR_OFF_5 22U
-#define FSA_DHCP_BVAR_CAP_5 4U
 static inline uint8_t *fsa_dhcp_bvar_ptr(fsa_dhcp_machine_t *m, int bi) {
-    static const uint32_t offs[6] = { 0U, 6U, 10U, 14U, 18U, 22U };
+    static const uint32_t offs[6] = { FSA_DHCP_BVAR_OFF_0, FSA_DHCP_BVAR_OFF_1, FSA_DHCP_BVAR_OFF_2, FSA_DHCP_BVAR_OFF_3, FSA_DHCP_BVAR_OFF_4, FSA_DHCP_BVAR_OFF_5 };
     return m->bpool + offs[bi];
 }
 static inline const uint8_t *fsa_dhcp_bvar_cptr(const fsa_dhcp_machine_t *m, int bi) {
-    static const uint32_t offs[6] = { 0U, 6U, 10U, 14U, 18U, 22U };
+    static const uint32_t offs[6] = { FSA_DHCP_BVAR_OFF_0, FSA_DHCP_BVAR_OFF_1, FSA_DHCP_BVAR_OFF_2, FSA_DHCP_BVAR_OFF_3, FSA_DHCP_BVAR_OFF_4, FSA_DHCP_BVAR_OFF_5 };
     return m->bpool + offs[bi];
 }
 static inline uint16_t fsa_dhcp_bvar_cap(int bi) {
-    static const uint16_t caps[6] = { 6U, 4U, 4U, 4U, 4U, 4U };
+    static const uint16_t caps[6] = { (uint16_t)FSA_DHCP_BVAR_CLIENT_MAC_CAP, (uint16_t)FSA_DHCP_BVAR_OFFERED_IP_CAP, (uint16_t)FSA_DHCP_BVAR_SERVER_IP_CAP, (uint16_t)FSA_DHCP_BVAR_NETMASK_CAP, (uint16_t)FSA_DHCP_BVAR_GATEWAY_CAP, (uint16_t)FSA_DHCP_BVAR_DNS_IP_CAP };
     return caps[bi];
 }
 

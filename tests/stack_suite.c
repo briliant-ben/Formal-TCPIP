@@ -1003,6 +1003,306 @@ static int test_socket_wrapper_api(void) {
     return 0;
 }
 
+typedef struct {
+    fsa_host_veth_link_t *veth;
+    int dir;
+    int saw_syn_opts;
+    int saw_synack_opts;
+    int saw_ts_echo;
+    int saw_sack_block;
+} opt_tap_ctx_t;
+
+static void scan_wire_tcp_opts(opt_tap_ctx_t *tc, const uint8_t *frame, uint16_t len) {
+    if (len < 54U || frame[12] != 0x08U || frame[13] != 0x00U || frame[23] != 6U) return;
+    const uint8_t *tcp = frame + 34;
+    uint16_t doff = (uint16_t)((tcp[12] >> 4) & 0x0FU) * 4U;
+    uint8_t flags = tcp[13];
+    if (doff < 20U || (uint16_t)(34U + doff) > len) return;
+    int has_mss = 0, has_ws = 0, has_sack_ok = 0, has_ts = 0, has_tsecr = 0, has_sack = 0;
+    uint16_t off = 20U;
+    while (off < doff) {
+        uint8_t k = tcp[off];
+        if (k == 0U) break;
+        if (k == 1U) {
+            off++;
+            continue;
+        }
+        if (off + 1U >= doff) break;
+        uint8_t ol = tcp[off + 1U];
+        if (ol < 2U || (uint16_t)(off + ol) > doff) break;
+        if (k == 2U && ol == 4U) has_mss = 1;
+        if (k == 3U && ol == 3U) has_ws = 1;
+        if (k == 4U && ol == 2U) has_sack_ok = 1;
+        if (k == 5U && ol >= 10U) has_sack = 1;
+        if (k == 8U && ol == 10U) {
+            has_ts = 1;
+            if (tcp[off + 6U] || tcp[off + 7U] || tcp[off + 8U] || tcp[off + 9U]) has_tsecr = 1;
+        }
+        off = (uint16_t)(off + ol);
+    }
+    if ((flags & 0x12U) == 0x02U && has_mss && has_ws && has_sack_ok && has_ts) tc->saw_syn_opts = 1;
+    if ((flags & 0x12U) == 0x12U && has_mss && has_ws && has_sack_ok && has_ts) tc->saw_synack_opts = 1;
+    if (has_tsecr) tc->saw_ts_echo = 1;
+    if (has_sack) tc->saw_sack_block = 1;
+}
+
+static void opt_tap_tx_a(void *ctx, const uint8_t *frame, uint16_t len, int64_t now_ms) {
+    opt_tap_ctx_t *tc = (opt_tap_ctx_t *)ctx;
+    scan_wire_tcp_opts(tc, frame, len);
+    fsa_host_veth_tx_fn_a()(tc->veth, frame, len, now_ms);
+}
+
+static void opt_tap_tx_b(void *ctx, const uint8_t *frame, uint16_t len, int64_t now_ms) {
+    opt_tap_ctx_t *tc = (opt_tap_ctx_t *)ctx;
+    scan_wire_tcp_opts(tc, frame, len);
+    fsa_host_veth_tx_fn_b()(tc->veth, frame, len, now_ms);
+}
+
+/* 10. TCP RFC 5681/6582 NewReno, RFC 7323 Window Scale & Timestamps, RFC 2018 SACK + 2-slot OOO. */
+static int test_tcp_newreno_wscale_ts_sack_2ooo(void) {
+    static const uint8_t ip_cli[4] = {10, 0, 10, 2};
+    static const uint8_t ip_srv[4] = {10, 0, 10, 1};
+    static const uint8_t mask[4] = {255, 255, 255, 0};
+    static const uint8_t mac_cli[6] = {0x02, 0x00, 0x00, 0x0A, 0x00, 0x02};
+    static const uint8_t mac_srv[6] = {0x02, 0x00, 0x00, 0x0A, 0x00, 0x01};
+    fsa_host_veth_link_t veth;
+    opt_tap_ctx_t tap_a, tap_b;
+    fsa_host_stack_t *cli, *srv;
+    int lslot, cslot, sslot, step;
+    uint8_t tx[7240], rx[8192];
+    size_t i, rx_off = 0U;
+    int64_t now = 1000;
+
+    for (i = 0U; i < sizeof(tx); i++) tx[i] = (uint8_t)((i * 29U + 3U) & 0xFFU);
+
+    fsa_host_veth_init(&veth, NULL);
+    memset(&tap_a, 0, sizeof(tap_a));
+    memset(&tap_b, 0, sizeof(tap_b));
+    tap_a.veth = &veth;
+    tap_b.veth = &veth;
+    cli = fsa_host_create(opt_tap_tx_a, &tap_a, NULL);
+    srv = fsa_host_create(opt_tap_tx_b, &tap_b, NULL);
+    fsa_host_veth_attach(&veth, cli, srv);
+    CHECK(fsa_host_init_if(cli, now, ip_cli, mask, ip_srv, mac_cli, 1500U) == FSA_OK, "init cli");
+    CHECK(fsa_host_init_if(srv, now, ip_srv, mask, ip_srv, mac_srv, 1500U) == FSA_OK, "init srv");
+
+    /* Warm ARP first. */
+    {
+        int u_a = fsa_host_udp_open(cli);
+        int u_b = fsa_host_udp_open(srv);
+        CHECK(fsa_host_udp_bind(cli, now, u_a, ip_cli, 7702U) == FSA_OK, "warm udp bind cli");
+        CHECK(fsa_host_udp_bind(srv, now, u_b, ip_srv, 7701U) == FSA_OK, "warm udp bind");
+        CHECK(fsa_host_udp_sendto(cli, now, u_a, ip_cli, ip_srv, 7701U, (const uint8_t *)"W", 1U) == FSA_OK, "warm arp");
+        (void)fsa_host_veth_step_until_quiescent(&veth, now, 16);
+        (void)fsa_host_udp_close(cli, now, u_a);
+        (void)fsa_host_udp_close(srv, now, u_b);
+    }
+
+    lslot = fsa_host_tcp_open(srv);
+    CHECK(fsa_host_tcp_listen(srv, now, lslot, ip_srv, 8400U) == FSA_OK, "listen");
+    cslot = fsa_host_tcp_open(cli);
+    CHECK(fsa_host_tcp_connect(cli, now, cslot, ip_cli, 45000U, ip_srv, 8400U, 90000U) == FSA_OK, "connect");
+    (void)fsa_host_veth_step_until_quiescent(&veth, now, 16);
+    CHECK(fsa_host_tcp_is_connected(cli, cslot) == 1, "connected");
+    sslot = fsa_host_tcp_accept(srv, lslot, NULL, 0U);
+    CHECK(sslot > 0, "accepted");
+    CHECK(tap_a.saw_syn_opts == 1, "SYN advertised MSS+WScale+SACK_OK+TS");
+    CHECK(tap_b.saw_synack_opts == 1, "SYN-ACK negotiated MSS+WScale+SACK_OK+TS");
+
+    /* Grow cwnd with clean TS-enabled segments (1448 B per segment, zero IP fragmentation). */
+    for (int round = 0; round < 3; round++) {
+        now += 30;
+        CHECK(fsa_host_tcp_write(cli, now, cslot, tx, 2896U) == 2896, "warmup write");
+        (void)fsa_host_veth_step_until_quiescent(&veth, now, 16);
+        CHECK(fsa_host_tcp_recv(srv, now, sslot, rx, sizeof(rx), NULL, 0U) == 2896, "warmup recv");
+    }
+    CHECK(tap_a.saw_ts_echo == 1 || tap_b.saw_ts_echo == 1, "TSval/TSecr echoed across ACKs");
+
+    /* Double-loss recovery test: drop segments 0 and 2 of a 5-segment (7240 B) burst. */
+    veth.tx_seq[0] = 0ULL;
+    veth.dir_cfg[0].drop_seq_mask = (1ULL << 0) | (1ULL << 2);
+    CHECK(fsa_host_tcp_write(cli, now, cslot, tx, sizeof(tx)) == (int)sizeof(tx), "write 7240B double-loss");
+    (void)fsa_host_veth_step_until_quiescent(&veth, now, 16);
+    CHECK(tap_b.saw_sack_block == 1, "OOO dupACK included RFC 2018 SACK block");
+
+    /* Unblock recovery retransmissions & finish delivery cleanly. */
+    veth.dir_cfg[0].drop_seq_mask = 0ULL;
+    for (step = 0; step < 20 && rx_off < sizeof(tx); step++) {
+        int n;
+        now += 150;
+        (void)fsa_host_tcp_pump(cli, now, cslot);
+        (void)fsa_host_veth_step_until_quiescent(&veth, now, 16);
+        n = fsa_host_tcp_recv(srv, now, sslot, rx + rx_off, (uint32_t)(sizeof(rx) - rx_off), NULL, 0U);
+        if (n > 0) rx_off += (size_t)n;
+    }
+    CHECK(rx_off == sizeof(tx), "all 7240B delivered through NewReno + 2-slot OOO");
+    CHECK(memcmp(tx, rx, sizeof(tx)) == 0, "7240B exact payload integrity");
+
+    fsa_host_destroy(cli, now + 10);
+    fsa_host_destroy(srv, now + 10);
+    return 0;
+}
+
+typedef struct {
+    int count;
+    uint16_t lens[32];
+    uint8_t frames[32][256];
+} mcast_cap_t;
+
+static void mcast_cap_tx(void *ctx, const uint8_t *frame, uint16_t len, int64_t now_ms) {
+    mcast_cap_t *mc = (mcast_cap_t *)ctx;
+    (void)now_ms;
+    if (mc->count < 32) {
+        uint16_t cpy = len < 256U ? len : 256U;
+        mc->lens[mc->count] = len;
+        memcpy(mc->frames[mc->count], frame, cpy);
+        mc->count++;
+    }
+}
+
+/* 11. IPv4 multicast MAC + IGMPv2 Join/Query/Suppression/Leave + 4-entry LPM route selection. */
+static int test_ipv4_multicast_igmpv2_and_lpm_routes(void) {
+    static const uint8_t dut_ip[4] = {10, 0, 1, 2};
+    static const uint8_t mask[4] = {255, 255, 255, 0};
+    static const uint8_t gw_def[4] = {10, 0, 1, 1};
+    static const uint8_t gw_spec[4] = {10, 0, 1, 99};
+    static const uint8_t gw_host[4] = {10, 0, 1, 77};
+    static const uint8_t dut_mac[6] = {0x02, 0x00, 0x00, 0x01, 0x00, 0x02};
+    static const uint8_t grp1[4] = {239, 1, 2, 3};
+    static const uint8_t grp2[4] = {239, 9, 8, 7};
+    static const uint8_t all_hosts[4] = {224, 0, 0, 1};
+    mcast_cap_t cap;
+    fsa_host_stack_t *st;
+    int64_t now = 1000;
+    int m1, m2, u_rx, u_tx;
+    fsa_host_udp_dgram_t dg;
+
+    memset(&cap, 0, sizeof(cap));
+    st = fsa_host_create(mcast_cap_tx, &cap, NULL);
+    CHECK(st != NULL, "create host");
+    CHECK(fsa_host_init_if(st, now, dut_ip, mask, gw_def, dut_mac, 1500U) == FSA_OK, "init_if");
+
+    /* Part A: IGMPv2 Join -> Report 0x16 to 01:00:5e:01:02:03 */
+    m1 = fsa_host_mcast_join(st, now, grp1);
+    CHECK(m1 >= 0 && cap.count == 1, "mcast_join sent IGMPv2 Report");
+    CHECK(cap.lens[0] >= 42U && cap.frames[0][0] == 0x01U && cap.frames[0][1] == 0x00U &&
+          cap.frames[0][2] == 0x5EU && cap.frames[0][3] == 0x01U &&
+          cap.frames[0][4] == 0x02U && cap.frames[0][5] == 0x03U,
+          "multicast Ethernet MAC 01:00:5e:01:02:03");
+    CHECK(cap.frames[0][23] == 2U && cap.frames[0][34] == 0x16U &&
+          memcmp(cap.frames[0] + 38, grp1, 4U) == 0, "IGMPv2 Membership Report 0x16");
+
+    /* Joined group UDP RX delivery */
+    u_rx = fsa_host_udp_open(st);
+    CHECK(fsa_host_udp_bind(st, now, u_rx, NULL, 9001U) == FSA_OK, "udp bind 9001");
+    {
+        uint8_t f[64];
+        memset(f, 0, sizeof(f));
+        f[0] = 0x01U; f[1] = 0x00U; f[2] = 0x5EU; f[3] = 0x01U; f[4] = 0x02U; f[5] = 0x03U;
+        f[6] = 0x02U; f[7] = 0x00U; f[8] = 0x00U; f[11] = 0x44U;
+        f[12] = 0x08U; f[13] = 0x00U;
+        f[14] = 0x45U; f[17] = 36U; f[22] = 64U; f[23] = 17U;
+        f[26] = 10U; f[27] = 0U; f[28] = 1U; f[29] = 55U;
+        memcpy(f + 30, grp1, 4U);
+        uint16_t ic = inet_csum16(f + 14, 20U);
+        f[24] = (uint8_t)(ic >> 8); f[25] = (uint8_t)(ic & 0xFFU);
+        f[34] = 0xAAU; f[35] = 0x01U;
+        f[36] = (uint8_t)(9001U >> 8); f[37] = (uint8_t)(9001U & 0xFFU);
+        f[38] = 0U; f[39] = 16U;
+        memcpy(f + 42, "MCAST-OK", 8U);
+        CHECK(fsa_host_input_frame(st, now + 5, f, 50U) == FSA_OK, "mcast udp rx");
+        CHECK(fsa_host_udp_recv(st, u_rx, &dg, 0U) == 8 && memcmp(dg.data, "MCAST-OK", 8U) == 0,
+              "joined multicast UDP delivered");
+    }
+
+    /* Advance past initial 200ms report -> IDLE_MEMBER, then test General Query + Report Suppression */
+    now += 250;
+    (void)fsa_host_tick(st, now);
+    CHECK(cap.count == 2 && cap.frames[1][34] == 0x16U, "timer sent second initial Report");
+    {
+        uint8_t q[46];
+        memset(q, 0, sizeof(q));
+        q[0] = 0x01U; q[1] = 0x00U; q[2] = 0x5EU; q[5] = 0x01U;
+        q[6] = 0x02U; q[11] = 0x01U; q[12] = 0x08U; q[13] = 0x00U;
+        q[14] = 0x45U; q[17] = 28U; q[22] = 1U; q[23] = 2U;
+        memcpy(q + 26, gw_def, 4U); memcpy(q + 30, all_hosts, 4U);
+        uint16_t ic = inet_csum16(q + 14, 20U);
+        q[24] = (uint8_t)(ic >> 8); q[25] = (uint8_t)(ic & 0xFFU);
+        q[34] = 0x11U; q[35] = 4U; /* General Query, max_resp=0.4s */
+        uint16_t gc = inet_csum16(q + 34, 8U);
+        q[36] = (uint8_t)(gc >> 8); q[37] = (uint8_t)(gc & 0xFFU);
+        CHECK(fsa_host_input_frame(st, now + 10, q, 42U) == FSA_OK, "IGMP General Query rx");
+
+        /* Peer sends Membership Report for grp1 -> suppresses our delayed Report! */
+        uint8_t rep[46];
+        memset(rep, 0, sizeof(rep));
+        rep[0] = 0x01U; rep[1] = 0x00U; rep[2] = 0x5EU; rep[3] = 0x01U; rep[4] = 0x02U; rep[5] = 0x03U;
+        rep[6] = 0x02U; rep[11] = 0x55U; rep[12] = 0x08U; rep[13] = 0x00U;
+        rep[14] = 0x45U; rep[17] = 28U; rep[22] = 1U; rep[23] = 2U;
+        rep[26] = 10U; rep[27] = 0U; rep[28] = 1U; rep[29] = 55U;
+        memcpy(rep + 30, grp1, 4U);
+        ic = inet_csum16(rep + 14, 20U);
+        rep[24] = (uint8_t)(ic >> 8); rep[25] = (uint8_t)(ic & 0xFFU);
+        rep[34] = 0x16U; memcpy(rep + 38, grp1, 4U);
+        gc = inet_csum16(rep + 34, 8U);
+        rep[36] = (uint8_t)(gc >> 8); rep[37] = (uint8_t)(gc & 0xFFU);
+        CHECK(fsa_host_input_frame(st, now + 20, rep, 42U) == FSA_OK, "peer Report suppress rx");
+        now += 500;
+        (void)fsa_host_tick(st, now);
+        CHECK(cap.count == 2, "Report suppressed: no extra Report transmitted after timer");
+    }
+
+    /* Join grp2 then Leave -> emits IGMPv2 Leave 0x17 to 224.0.0.2 (01:00:5e:00:00:02) */
+    m2 = fsa_host_mcast_join(st, now, grp2);
+    CHECK(m2 >= 0 && cap.count == 3, "mcast_join grp2");
+    CHECK(fsa_host_mcast_leave(st, now + 5, m2) == FSA_OK, "mcast_leave grp2");
+    CHECK(cap.count == 4 && cap.frames[3][23] == 2U && cap.frames[3][34] == 0x17U &&
+          cap.frames[3][30] == 224U && cap.frames[3][33] == 2U &&
+          cap.frames[3][0] == 0x01U && cap.frames[3][5] == 0x02U,
+          "IGMPv2 Leave Group 0x17 sent to 224.0.0.2");
+
+    /* Part B: 4-entry Static LPM Routing (/16, /24, /32) */
+    {
+        static const uint8_t mac_def[6] = {0xAA, 0x00, 0x00, 0x00, 0x00, 0x01};
+        static const uint8_t mac_spec[6] = {0xAA, 0x00, 0x00, 0x00, 0x00, 0x99};
+        static const uint8_t mac_host[6] = {0xAA, 0x00, 0x00, 0x00, 0x00, 0x77};
+        const uint8_t *gws[3] = {gw_def, gw_spec, gw_host};
+        const uint8_t *gmacs[3] = {mac_def, mac_spec, mac_host};
+        for (int g = 0; g < 3; g++) {
+            uint8_t arp[42];
+            memset(arp, 0, sizeof(arp));
+            memcpy(arp, dut_mac, 6U); memcpy(arp + 6, gmacs[g], 6U);
+            arp[12] = 0x08U; arp[13] = 0x06U;
+            arp[15] = 1U; arp[16] = 0x08U; arp[18] = 6U; arp[19] = 4U; arp[21] = 2U;
+            memcpy(arp + 22, gmacs[g], 6U); memcpy(arp + 28, gws[g], 4U);
+            memcpy(arp + 32, dut_mac, 6U); memcpy(arp + 38, dut_ip, 4U);
+            CHECK(fsa_host_input_frame(st, now + 10, arp, 42U) == FSA_OK, "seed gw ARP");
+        }
+        static const uint8_t net16[4] = {198, 51, 0, 0}, mask16[4] = {255, 255, 0, 0};
+        static const uint8_t net24[4] = {198, 51, 100, 0}, mask24[4] = {255, 255, 255, 0};
+        static const uint8_t host32[4] = {198, 51, 100, 42}, mask32[4] = {255, 255, 255, 255};
+        static const uint8_t dst_43[4] = {198, 51, 100, 43};
+        static const uint8_t dst_200[4] = {198, 51, 200, 1};
+        CHECK(fsa_host_add_route(st, now, net16, mask16, gw_def, 16U) == FSA_OK, "add /16 route");
+        CHECK(fsa_host_add_route(st, now, net24, mask24, gw_spec, 24U) == FSA_OK, "add /24 route");
+        CHECK(fsa_host_add_route(st, now, host32, mask32, gw_host, 32U) == FSA_OK, "add /32 route");
+
+        u_tx = fsa_host_udp_open(st);
+        CHECK(fsa_host_udp_bind(st, now, u_tx, dut_ip, 5050U) == FSA_OK, "udp bind lpm");
+        int base_cnt = cap.count;
+        CHECK(fsa_host_udp_sendto(st, now, u_tx, dut_ip, host32, 9999U, (const uint8_t *)"R32", 3U) == FSA_OK, "tx /32");
+        CHECK(fsa_host_udp_sendto(st, now, u_tx, dut_ip, dst_43, 9999U, (const uint8_t *)"R24", 3U) == FSA_OK, "tx /24");
+        CHECK(fsa_host_udp_sendto(st, now, u_tx, dut_ip, dst_200, 9999U, (const uint8_t *)"R16", 3U) == FSA_OK, "tx /16");
+        CHECK(cap.count == base_cnt + 3, "3 routed frames emitted");
+        CHECK(memcmp(cap.frames[base_cnt + 0], mac_host, 6U) == 0, "/32 route chose gw_host");
+        CHECK(memcmp(cap.frames[base_cnt + 1], mac_spec, 6U) == 0, "/24 route chose gw_spec");
+        CHECK(memcmp(cap.frames[base_cnt + 2], mac_def, 6U) == 0, "/16 route chose gw_def");
+    }
+
+    fsa_host_destroy(st, now + 20);
+    return 0;
+}
+
 int main(void) {
     struct {
         const char *name;
@@ -1017,6 +1317,8 @@ int main(void) {
         {"tcp_multi_mib_bulk_integrity", test_tcp_multi_mib_bulk_integrity},
         {"dhcp_dora_and_dns_resolution", test_dhcp_dora_and_dns_resolution},
         {"socket_wrapper_api", test_socket_wrapper_api},
+        {"tcp_newreno_wscale_ts_sack_2ooo", test_tcp_newreno_wscale_ts_sack_2ooo},
+        {"ipv4_multicast_igmpv2_and_lpm_routes", test_ipv4_multicast_igmpv2_and_lpm_routes},
 #if !FSA_HOST_NO_SYS
         {"posix_multithreaded_actor", test_posix_multithreaded_actor},
 #endif

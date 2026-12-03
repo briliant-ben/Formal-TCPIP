@@ -2,6 +2,8 @@
 #ifndef FSA_ARP_H
 #define FSA_ARP_H
 
+#include "tcpip_config.h"
+
 #ifndef FSA_RUNTIME_SHARED
 #define FSA_RUNTIME_SHARED 1
 #endif
@@ -10,8 +12,12 @@
 #endif
 #include "fsa_lib_runtime.h"
 
+#ifndef FSA_ARP_BYTE_CAP
 #define FSA_ARP_BYTE_CAP 1536U
+#endif
+#ifndef FSA_ARP_STEP_SCRATCH_BYTES
 #define FSA_ARP_STEP_SCRATCH_BYTES 4096U
+#endif
 #define FSA_ARP_NUM_STATES 3
 #define FSA_ARP_NUM_SCALAR_VARS 1
 #define FSA_ARP_NUM_BYTE_VARS 5
@@ -85,37 +91,48 @@ enum {
     FSA_ARP_BVAR_PENDING_PKT = 4,
 };
 
+#ifndef FSA_ARP_BVAR_IP_CAP
+#define FSA_ARP_BVAR_IP_CAP 4U
+#endif
+#ifndef FSA_ARP_BVAR_MAC_CAP
+#define FSA_ARP_BVAR_MAC_CAP 6U
+#endif
+#ifndef FSA_ARP_BVAR_SRC_IP_CAP
+#define FSA_ARP_BVAR_SRC_IP_CAP 4U
+#endif
+#ifndef FSA_ARP_BVAR_SRC_MAC_CAP
+#define FSA_ARP_BVAR_SRC_MAC_CAP 6U
+#endif
+#ifndef FSA_ARP_BVAR_PENDING_PKT_CAP
+#define FSA_ARP_BVAR_PENDING_PKT_CAP 1500U
+#endif
+#define FSA_ARP_BVAR_OFF_0 0U
+#define FSA_ARP_BVAR_OFF_1 (FSA_ARP_BVAR_OFF_0 + FSA_ARP_BVAR_IP_CAP)
+#define FSA_ARP_BVAR_OFF_2 (FSA_ARP_BVAR_OFF_1 + FSA_ARP_BVAR_MAC_CAP)
+#define FSA_ARP_BVAR_OFF_3 (FSA_ARP_BVAR_OFF_2 + FSA_ARP_BVAR_SRC_IP_CAP)
+#define FSA_ARP_BVAR_OFF_4 (FSA_ARP_BVAR_OFF_3 + FSA_ARP_BVAR_SRC_MAC_CAP)
+#define FSA_ARP_BYTE_POOL_BYTES (FSA_ARP_BVAR_OFF_4 + FSA_ARP_BVAR_PENDING_PKT_CAP)
+
 typedef struct fsa_arp_machine {
     int state;
     int64_t now_ms;
     int64_t v[1];
     uint16_t blen[5];
-    uint8_t bpool[1520];
+    uint8_t bpool[FSA_ARP_BYTE_POOL_BYTES];
     int64_t due[2];
     uint8_t active[2];
 } fsa_arp_machine_t;
 
-#define FSA_ARP_BYTE_POOL_BYTES 1520U
-#define FSA_ARP_BVAR_OFF_0 0U
-#define FSA_ARP_BVAR_CAP_0 4U
-#define FSA_ARP_BVAR_OFF_1 4U
-#define FSA_ARP_BVAR_CAP_1 6U
-#define FSA_ARP_BVAR_OFF_2 10U
-#define FSA_ARP_BVAR_CAP_2 4U
-#define FSA_ARP_BVAR_OFF_3 14U
-#define FSA_ARP_BVAR_CAP_3 6U
-#define FSA_ARP_BVAR_OFF_4 20U
-#define FSA_ARP_BVAR_CAP_4 1500U
 static inline uint8_t *fsa_arp_bvar_ptr(fsa_arp_machine_t *m, int bi) {
-    static const uint32_t offs[5] = { 0U, 4U, 10U, 14U, 20U };
+    static const uint32_t offs[5] = { FSA_ARP_BVAR_OFF_0, FSA_ARP_BVAR_OFF_1, FSA_ARP_BVAR_OFF_2, FSA_ARP_BVAR_OFF_3, FSA_ARP_BVAR_OFF_4 };
     return m->bpool + offs[bi];
 }
 static inline const uint8_t *fsa_arp_bvar_cptr(const fsa_arp_machine_t *m, int bi) {
-    static const uint32_t offs[5] = { 0U, 4U, 10U, 14U, 20U };
+    static const uint32_t offs[5] = { FSA_ARP_BVAR_OFF_0, FSA_ARP_BVAR_OFF_1, FSA_ARP_BVAR_OFF_2, FSA_ARP_BVAR_OFF_3, FSA_ARP_BVAR_OFF_4 };
     return m->bpool + offs[bi];
 }
 static inline uint16_t fsa_arp_bvar_cap(int bi) {
-    static const uint16_t caps[5] = { 4U, 6U, 4U, 6U, 1500U };
+    static const uint16_t caps[5] = { (uint16_t)FSA_ARP_BVAR_IP_CAP, (uint16_t)FSA_ARP_BVAR_MAC_CAP, (uint16_t)FSA_ARP_BVAR_SRC_IP_CAP, (uint16_t)FSA_ARP_BVAR_SRC_MAC_CAP, (uint16_t)FSA_ARP_BVAR_PENDING_PKT_CAP };
     return caps[bi];
 }
 

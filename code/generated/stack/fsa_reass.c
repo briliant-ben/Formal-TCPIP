@@ -259,9 +259,9 @@ static int fsa_reass_act_blk_0(fsa_reass_machine_t *m, const fsa_val_t *ev, fsa_
     const fsa_rt_ctx_t *rt = ec->rt;
     (void)m; (void)ev; (void)ec; (void)rt;
     m->active[0] = 0U;
-    fsa_rt_assign(rt, m->bpool, &m->blen[0], 4U, fsa_slice_make(NULL, 0U));
+    fsa_rt_assign(rt, m->bpool, &m->blen[0], (uint16_t)FSA_REASS_BVAR_SRC_IP_CAP, fsa_slice_make(NULL, 0U));
     if (*rt->err) return 0;
-    fsa_rt_assign(rt, (m->bpool + FSA_REASS_BVAR_OFF_1), &m->blen[1], 4U, fsa_slice_make(NULL, 0U));
+    fsa_rt_assign(rt, (m->bpool + FSA_REASS_BVAR_OFF_1), &m->blen[1], (uint16_t)FSA_REASS_BVAR_DST_IP_CAP, fsa_slice_make(NULL, 0U));
     if (*rt->err) return 0;
     m->v[0] = INT64_C(0);
     m->v[1] = INT64_C(0);
@@ -272,13 +272,13 @@ static int fsa_reass_act_blk_0(fsa_reass_machine_t *m, const fsa_val_t *ev, fsa_
     m->v[6] = INT64_C(0);
     m->v[7] = 0;
     m->v[8] = INT64_C(0);
-    fsa_rt_assign(rt, (m->bpool + FSA_REASS_BVAR_OFF_2), &m->blen[2], 60U, fsa_slice_make(NULL, 0U));
+    fsa_rt_assign(rt, (m->bpool + FSA_REASS_BVAR_OFF_2), &m->blen[2], (uint16_t)FSA_REASS_BVAR_HDR_CAP, fsa_slice_make(NULL, 0U));
     if (*rt->err) return 0;
-    fsa_rt_assign(rt, (m->bpool + FSA_REASS_BVAR_OFF_3), &m->blen[3], 1500U, fsa_slice_make(NULL, 0U));
+    fsa_rt_assign(rt, (m->bpool + FSA_REASS_BVAR_OFF_3), &m->blen[3], (uint16_t)FSA_REASS_BVAR_F0_CAP, fsa_slice_make(NULL, 0U));
     if (*rt->err) return 0;
-    fsa_rt_assign(rt, (m->bpool + FSA_REASS_BVAR_OFF_4), &m->blen[4], 1500U, fsa_slice_make(NULL, 0U));
+    fsa_rt_assign(rt, (m->bpool + FSA_REASS_BVAR_OFF_4), &m->blen[4], (uint16_t)FSA_REASS_BVAR_F1_CAP, fsa_slice_make(NULL, 0U));
     if (*rt->err) return 0;
-    fsa_rt_assign(rt, (m->bpool + FSA_REASS_BVAR_OFF_5), &m->blen[5], 1500U, fsa_slice_make(NULL, 0U));
+    fsa_rt_assign(rt, (m->bpool + FSA_REASS_BVAR_OFF_5), &m->blen[5], (uint16_t)FSA_REASS_BVAR_F2_CAP, fsa_slice_make(NULL, 0U));
     if (*rt->err) return 0;
     return *rt->err == FSA_OK;
 }
@@ -293,19 +293,19 @@ static int fsa_reass_run_action(fsa_reass_machine_t *m, const fsa_val_t *ev, int
     (void)ec;
     switch (aidx) {
         case 0: {
-            fsa_rt_assign(rt, m->bpool, &m->blen[0], 4U, fsa_rt_slice(rt, ev[0].bytes, INT64_C(0), INT64_C(4)));
+            fsa_rt_assign(rt, m->bpool, &m->blen[0], (uint16_t)FSA_REASS_BVAR_SRC_IP_CAP, fsa_rt_slice(rt, ev[0].bytes, INT64_C(0), INT64_C(4)));
             if (*rt->err) return 0;
-            fsa_rt_assign(rt, (m->bpool + FSA_REASS_BVAR_OFF_1), &m->blen[1], 4U, fsa_rt_slice(rt, ev[1].bytes, INT64_C(0), INT64_C(4)));
+            fsa_rt_assign(rt, (m->bpool + FSA_REASS_BVAR_OFF_1), &m->blen[1], (uint16_t)FSA_REASS_BVAR_DST_IP_CAP, fsa_rt_slice(rt, ev[1].bytes, INT64_C(0), INT64_C(4)));
             if (*rt->err) return 0;
             m->v[0] = ev[2].i64;
             m->v[1] = ev[3].i64;
-            fsa_rt_assign(rt, (m->bpool + FSA_REASS_BVAR_OFF_2), &m->blen[2], 60U, ((ev[4].i64 == INT64_C(0)) ? fsa_rt_slice(rt, ev[6].bytes, INT64_C(0), INT64_C(60)) : fsa_slice_make(NULL, 0U)));
+            fsa_rt_assign(rt, (m->bpool + FSA_REASS_BVAR_OFF_2), &m->blen[2], (uint16_t)FSA_REASS_BVAR_HDR_CAP, ((ev[4].i64 == INT64_C(0)) ? fsa_rt_slice(rt, ev[6].bytes, INT64_C(0), INT64_C(60)) : fsa_slice_make(NULL, 0U)));
             if (*rt->err) return 0;
-            fsa_rt_assign(rt, (m->bpool + FSA_REASS_BVAR_OFF_3), &m->blen[3], 1500U, ((ev[4].i64 == INT64_C(0)) ? fsa_reass_expr_3(m, ev, rt) : fsa_slice_make(NULL, 0U)));
+            fsa_rt_assign(rt, (m->bpool + FSA_REASS_BVAR_OFF_3), &m->blen[3], (uint16_t)FSA_REASS_BVAR_F0_CAP, ((ev[4].i64 == INT64_C(0)) ? fsa_reass_expr_3(m, ev, rt) : fsa_slice_make(NULL, 0U)));
             if (*rt->err) return 0;
             m->v[2] = fsa_reass_expr_0(m, ev, rt);
             if (*rt->err) return 0;
-            fsa_rt_assign(rt, (m->bpool + FSA_REASS_BVAR_OFF_4), &m->blen[4], 1500U, ((!(ev[4].i64 <= INT64_C(0))) ? fsa_reass_expr_3(m, ev, rt) : fsa_slice_make(NULL, 0U)));
+            fsa_rt_assign(rt, (m->bpool + FSA_REASS_BVAR_OFF_4), &m->blen[4], (uint16_t)FSA_REASS_BVAR_F1_CAP, ((!(ev[4].i64 <= INT64_C(0))) ? fsa_reass_expr_3(m, ev, rt) : fsa_slice_make(NULL, 0U)));
             if (*rt->err) return 0;
             m->v[3] = ((!(ev[4].i64 <= INT64_C(0))) ? ev[4].i64 : INT64_C(0));
             m->v[4] = fsa_reass_expr_1(m, ev, rt);
@@ -331,21 +331,21 @@ static int fsa_reass_run_action(fsa_reass_machine_t *m, const fsa_val_t *ev, int
             break;
         }
         case 2: {
-            fsa_rt_assign(rt, (m->bpool + FSA_REASS_BVAR_OFF_2), &m->blen[2], 60U, fsa_reass_expr_8(m, ev, rt));
+            fsa_rt_assign(rt, (m->bpool + FSA_REASS_BVAR_OFF_2), &m->blen[2], (uint16_t)FSA_REASS_BVAR_HDR_CAP, fsa_reass_expr_8(m, ev, rt));
             if (*rt->err) return 0;
-            fsa_rt_assign(rt, (m->bpool + FSA_REASS_BVAR_OFF_5), &m->blen[5], 1500U, fsa_reass_expr_21(m, ev, rt));
+            fsa_rt_assign(rt, (m->bpool + FSA_REASS_BVAR_OFF_5), &m->blen[5], (uint16_t)FSA_REASS_BVAR_F2_CAP, fsa_reass_expr_21(m, ev, rt));
             if (*rt->err) return 0;
             m->v[5] = fsa_reass_expr_20(m, ev, rt);
             if (*rt->err) return 0;
             m->v[6] = fsa_reass_expr_2(m, ev, rt);
             if (*rt->err) return 0;
-            fsa_rt_assign(rt, (m->bpool + FSA_REASS_BVAR_OFF_4), &m->blen[4], 1500U, fsa_reass_expr_14(m, ev, rt));
+            fsa_rt_assign(rt, (m->bpool + FSA_REASS_BVAR_OFF_4), &m->blen[4], (uint16_t)FSA_REASS_BVAR_F1_CAP, fsa_reass_expr_14(m, ev, rt));
             if (*rt->err) return 0;
             m->v[3] = fsa_reass_expr_13(m, ev, rt);
             if (*rt->err) return 0;
             m->v[4] = fsa_reass_expr_1(m, ev, rt);
             if (*rt->err) return 0;
-            fsa_rt_assign(rt, (m->bpool + FSA_REASS_BVAR_OFF_3), &m->blen[3], 1500U, fsa_reass_expr_9(m, ev, rt));
+            fsa_rt_assign(rt, (m->bpool + FSA_REASS_BVAR_OFF_3), &m->blen[3], (uint16_t)FSA_REASS_BVAR_F0_CAP, fsa_reass_expr_9(m, ev, rt));
             if (*rt->err) return 0;
             m->v[2] = fsa_reass_expr_0(m, ev, rt);
             if (*rt->err) return 0;

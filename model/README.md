@@ -1,8 +1,8 @@
 # Model
 
-## 10-Module Generated TCP/IPv4 Stack (`tcpip-stack-system.json`)
+## 11-Module Generated TCP/IPv4 Stack (`tcpip-stack-system.json`)
 [tcpip-stack-system.json](tcpip-stack-system.json) (`schema: fsa-system-v1`) composes
-10 self-contained Protocol IR `0.6` state machines generated deterministically by
+11 self-contained Protocol IR `0.6` state machines generated deterministically by
 `code/author_models.py`:
 
 - **Software Architecture (`arch/`)**:
@@ -16,10 +16,12 @@
   [udp_endpoint.json](stack/udp_endpoint.json),
   [tcp_connection.json](stack/tcp_connection.json),
   [dhcpv4_client.json](stack/dhcpv4_client.json),
-  [dns_resolver.json](stack/dns_resolver.json)
+  [dns_resolver.json](stack/dns_resolver.json),
+  [igmpv2_host.json](stack/igmpv2_host.json)
 
-All byte parsing, packet serialization, RFC 1071 checksums, sliding-window arithmetic,
-and timer transitions are expressed purely in declarative IR.
+All byte parsing, packet serialization, RFC 1071 checksums, TCP option scanning,
+sliding-window & congestion arithmetic, LPM route selection, and timer transitions
+are expressed purely in declarative IR.
 
 ## Preserved v1 Minimal Prototype (`ipv4-endpoint-virtual-link.json`)
 [ipv4-endpoint-virtual-link.json](ipv4-endpoint-virtual-link.json) (`SHA256`:

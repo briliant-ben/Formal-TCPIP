@@ -9,7 +9,9 @@
 
 #define TCPIP_SOCK_STREAM 1
 #define TCPIP_SOCK_DGRAM  2
-#define TCPIP_SOCK_MAX_FDS 28
+#ifndef TCPIP_SOCK_MAX_FDS
+#define TCPIP_SOCK_MAX_FDS (TCPIP_STACK_CAP_TCP_CONNECTION + TCPIP_STACK_CAP_UDP_ENDPOINT)
+#endif
 
 typedef struct tcpip_sockaddr {
     uint8_t ip[4];

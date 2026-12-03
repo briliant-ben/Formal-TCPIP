@@ -1,0 +1,1240 @@
+{
+  "ir_version": "0.6",
+  "semantics": "flat-efsm-atomic-ordered-v1",
+  "protocol": "igmpv2-host",
+  "scope": {
+    "terminal_states": [],
+    "excluded": [
+      "IGMPv3 source-specific multicast"
+    ]
+  },
+  "states": [
+    "NON_MEMBER",
+    "DELAYING_MEMBER",
+    "IDLE_MEMBER"
+  ],
+  "initial_state": "NON_MEMBER",
+  "requirements": {
+    "L3.IGMP2": {
+      "source": "spec/stack/l3-igmpv2.md",
+      "interpretation": "RFC 2236 IGMPv2 host membership"
+    }
+  },
+  "variables": {
+    "slot_id": {
+      "type": "int",
+      "initial": 0
+    },
+    "group_ip": {
+      "type": "bytes",
+      "initial": [
+        0,
+        0,
+        0,
+        0
+      ]
+    },
+    "local_ip": {
+      "type": "bytes",
+      "initial": [
+        0,
+        0,
+        0,
+        0
+      ]
+    },
+    "last_reporter": {
+      "type": "bool",
+      "initial": false
+    }
+  },
+  "events": {
+    "app.join": {
+      "origin": "application",
+      "fields": {
+        "slot_id": "int",
+        "local_ip": "bytes",
+        "group_ip": "bytes"
+      }
+    },
+    "app.leave": {
+      "origin": "application",
+      "fields": {}
+    },
+    "igmp.rx": {
+      "origin": "network",
+      "fields": {
+        "msg_type": "int",
+        "max_resp_ds": "int",
+        "group_ip": "bytes"
+      }
+    },
+    "tmr.report": {
+      "origin": "timer",
+      "fields": {}
+    }
+  },
+  "messages": {
+    "tx_ip": {
+      "fields": {
+        "src_ip": "bytes",
+        "dst_ip": "bytes",
+        "proto": "int",
+        "payload": "bytes"
+      }
+    },
+    "mcast_sync": {
+      "fields": {
+        "slot": "int",
+        "active": "int",
+        "group_ip": "bytes"
+      }
+    }
+  },
+  "timers": {
+    "report_timer": {
+      "event": "tmr.report"
+    }
+  },
+  "transitions": [
+    {
+      "id": "IGMP.JOIN_NEW",
+      "from": "NON_MEMBER",
+      "to": "DELAYING_MEMBER",
+      "event": "app.join",
+      "guard": {
+        "op": "and",
+        "args": [
+          {
+            "op": "and",
+            "args": [
+              {
+                "op": "and",
+                "args": [
+                  {
+                    "op": "and",
+                    "args": [
+                      {
+                        "op": "and",
+                        "args": [
+                          {
+                            "op": "ge",
+                            "args": [
+                              {
+                                "event": "slot_id"
+                              },
+                              0
+                            ]
+                          },
+                          {
+                            "op": "le",
+                            "args": [
+                              {
+                                "event": "slot_id"
+                              },
+                              3
+                            ]
+                          }
+                        ]
+                      },
+                      {
+                        "op": "eq",
+                        "args": [
+                          {
+                            "op": "bytes_len",
+                            "args": [
+                              {
+                                "event": "local_ip"
+                              }
+                            ]
+                          },
+                          4
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "op": "eq",
+                    "args": [
+                      {
+                        "op": "bytes_len",
+                        "args": [
+                          {
+                            "event": "group_ip"
+                          }
+                        ]
+                      },
+                      4
+                    ]
+                  }
+                ]
+              },
+              {
+                "op": "ge",
+                "args": [
+                  {
+                    "op": "bytes_at_or_zero",
+                    "args": [
+                      {
+                        "event": "group_ip"
+                      },
+                      0
+                    ]
+                  },
+                  224
+                ]
+              }
+            ]
+          },
+          {
+            "op": "le",
+            "args": [
+              {
+                "op": "bytes_at_or_zero",
+                "args": [
+                  {
+                    "event": "group_ip"
+                  },
+                  0
+                ]
+              },
+              239
+            ]
+          }
+        ]
+      },
+      "actions": [
+        {
+          "set": {
+            "var": "slot_id",
+            "value": {
+              "event": "slot_id"
+            }
+          }
+        },
+        {
+          "set": {
+            "var": "local_ip",
+            "value": {
+              "op": "bytes_slice",
+              "args": [
+                {
+                  "event": "local_ip"
+                },
+                0,
+                4
+              ]
+            }
+          }
+        },
+        {
+          "set": {
+            "var": "group_ip",
+            "value": {
+              "op": "bytes_slice",
+              "args": [
+                {
+                  "event": "group_ip"
+                },
+                0,
+                4
+              ]
+            }
+          }
+        },
+        {
+          "set": {
+            "var": "last_reporter",
+            "value": true
+          }
+        },
+        {
+          "emit": {
+            "message": "mcast_sync",
+            "fields": {
+              "slot": {
+                "var": "slot_id"
+              },
+              "active": 1,
+              "group_ip": {
+                "var": "group_ip"
+              }
+            }
+          }
+        },
+        {
+          "emit": {
+            "message": "tx_ip",
+            "fields": {
+              "src_ip": {
+                "var": "local_ip"
+              },
+              "dst_ip": {
+                "var": "group_ip"
+              },
+              "proto": 2,
+              "payload": {
+                "op": "bytes_concat",
+                "args": [
+                  {
+                    "op": "bytes_concat",
+                    "args": [
+                      {
+                        "op": "bytes_concat",
+                        "args": [
+                          {
+                            "op": "bytes_pack8_mod",
+                            "args": [
+                              22
+                            ]
+                          },
+                          {
+                            "op": "bytes_pack8_mod",
+                            "args": [
+                              0
+                            ]
+                          }
+                        ]
+                      },
+                      {
+                        "op": "bytes_pack16be_mod",
+                        "args": [
+                          {
+                            "op": "bytes_internet_checksum16",
+                            "args": [
+                              {
+                                "op": "bytes_concat",
+                                "args": [
+                                  {
+                                    "op": "bytes_concat",
+                                    "args": [
+                                      {
+                                        "op": "bytes_concat",
+                                        "args": [
+                                          {
+                                            "op": "bytes_pack8_mod",
+                                            "args": [
+                                              22
+                                            ]
+                                          },
+                                          {
+                                            "op": "bytes_pack8_mod",
+                                            "args": [
+                                              0
+                                            ]
+                                          }
+                                        ]
+                                      },
+                                      {
+                                        "bytes": [
+                                          0,
+                                          0
+                                        ]
+                                      }
+                                    ]
+                                  },
+                                  {
+                                    "var": "group_ip"
+                                  }
+                                ]
+                              }
+                            ]
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "var": "group_ip"
+                  }
+                ]
+              }
+            }
+          }
+        },
+        {
+          "arm": {
+            "timer": "report_timer",
+            "delay_ms": 200
+          }
+        }
+      ],
+      "requirements": [
+        "L3.IGMP2"
+      ]
+    },
+    {
+      "id": "IGMP.LEAVE_DEL_SEND",
+      "from": "DELAYING_MEMBER",
+      "to": "NON_MEMBER",
+      "event": "app.leave",
+      "guard": {
+        "var": "last_reporter"
+      },
+      "actions": [
+        {
+          "cancel": "report_timer"
+        },
+        {
+          "emit": {
+            "message": "mcast_sync",
+            "fields": {
+              "slot": {
+                "var": "slot_id"
+              },
+              "active": 0,
+              "group_ip": {
+                "bytes": [
+                  0,
+                  0,
+                  0,
+                  0
+                ]
+              }
+            }
+          }
+        },
+        {
+          "emit": {
+            "message": "tx_ip",
+            "fields": {
+              "src_ip": {
+                "var": "local_ip"
+              },
+              "dst_ip": {
+                "bytes": [
+                  224,
+                  0,
+                  0,
+                  2
+                ]
+              },
+              "proto": 2,
+              "payload": {
+                "op": "bytes_concat",
+                "args": [
+                  {
+                    "op": "bytes_concat",
+                    "args": [
+                      {
+                        "op": "bytes_concat",
+                        "args": [
+                          {
+                            "op": "bytes_pack8_mod",
+                            "args": [
+                              23
+                            ]
+                          },
+                          {
+                            "op": "bytes_pack8_mod",
+                            "args": [
+                              0
+                            ]
+                          }
+                        ]
+                      },
+                      {
+                        "op": "bytes_pack16be_mod",
+                        "args": [
+                          {
+                            "op": "bytes_internet_checksum16",
+                            "args": [
+                              {
+                                "op": "bytes_concat",
+                                "args": [
+                                  {
+                                    "op": "bytes_concat",
+                                    "args": [
+                                      {
+                                        "op": "bytes_concat",
+                                        "args": [
+                                          {
+                                            "op": "bytes_pack8_mod",
+                                            "args": [
+                                              23
+                                            ]
+                                          },
+                                          {
+                                            "op": "bytes_pack8_mod",
+                                            "args": [
+                                              0
+                                            ]
+                                          }
+                                        ]
+                                      },
+                                      {
+                                        "bytes": [
+                                          0,
+                                          0
+                                        ]
+                                      }
+                                    ]
+                                  },
+                                  {
+                                    "var": "group_ip"
+                                  }
+                                ]
+                              }
+                            ]
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "var": "group_ip"
+                  }
+                ]
+              }
+            }
+          }
+        },
+        {
+          "set": {
+            "var": "group_ip",
+            "value": {
+              "bytes": [
+                0,
+                0,
+                0,
+                0
+              ]
+            }
+          }
+        },
+        {
+          "set": {
+            "var": "last_reporter",
+            "value": false
+          }
+        }
+      ],
+      "requirements": [
+        "L3.IGMP2"
+      ]
+    },
+    {
+      "id": "IGMP.LEAVE_DEL_QUIET",
+      "from": "DELAYING_MEMBER",
+      "to": "NON_MEMBER",
+      "event": "app.leave",
+      "guard": {
+        "op": "not",
+        "args": [
+          {
+            "var": "last_reporter"
+          }
+        ]
+      },
+      "actions": [
+        {
+          "cancel": "report_timer"
+        },
+        {
+          "emit": {
+            "message": "mcast_sync",
+            "fields": {
+              "slot": {
+                "var": "slot_id"
+              },
+              "active": 0,
+              "group_ip": {
+                "bytes": [
+                  0,
+                  0,
+                  0,
+                  0
+                ]
+              }
+            }
+          }
+        },
+        {
+          "set": {
+            "var": "group_ip",
+            "value": {
+              "bytes": [
+                0,
+                0,
+                0,
+                0
+              ]
+            }
+          }
+        },
+        {
+          "set": {
+            "var": "last_reporter",
+            "value": false
+          }
+        }
+      ],
+      "requirements": [
+        "L3.IGMP2"
+      ]
+    },
+    {
+      "id": "IGMP.LEAVE_IDLE_SEND",
+      "from": "IDLE_MEMBER",
+      "to": "NON_MEMBER",
+      "event": "app.leave",
+      "guard": {
+        "var": "last_reporter"
+      },
+      "actions": [
+        {
+          "emit": {
+            "message": "mcast_sync",
+            "fields": {
+              "slot": {
+                "var": "slot_id"
+              },
+              "active": 0,
+              "group_ip": {
+                "bytes": [
+                  0,
+                  0,
+                  0,
+                  0
+                ]
+              }
+            }
+          }
+        },
+        {
+          "emit": {
+            "message": "tx_ip",
+            "fields": {
+              "src_ip": {
+                "var": "local_ip"
+              },
+              "dst_ip": {
+                "bytes": [
+                  224,
+                  0,
+                  0,
+                  2
+                ]
+              },
+              "proto": 2,
+              "payload": {
+                "op": "bytes_concat",
+                "args": [
+                  {
+                    "op": "bytes_concat",
+                    "args": [
+                      {
+                        "op": "bytes_concat",
+                        "args": [
+                          {
+                            "op": "bytes_pack8_mod",
+                            "args": [
+                              23
+                            ]
+                          },
+                          {
+                            "op": "bytes_pack8_mod",
+                            "args": [
+                              0
+                            ]
+                          }
+                        ]
+                      },
+                      {
+                        "op": "bytes_pack16be_mod",
+                        "args": [
+                          {
+                            "op": "bytes_internet_checksum16",
+                            "args": [
+                              {
+                                "op": "bytes_concat",
+                                "args": [
+                                  {
+                                    "op": "bytes_concat",
+                                    "args": [
+                                      {
+                                        "op": "bytes_concat",
+                                        "args": [
+                                          {
+                                            "op": "bytes_pack8_mod",
+                                            "args": [
+                                              23
+                                            ]
+                                          },
+                                          {
+                                            "op": "bytes_pack8_mod",
+                                            "args": [
+                                              0
+                                            ]
+                                          }
+                                        ]
+                                      },
+                                      {
+                                        "bytes": [
+                                          0,
+                                          0
+                                        ]
+                                      }
+                                    ]
+                                  },
+                                  {
+                                    "var": "group_ip"
+                                  }
+                                ]
+                              }
+                            ]
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "var": "group_ip"
+                  }
+                ]
+              }
+            }
+          }
+        },
+        {
+          "set": {
+            "var": "group_ip",
+            "value": {
+              "bytes": [
+                0,
+                0,
+                0,
+                0
+              ]
+            }
+          }
+        },
+        {
+          "set": {
+            "var": "last_reporter",
+            "value": false
+          }
+        }
+      ],
+      "requirements": [
+        "L3.IGMP2"
+      ]
+    },
+    {
+      "id": "IGMP.LEAVE_IDLE_QUIET",
+      "from": "IDLE_MEMBER",
+      "to": "NON_MEMBER",
+      "event": "app.leave",
+      "guard": {
+        "op": "not",
+        "args": [
+          {
+            "var": "last_reporter"
+          }
+        ]
+      },
+      "actions": [
+        {
+          "emit": {
+            "message": "mcast_sync",
+            "fields": {
+              "slot": {
+                "var": "slot_id"
+              },
+              "active": 0,
+              "group_ip": {
+                "bytes": [
+                  0,
+                  0,
+                  0,
+                  0
+                ]
+              }
+            }
+          }
+        },
+        {
+          "set": {
+            "var": "group_ip",
+            "value": {
+              "bytes": [
+                0,
+                0,
+                0,
+                0
+              ]
+            }
+          }
+        },
+        {
+          "set": {
+            "var": "last_reporter",
+            "value": false
+          }
+        }
+      ],
+      "requirements": [
+        "L3.IGMP2"
+      ]
+    },
+    {
+      "id": "IGMP.LEAVE_NON",
+      "from": "NON_MEMBER",
+      "to": "NON_MEMBER",
+      "event": "app.leave",
+      "guard": true,
+      "actions": [],
+      "requirements": [
+        "L3.IGMP2"
+      ]
+    },
+    {
+      "id": "IGMP.RX_NON",
+      "from": "NON_MEMBER",
+      "to": "NON_MEMBER",
+      "event": "igmp.rx",
+      "guard": true,
+      "actions": [],
+      "requirements": [
+        "L3.IGMP2"
+      ]
+    },
+    {
+      "id": "IGMP.RX_QUERY_IDLE",
+      "from": "IDLE_MEMBER",
+      "to": "DELAYING_MEMBER",
+      "event": "igmp.rx",
+      "guard": {
+        "op": "and",
+        "args": [
+          {
+            "op": "eq",
+            "args": [
+              {
+                "event": "msg_type"
+              },
+              17
+            ]
+          },
+          {
+            "op": "or",
+            "args": [
+              {
+                "op": "eq",
+                "args": [
+                  {
+                    "event": "group_ip"
+                  },
+                  {
+                    "bytes": [
+                      0,
+                      0,
+                      0,
+                      0
+                    ]
+                  }
+                ]
+              },
+              {
+                "op": "eq",
+                "args": [
+                  {
+                    "event": "group_ip"
+                  },
+                  {
+                    "var": "group_ip"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "actions": [
+        {
+          "arm": {
+            "timer": "report_timer",
+            "delay_ms": {
+              "op": "mul",
+              "args": [
+                {
+                  "op": "min",
+                  "args": [
+                    50,
+                    {
+                      "op": "ite",
+                      "args": [
+                        {
+                          "op": "ge",
+                          "args": [
+                            {
+                              "event": "max_resp_ds"
+                            },
+                            1
+                          ]
+                        },
+                        {
+                          "event": "max_resp_ds"
+                        },
+                        1
+                      ]
+                    }
+                  ]
+                },
+                50
+              ]
+            }
+          }
+        }
+      ],
+      "requirements": [
+        "L3.IGMP2"
+      ]
+    },
+    {
+      "id": "IGMP.RX_OTHER_IDLE",
+      "from": "IDLE_MEMBER",
+      "to": "IDLE_MEMBER",
+      "event": "igmp.rx",
+      "guard": {
+        "op": "not",
+        "args": [
+          {
+            "op": "and",
+            "args": [
+              {
+                "op": "eq",
+                "args": [
+                  {
+                    "event": "msg_type"
+                  },
+                  17
+                ]
+              },
+              {
+                "op": "or",
+                "args": [
+                  {
+                    "op": "eq",
+                    "args": [
+                      {
+                        "event": "group_ip"
+                      },
+                      {
+                        "bytes": [
+                          0,
+                          0,
+                          0,
+                          0
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "op": "eq",
+                    "args": [
+                      {
+                        "event": "group_ip"
+                      },
+                      {
+                        "var": "group_ip"
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "actions": [],
+      "requirements": [
+        "L3.IGMP2"
+      ]
+    },
+    {
+      "id": "IGMP.RX_REPORT_SUPPRESS",
+      "from": "DELAYING_MEMBER",
+      "to": "IDLE_MEMBER",
+      "event": "igmp.rx",
+      "guard": {
+        "op": "and",
+        "args": [
+          {
+            "op": "eq",
+            "args": [
+              {
+                "event": "msg_type"
+              },
+              22
+            ]
+          },
+          {
+            "op": "eq",
+            "args": [
+              {
+                "event": "group_ip"
+              },
+              {
+                "var": "group_ip"
+              }
+            ]
+          }
+        ]
+      },
+      "actions": [
+        {
+          "cancel": "report_timer"
+        },
+        {
+          "set": {
+            "var": "last_reporter",
+            "value": false
+          }
+        }
+      ],
+      "requirements": [
+        "L3.IGMP2"
+      ]
+    },
+    {
+      "id": "IGMP.RX_OTHER_DELAY",
+      "from": "DELAYING_MEMBER",
+      "to": "DELAYING_MEMBER",
+      "event": "igmp.rx",
+      "guard": {
+        "op": "not",
+        "args": [
+          {
+            "op": "and",
+            "args": [
+              {
+                "op": "eq",
+                "args": [
+                  {
+                    "event": "msg_type"
+                  },
+                  22
+                ]
+              },
+              {
+                "op": "eq",
+                "args": [
+                  {
+                    "event": "group_ip"
+                  },
+                  {
+                    "var": "group_ip"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "actions": [],
+      "requirements": [
+        "L3.IGMP2"
+      ]
+    },
+    {
+      "id": "IGMP.TMR_REPORT",
+      "from": "DELAYING_MEMBER",
+      "to": "IDLE_MEMBER",
+      "event": "tmr.report",
+      "guard": true,
+      "actions": [
+        {
+          "set": {
+            "var": "last_reporter",
+            "value": true
+          }
+        },
+        {
+          "emit": {
+            "message": "tx_ip",
+            "fields": {
+              "src_ip": {
+                "var": "local_ip"
+              },
+              "dst_ip": {
+                "var": "group_ip"
+              },
+              "proto": 2,
+              "payload": {
+                "op": "bytes_concat",
+                "args": [
+                  {
+                    "op": "bytes_concat",
+                    "args": [
+                      {
+                        "op": "bytes_concat",
+                        "args": [
+                          {
+                            "op": "bytes_pack8_mod",
+                            "args": [
+                              22
+                            ]
+                          },
+                          {
+                            "op": "bytes_pack8_mod",
+                            "args": [
+                              0
+                            ]
+                          }
+                        ]
+                      },
+                      {
+                        "op": "bytes_pack16be_mod",
+                        "args": [
+                          {
+                            "op": "bytes_internet_checksum16",
+                            "args": [
+                              {
+                                "op": "bytes_concat",
+                                "args": [
+                                  {
+                                    "op": "bytes_concat",
+                                    "args": [
+                                      {
+                                        "op": "bytes_concat",
+                                        "args": [
+                                          {
+                                            "op": "bytes_pack8_mod",
+                                            "args": [
+                                              22
+                                            ]
+                                          },
+                                          {
+                                            "op": "bytes_pack8_mod",
+                                            "args": [
+                                              0
+                                            ]
+                                          }
+                                        ]
+                                      },
+                                      {
+                                        "bytes": [
+                                          0,
+                                          0
+                                        ]
+                                      }
+                                    ]
+                                  },
+                                  {
+                                    "var": "group_ip"
+                                  }
+                                ]
+                              }
+                            ]
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "var": "group_ip"
+                  }
+                ]
+              }
+            }
+          }
+        }
+      ],
+      "requirements": [
+        "L3.IGMP2"
+      ]
+    },
+    {
+      "id": "IGMP.TMR_NOOP_IDLE",
+      "from": "IDLE_MEMBER",
+      "to": "IDLE_MEMBER",
+      "event": "tmr.report",
+      "guard": true,
+      "actions": [],
+      "requirements": [
+        "L3.IGMP2"
+      ]
+    },
+    {
+      "id": "IGMP.TMR_NOOP_NON",
+      "from": "NON_MEMBER",
+      "to": "NON_MEMBER",
+      "event": "tmr.report",
+      "guard": true,
+      "actions": [],
+      "requirements": [
+        "L3.IGMP2"
+      ]
+    }
+  ],
+  "invariants": [
+    {
+      "id": "IGMP.LEN",
+      "assert": {
+        "op": "and",
+        "args": [
+          {
+            "op": "and",
+            "args": [
+              {
+                "op": "and",
+                "args": [
+                  {
+                    "op": "eq",
+                    "args": [
+                      {
+                        "op": "bytes_len",
+                        "args": [
+                          {
+                            "var": "group_ip"
+                          }
+                        ]
+                      },
+                      4
+                    ]
+                  },
+                  {
+                    "op": "eq",
+                    "args": [
+                      {
+                        "op": "bytes_len",
+                        "args": [
+                          {
+                            "var": "local_ip"
+                          }
+                        ]
+                      },
+                      4
+                    ]
+                  }
+                ]
+              },
+              {
+                "op": "ge",
+                "args": [
+                  {
+                    "var": "slot_id"
+                  },
+                  0
+                ]
+              }
+            ]
+          },
+          {
+            "op": "le",
+            "args": [
+              {
+                "var": "slot_id"
+              },
+              3
+            ]
+          }
+        ]
+      },
+      "requirements": [
+        "L3.IGMP2"
+      ]
+    }
+  ]
+}

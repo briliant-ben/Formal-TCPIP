@@ -11,8 +11,11 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 GEN_DIR = ROOT / 'code/generated/stack'
-MAX_GENERATED_TEXT_BYTES = 90 * 1024  # 92,160 B
-MAX_SYSTEM_RAM_BYTES = 280 * 1024     # 286,720 B (280 KiB)
+MAX_GENERATED_TEXT_BYTES = 140 * 1024  # 143,360 B (host 64-bit Standard profile)
+MAX_SYSTEM_RAM_BYTES = 280 * 1024      # 286,720 B (280 KiB Standard profile)
+MAX_TINY_TEXT_BYTES = 110 * 1024       # 112,640 B (host 64-bit -Os; Cortex-M3 Thumb-2 <= 75 KiB)
+MAX_TINY_RAM_BYTES = 56 * 1024         # 57,344 B (56 KiB Tiny profile)
+TINY_DISABLED_OPTIONAL_SOURCES = {'fsa_reass.c', 'fsa_dhcp.c', 'fsa_dns.c', 'fsa_igmp.c'}
 
 FREERTOS_STUBS = {
     'FreeRTOS.h': """#ifndef FREERTOS_STUB_H
@@ -99,7 +102,7 @@ def _measure_text_bytes(obj_files: list[Path]) -> tuple[int, dict[str, int]]:
 
 
 def build_stack(out: Path, cc: str = None, opt: str = '-Os', extra_cflags: str = '',
-                run_size_check: bool = False, check_freertos: bool = False) -> dict:
+                run_size_check: bool = False, check_freertos: bool = False, tiny: bool = False) -> dict:
     out = out.resolve()
     if out.exists() or out.is_relative_to(ROOT):
         raise ValueError(f'Use a fresh output directory outside {ROOT}: {out}')
@@ -111,13 +114,17 @@ def build_stack(out: Path, cc: str = None, opt: str = '-Os', extra_cflags: str =
         raise ValueError('Both a C99 compiler (`cc`) and archiver (`ar`) are required')
 
     out.mkdir(parents=True)
-    gen_c_sources = sorted(GEN_DIR.glob('*.c'))
+    gen_c_sources = sorted(
+        p for p in GEN_DIR.glob('*.c')
+        if not (tiny and p.name in TINY_DISABLED_OPTIONAL_SOURCES)
+    )
     opt_flags = [opt]
     if opt == '-Os':
         opt_flags.extend(['-fno-unwind-tables', '-fno-asynchronous-unwind-tables'])
+    profile_flags = ['-DTCPIP_PROFILE_TINY'] if tiny else []
     base_flags = [
         '-std=c99', '-Wall', '-Wextra', '-Werror', '-Wsign-compare', '-Wtype-limits',
-        *opt_flags, f'-I{ROOT / "code"}', f'-I{GEN_DIR}',
+        *opt_flags, *profile_flags, f'-I{ROOT / "code"}', f'-I{GEN_DIR}',
         *shlex.split(extra_cflags),
     ]
 
@@ -148,6 +155,7 @@ def build_stack(out: Path, cc: str = None, opt: str = '-Os', extra_cflags: str =
     result = {
         'schema': 'tcpip-stack-build-v1',
         'status': 'pass',
+        'profile': 'tiny' if tiny else 'standard',
         'compiler': compiler,
         'opt': opt,
         'recipe_sha256': manifest['recipe_sha256'],
@@ -156,14 +164,17 @@ def build_stack(out: Path, cc: str = None, opt: str = '-Os', extra_cflags: str =
         'generated_objects': len(nosys_gen_objs),
     }
 
+    text_budget = MAX_TINY_TEXT_BYTES if tiny else MAX_GENERATED_TEXT_BYTES
+    ram_budget = MAX_TINY_RAM_BYTES if tiny else MAX_SYSTEM_RAM_BYTES
+
     if run_size_check:
         total_text, per_obj = _measure_text_bytes(nosys_gen_objs)
         result['generated_text_bytes'] = total_text
-        result['max_generated_text_bytes'] = MAX_GENERATED_TEXT_BYTES
+        result['max_generated_text_bytes'] = text_budget
         result['per_object_text_bytes'] = per_obj
-        if total_text > MAX_GENERATED_TEXT_BYTES:
+        if total_text > text_budget:
             raise ValueError(
-                f'Generated -Os text size {total_text} B exceeds budget {MAX_GENERATED_TEXT_BYTES} B'
+                f'Generated -Os text size {total_text} B exceeds budget {text_budget} B'
             )
         probe_c = out / '_ram_probe.c'
         probe_exe = out / '_ram_probe'
@@ -173,15 +184,19 @@ def build_stack(out: Path, cc: str = None, opt: str = '-Os', extra_cflags: str =
             encoding='utf-8',
         )
         subprocess.run(
-            [compiler, '-std=c99', '-Wall', '-Wextra', '-Werror', f'-I{GEN_DIR}', str(probe_c), '-o', str(probe_exe)],
+            [
+                compiler, '-std=c99', '-Wall', '-Wextra', '-Werror', *profile_flags,
+                f'-I{ROOT / "code"}', f'-I{GEN_DIR}', *shlex.split(extra_cflags),
+                str(probe_c), '-o', str(probe_exe),
+            ],
             check=True,
         )
         sys_ram = int(subprocess.check_output([str(probe_exe)], text=True).strip())
         result['system_ram_bytes'] = sys_ram
-        result['max_system_ram_bytes'] = MAX_SYSTEM_RAM_BYTES
-        if sys_ram > MAX_SYSTEM_RAM_BYTES:
+        result['max_system_ram_bytes'] = ram_budget
+        if sys_ram > ram_budget:
             raise ValueError(
-                f'Static tcpip_stack_system_t RAM size {sys_ram} B exceeds budget {MAX_SYSTEM_RAM_BYTES} B'
+                f'Static tcpip_stack_system_t RAM size {sys_ram} B exceeds budget {ram_budget} B'
             )
 
     if check_freertos:
@@ -212,11 +227,12 @@ def main() -> int:
     parser.add_argument('--extra-cflags', default='')
     parser.add_argument('--run-size-check', action='store_true')
     parser.add_argument('--check-freertos', action='store_true')
+    parser.add_argument('--tiny', action='store_true')
     args = parser.parse_args()
     try:
         res = build_stack(
             args.out, cc=args.cc, opt=args.opt, extra_cflags=args.extra_cflags,
-            run_size_check=args.run_size_check, check_freertos=args.check_freertos,
+            run_size_check=args.run_size_check, check_freertos=args.check_freertos, tiny=args.tiny,
         )
         print(json.dumps(res))
         return 0

@@ -2,6 +2,8 @@
 #ifndef FSA_UDP_H
 #define FSA_UDP_H
 
+#include "tcpip_config.h"
+
 #ifndef FSA_RUNTIME_SHARED
 #define FSA_RUNTIME_SHARED 1
 #endif
@@ -10,8 +12,12 @@
 #endif
 #include "fsa_lib_runtime.h"
 
+#ifndef FSA_UDP_BYTE_CAP
 #define FSA_UDP_BYTE_CAP 2048U
+#endif
+#ifndef FSA_UDP_STEP_SCRATCH_BYTES
 #define FSA_UDP_STEP_SCRATCH_BYTES 8192U
+#endif
 #define FSA_UDP_NUM_STATES 3
 #define FSA_UDP_NUM_SCALAR_VARS 2
 #define FSA_UDP_NUM_BYTE_VARS 2
@@ -79,29 +85,34 @@ enum {
     FSA_UDP_BVAR_REMOTE_IP = 1,
 };
 
+#ifndef FSA_UDP_BVAR_LOCAL_IP_CAP
+#define FSA_UDP_BVAR_LOCAL_IP_CAP 4U
+#endif
+#ifndef FSA_UDP_BVAR_REMOTE_IP_CAP
+#define FSA_UDP_BVAR_REMOTE_IP_CAP 4U
+#endif
+#define FSA_UDP_BVAR_OFF_0 0U
+#define FSA_UDP_BVAR_OFF_1 (FSA_UDP_BVAR_OFF_0 + FSA_UDP_BVAR_LOCAL_IP_CAP)
+#define FSA_UDP_BYTE_POOL_BYTES (FSA_UDP_BVAR_OFF_1 + FSA_UDP_BVAR_REMOTE_IP_CAP)
+
 typedef struct fsa_udp_machine {
     int state;
     int64_t now_ms;
     int64_t v[2];
     uint16_t blen[2];
-    uint8_t bpool[8];
+    uint8_t bpool[FSA_UDP_BYTE_POOL_BYTES];
 } fsa_udp_machine_t;
 
-#define FSA_UDP_BYTE_POOL_BYTES 8U
-#define FSA_UDP_BVAR_OFF_0 0U
-#define FSA_UDP_BVAR_CAP_0 4U
-#define FSA_UDP_BVAR_OFF_1 4U
-#define FSA_UDP_BVAR_CAP_1 4U
 static inline uint8_t *fsa_udp_bvar_ptr(fsa_udp_machine_t *m, int bi) {
-    static const uint32_t offs[2] = { 0U, 4U };
+    static const uint32_t offs[2] = { FSA_UDP_BVAR_OFF_0, FSA_UDP_BVAR_OFF_1 };
     return m->bpool + offs[bi];
 }
 static inline const uint8_t *fsa_udp_bvar_cptr(const fsa_udp_machine_t *m, int bi) {
-    static const uint32_t offs[2] = { 0U, 4U };
+    static const uint32_t offs[2] = { FSA_UDP_BVAR_OFF_0, FSA_UDP_BVAR_OFF_1 };
     return m->bpool + offs[bi];
 }
 static inline uint16_t fsa_udp_bvar_cap(int bi) {
-    static const uint16_t caps[2] = { 4U, 4U };
+    static const uint16_t caps[2] = { (uint16_t)FSA_UDP_BVAR_LOCAL_IP_CAP, (uint16_t)FSA_UDP_BVAR_REMOTE_IP_CAP };
     return caps[bi];
 }
 

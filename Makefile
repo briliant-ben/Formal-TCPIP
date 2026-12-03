@@ -1,5 +1,5 @@
 .DEFAULT_GOAL := help
-.PHONY: help run live formal demo test stack-build stack-test stack-asan stack-tsan stack-fuzz stack-demo stack-bench stack-tap stack-composition stack-regen stack-formal clean
+.PHONY: help run live formal demo test stack-build stack-tiny stack-cortex-m stack-test stack-asan stack-tsan stack-fuzz stack-demo stack-bench stack-tap stack-composition stack-regen stack-formal clean
 
 PYTHON ?= python3
 LEAN ?= lean
@@ -25,9 +25,11 @@ help:
 	@echo "  make formal FRAMEWORK=../Formal-Spec-Agent LEAN=$(LEAN) OUT=/tmp/tcpip-lean-proof"
 	@echo "  make demo"
 	@echo ""
-	@echo "10-module generated C99 TCP/IPv4 stack targets (out-of-tree OUT=$(OUT)):"
-	@echo "  make stack-build  OUT=/tmp/tcpip-stack-out"
-	@echo "  make stack-test   OUT=/tmp/tcpip-stack-out"
+	@echo "11-module generated C99 TCP/IPv4 stack targets (out-of-tree OUT=$(OUT)):"
+	@echo "  make stack-build    OUT=/tmp/tcpip-stack-out"
+	@echo "  make stack-tiny     OUT=/tmp/tcpip-stack-out"
+	@echo "  make stack-cortex-m OUT=/tmp/tcpip-stack-out"
+	@echo "  make stack-test     OUT=/tmp/tcpip-stack-out"
 	@echo "  make stack-asan   OUT=/tmp/tcpip-stack-out"
 	@echo "  make stack-tsan   OUT=/tmp/tcpip-stack-out"
 	@echo "  make stack-fuzz   OUT=/tmp/tcpip-stack-out"
@@ -59,6 +61,14 @@ test:
 stack-build:
 	rm -rf "$(OUT)/build"
 	$(PYTHON) code/build_stack.py --cc "$(CC)" --out "$(OUT)/build" --run-size-check --check-freertos
+
+stack-tiny:
+	rm -rf "$(OUT)/tiny"
+	$(PYTHON) code/build_stack.py --cc "$(CC)" --out "$(OUT)/tiny" --tiny --run-size-check --check-freertos
+
+stack-cortex-m:
+	rm -rf "$(OUT)/cm3"
+	$(PYTHON) demo/cortex_m_check.py --out "$(OUT)/cm3"
 
 stack-test:
 	rm -rf "$(OUT)/test-fast" "$(OUT)/test-strict"
