@@ -431,13 +431,14 @@ int64_t fsa_reass_next_due_ms(const fsa_reass_machine_t *m) {
 
 static int fsa_reass_advance_one(fsa_reass_machine_t *m, int64_t at_ms, fsa_reass_emit_fn on_emit, void *ctx, int *last_rule_out, const fsa_rt_ctx_t *rt) {
     if (at_ms < m->now_ms) { *rt->err = FSA_ERR_NONMONOTONIC; return -1; }
+    static const fsa_val_t zero_ev[8] = {0};
     if (!m->active[0] || m->due[0] > at_ms) {
         m->now_ms = at_ms;
         return 0;
     }
     m->now_ms = m->due[0];
     rt->arena->used = 0U;
-    if (!fsa_reass_fire(m, fsa_reass_timer_events[0], NULL, 0, on_emit, ctx, last_rule_out, rt)) return -1;
+    if (!fsa_reass_fire(m, fsa_reass_timer_events[0], zero_ev, 0, on_emit, ctx, last_rule_out, rt)) return -1;
     return 1;
 }
 

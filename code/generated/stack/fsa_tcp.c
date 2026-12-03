@@ -2223,6 +2223,7 @@ int64_t fsa_tcp_next_due_ms(const fsa_tcp_machine_t *m) {
 
 static int fsa_tcp_advance_one(fsa_tcp_machine_t *m, int64_t at_ms, fsa_tcp_emit_fn on_emit, void *ctx, int *last_rule_out, const fsa_rt_ctx_t *rt) {
     if (at_ms < m->now_ms) { *rt->err = FSA_ERR_NONMONOTONIC; return -1; }
+    static const fsa_val_t zero_ev[21] = {0};
     int next = -1;
     for (int i = 0; i < 4; i++) {
         if (m->active[i] && (next < 0 || m->due[i] < m->due[next] ||
@@ -2234,7 +2235,7 @@ static int fsa_tcp_advance_one(fsa_tcp_machine_t *m, int64_t at_ms, fsa_tcp_emit
     }
     m->now_ms = m->due[next];
     rt->arena->used = 0U;
-    if (!fsa_tcp_fire(m, fsa_tcp_timer_events[next], NULL, next, on_emit, ctx, last_rule_out, rt)) return -1;
+    if (!fsa_tcp_fire(m, fsa_tcp_timer_events[next], zero_ev, next, on_emit, ctx, last_rule_out, rt)) return -1;
     return 1;
 }
 

@@ -110,8 +110,12 @@ def main() -> int:
         capture_output=True,
         text=True,
         timeout=30,
-        check=True,
+        check=False,
     )
+    if qres.returncode != 0:
+        raise RuntimeError(
+            f"QEMU exited {qres.returncode}:\nstdout:\n{qres.stdout}\nstderr:\n{qres.stderr}"
+        )
     if "PASS: cortex_m3 bare-metal selftest ok" not in qres.stdout:
         raise RuntimeError(f"QEMU output missing expected PASS marker:\n{qres.stdout}\n{qres.stderr}")
 

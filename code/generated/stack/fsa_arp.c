@@ -420,6 +420,7 @@ int64_t fsa_arp_next_due_ms(const fsa_arp_machine_t *m) {
 
 static int fsa_arp_advance_one(fsa_arp_machine_t *m, int64_t at_ms, fsa_arp_emit_fn on_emit, void *ctx, int *last_rule_out, const fsa_rt_ctx_t *rt) {
     if (at_ms < m->now_ms) { *rt->err = FSA_ERR_NONMONOTONIC; return -1; }
+    static const fsa_val_t zero_ev[4] = {0};
     int next = -1;
     for (int i = 0; i < 2; i++) {
         if (m->active[i] && (next < 0 || m->due[i] < m->due[next] ||
@@ -431,7 +432,7 @@ static int fsa_arp_advance_one(fsa_arp_machine_t *m, int64_t at_ms, fsa_arp_emit
     }
     m->now_ms = m->due[next];
     rt->arena->used = 0U;
-    if (!fsa_arp_fire(m, fsa_arp_timer_events[next], NULL, next, on_emit, ctx, last_rule_out, rt)) return -1;
+    if (!fsa_arp_fire(m, fsa_arp_timer_events[next], zero_ev, next, on_emit, ctx, last_rule_out, rt)) return -1;
     return 1;
 }
 

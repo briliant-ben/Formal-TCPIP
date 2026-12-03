@@ -5,11 +5,11 @@
 [generated/stack/](generated/stack/) is generated directly from
 `model/tcpip-stack-system.json` and the 11 IR `0.6` models via `Formal-Spec-Agent`
 `system-codegen` (`fsa-system-v1` + `c99-lib-v1`), pinned in
-[stack_framework.json](stack_framework.json) (`d7c8a040df64d6b84d43de8daad0425c5f7971e0`):
+[stack_framework.json](stack_framework.json) (`f8a61a860a019999d87e857dc6efa05fce8d93b0`):
 
 - [tcpip_config.h](tcpip_config.h): compile-time profile header (`TCPIP_PROFILE_TINY` vs Standard) overriding slot capacities, per-byte-variable capacities, `bus_pool` size, and optional module toggles (`ipv4_reass`, `dhcpv4_client`, `dns_resolver`, `igmpv2_host`).
 - `fsa_lib_runtime.h` + `tcpip_stack.{h,c}`: shared runtime primitives, shared circular `bus_pool`, per-variable packed byte storage, slot allocators, and software-architecture hooks (`284,960 B` / `278.28 KiB` Standard and `47,320 B` / `46.21 KiB` Tiny `tcpip_stack_system_t` RAM).
-- `fsa_{sys_port,frame_pool,stack_actor,eth_ip,arp,reass,udp,tcp,dhcp,dns,igmp}.{h,c}`: generated C99 state machines (`107,219 B` arm64 / `123,974 B` x86_64 Standard; `83,870 B` arm64 / `96,409 B` x86_64 Tiny `-Os` `.text`).
+- `fsa_{sys_port,frame_pool,stack_actor,eth_ip,arp,reass,udp,tcp,dhcp,dns,igmp}.{h,c}`: generated C99 state machines (`108,607 B` / `106.06 KiB` arm64 Standard, `84,686 B` / `82.70 KiB` arm64 Tiny `-Os` `.text`; host x86_64/arm64 budgets `<= 140 KiB` / `<= 110 KiB`).
 - [host_runtime.h](host_runtime.h) & [host_runtime.c](host_runtime.c): thin protocol-agnostic OS/wire/PCAP/Linux-TAP adapter supporting `FSA_HOST_NO_SYS=1`, POSIX `pthread` actor mode (`FSA_HOST_NO_SYS=0`), and `FSA_HOST_FREERTOS`.
 - [tcpip_sock.h](tcpip_sock.h) & [tcpip_sock.c](tcpip_sock.c): thin BSD/POSIX-style socket facade (`tcpip_socket`, `tcpip_bind`, `tcpip_listen`, `tcpip_accept`, `tcpip_connect`, `tcpip_send`, `tcpip_recv`, `tcpip_sendto`, `tcpip_recvfrom`, `tcpip_close`, `tcpip_resolve`) over `fsa_host_stack_t`.
 

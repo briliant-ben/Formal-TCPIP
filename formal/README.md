@@ -3,7 +3,7 @@
 ## 1. 11-Module Generated Stack (`formal/stack/`)
 
 [stack/framework.json](stack/framework.json) pins `Formal-Spec-Agent` commit
-`d7c8a040df64d6b84d43de8daad0425c5f7971e0` and Lean `4.35.0` across all 11
+`f8a61a860a019999d87e857dc6efa05fce8d93b0` and Lean `4.35.0` across all 11
 modules in `model/{arch,stack}/` (`263` raw firings, `157` conflict groups).
 In addition to the per-module Lean proofs, [stack/verify_system_composition.py](stack/verify_system_composition.py) statically validates system routes, field types, `byte_var_caps`, optional profile toggles, `architecture_hooks`, entrypoints, and strict event-message DAG acyclicity (`60` nodes, `70` edges, max path depth `11`, `0` cycles).
 

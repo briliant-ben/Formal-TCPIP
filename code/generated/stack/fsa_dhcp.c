@@ -517,13 +517,14 @@ int64_t fsa_dhcp_next_due_ms(const fsa_dhcp_machine_t *m) {
 
 static int fsa_dhcp_advance_one(fsa_dhcp_machine_t *m, int64_t at_ms, fsa_dhcp_emit_fn on_emit, void *ctx, int *last_rule_out, const fsa_rt_ctx_t *rt) {
     if (at_ms < m->now_ms) { *rt->err = FSA_ERR_NONMONOTONIC; return -1; }
+    static const fsa_val_t zero_ev[2] = {0};
     if (!m->active[0] || m->due[0] > at_ms) {
         m->now_ms = at_ms;
         return 0;
     }
     m->now_ms = m->due[0];
     rt->arena->used = 0U;
-    if (!fsa_dhcp_fire(m, fsa_dhcp_timer_events[0], NULL, 0, on_emit, ctx, last_rule_out, rt)) return -1;
+    if (!fsa_dhcp_fire(m, fsa_dhcp_timer_events[0], zero_ev, 0, on_emit, ctx, last_rule_out, rt)) return -1;
     return 1;
 }
 

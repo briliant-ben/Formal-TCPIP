@@ -128,7 +128,6 @@ int main(void) {
     static const uint8_t mask[4] = {255, 255, 255, 0};
     static const uint8_t dut_mac[6] = {0x02, 0x00, 0x00, 0x00, 0x88, 0x02};
     static const uint8_t peer_mac[6] = {0x02, 0x00, 0x00, 0x00, 0x88, 0x01};
-    static const uint8_t zero4[4] = {0, 0, 0, 0};
 
     CHECK(sizeof(g_sys) <= 56U * 1024U, "Tiny system exceeds 56 KiB RAM budget");
     CHECK(tcpip_stack_init(&g_sys, on_out, NULL) == FSA_OK, "stack_init");
@@ -163,7 +162,7 @@ int main(void) {
           memcmp(g_last_tx + 42, "cm3-ping", 8U) == 0, "icmp reply");
 
     /* 3. UDP bind + RX + echo TX */
-    CHECK(tcpip_stack_udp_bind(&g_sys, 130, 0, zero4, 4U, 7007) == FSA_OK, "udp bind");
+    CHECK(tcpip_stack_udp_bind(&g_sys, 130, 0, NULL, 0U, 7007) == FSA_OK, "udp bind");
     memset(pkt, 0, sizeof(pkt));
     wr_be16(pkt + 34, 40001U);
     wr_be16(pkt + 36, 7007U);
@@ -178,7 +177,7 @@ int main(void) {
     CHECK(g_tx_count == 3U && g_last_tx_len == 48U && memcmp(g_last_tx + 42, "ok-cm3", 6U) == 0, "udp reply");
 
     /* 4. TCP listen + 3-way handshake + echo + close */
-    CHECK(tcpip_stack_tcp_listen(&g_sys, 150, 0, zero4, 4U, 8080) == FSA_OK, "tcp listen");
+    CHECK(tcpip_stack_tcp_listen(&g_sys, 150, 0, NULL, 0U, 8080) == FSA_OK, "tcp listen");
     uint32_t peer_seq = UINT32_C(0x20001000);
     memset(pkt, 0, sizeof(pkt));
     wr_be16(pkt + 34, 50001U);
@@ -194,7 +193,19 @@ int main(void) {
     uint32_t dut_iss = rd_be32(g_last_tx + 38);
     peer_seq += 1U;
 
-    /* Peer sends ACK + "tcpCM3!" */
+    /* Peer completes 3-way handshake with pure ACK (SYN_RCVD -> ESTABLISHED). */
+    memset(pkt, 0, sizeof(pkt));
+    wr_be16(pkt + 34, 50001U);
+    wr_be16(pkt + 36, 8080U);
+    wr_be32(pkt + 38, peer_seq);
+    wr_be32(pkt + 42, dut_iss + 1U);
+    pkt[34 + 12] = 0x50U; pkt[34 + 13] = 0x10U; /* ACK */
+    wr_be16(pkt + 34 + 14, 8192U);
+    fill_tcp_csum(peer_ip, dut_ip, pkt + 34, 20U);
+    fill_eth_ipv4(pkt, 40U, 6U, peer_ip, dut_ip);
+    CHECK(tcpip_stack_rx_frame(&g_sys, 165, pkt, 54U) == FSA_OK, "tcp ack3 rx");
+
+    /* Peer sends PSH+ACK + "tcpCM3!" */
     memset(pkt, 0, sizeof(pkt));
     wr_be16(pkt + 34, 50001U);
     wr_be16(pkt + 36, 8080U);
@@ -209,9 +220,8 @@ int main(void) {
     CHECK(g_tcp_rx_len == 7U && memcmp(g_tcp_rx, "tcpCM3!", 7U) == 0, "tcp rx data");
 
     static const uint8_t tcp_rsp[7] = {'C', 'M', '3', '_', 'A', 'C', 'K'};
-    CHECK(tcpip_stack_tcp_send(&g_sys, 180, g_tcp_child, tcp_rsp, 7U) == FSA_OK, "tcp send");
     uint32_t tx_before = g_tx_count;
-    CHECK(tcpip_stack_tcp_pump(&g_sys, 181, g_tcp_child) == FSA_OK, "tcp pump");
+    CHECK(tcpip_stack_tcp_send(&g_sys, 180, g_tcp_child, tcp_rsp, 7U) == FSA_OK, "tcp send");
     CHECK(g_tx_count > tx_before, "tcp data tx");
     uint8_t doff = (uint8_t)(((g_last_tx[34 + 12] >> 4) & 0x0FU) * 4U);
     CHECK(g_last_tx_len >= (uint16_t)(34U + doff + 7U) &&

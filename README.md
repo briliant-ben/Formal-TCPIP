@@ -34,10 +34,10 @@ Two compile-time profiles are configured via [code/tcpip_config.h](code/tcpip_co
 
 | Profile / Target | Generated `-Os` `.text` | Static `tcpip_stack_system_t` RAM |
 |---|---:|---:|
-| Standard (Apple Clang arm64, 12 objects) | **`107,219 B` (`104.71 KiB`)** | **`284,960 B` (`278.28 KiB`)** |
-| Standard (Clang x86_64, 12 objects) | **`123,974 B` (`121.07 KiB`)** | `<= 280 KiB` |
-| Tiny (Apple Clang arm64, 8 objects) | **`83,870 B` (`81.90 KiB`)** | **`47,320 B` (`46.21 KiB`)** |
-| Tiny (Clang x86_64, 8 objects) | **`96,409 B` (`94.15 KiB`)** | `<= 56 KiB` |
+| Standard (Apple Clang arm64, 12 objects) | **`108,607 B` (`106.06 KiB`)** | **`284,960 B` (`278.28 KiB`)** |
+| Standard (Clang x86_64, 12 objects) | `<= 140 KiB` | `<= 280 KiB` |
+| Tiny (Apple Clang arm64, 8 objects) | **`84,686 B` (`82.70 KiB`)** | **`47,320 B` (`46.21 KiB`)** |
+| Tiny (Clang x86_64, 8 objects) | `<= 110 KiB` | `<= 56 KiB` |
 
 ### `-O2` Throughput (`make stack-bench`)
 
@@ -114,7 +114,7 @@ make stack-formal FRAMEWORK=../Formal-Spec-Agent LEAN=/path/to/lean OUT=/tmp/tcp
 
 ## Formal Verification Summary
 
-Every module under `model/arch/` and `model/stack/` passes `Formal-Spec-Agent`'s `lean-timed-check` under Lean `4.35.0` (pinned to commit `d7c8a040df64d6b84d43de8daad0425c5f7971e0`) with **zero `sorry`** and standard Lean axioms only (`propext`, `Classical.choice`, `Quot.sound`), and [verify_system_composition.py](formal/stack/verify_system_composition.py) proves the cross-module route graph acyclic (`cycles: []`, bounded `drain_bus` depth `<= 11`):
+Every module under `model/arch/` and `model/stack/` passes `Formal-Spec-Agent`'s `lean-timed-check` under Lean `4.35.0` (pinned to commit `f8a61a860a019999d87e857dc6efa05fce8d93b0`) with **zero `sorry`** and standard Lean axioms only (`propext`, `Classical.choice`, `Quot.sound`), and [verify_system_composition.py](formal/stack/verify_system_composition.py) proves the cross-module route graph acyclic (`cycles: []`, bounded `drain_bus` depth `<= 11`):
 
 | Layer | Module | Generated Prefix | States | Raw Firings | Conflict Groups |
 |---|---|---|---:|---:|---:|

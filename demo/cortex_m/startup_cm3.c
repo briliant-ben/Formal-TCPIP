@@ -25,9 +25,14 @@ void cm3_puts(const char *s) {
 
 static void semihost_exit(int rc) {
     /* ARM semihosting SYS_EXIT (0x18): 0x20026 = ADP_Stopped_ApplicationExit, 1 = failure. */
-    register uint32_t r0 __asm__("r0") = 0x18U;
-    register uint32_t r1 __asm__("r1") = (rc == 0) ? UINT32_C(0x20026) : UINT32_C(1);
-    __asm__ volatile("bkpt #0xAB" : : "r"(r0), "r"(r1) : "memory");
+    uint32_t reason = (rc == 0) ? UINT32_C(0x20026) : UINT32_C(1);
+    __asm__ volatile(
+        "mov r1, %0\n\t"
+        "mov r0, #0x18\n\t"
+        "bkpt #0xAB"
+        :
+        : "r"(reason)
+        : "r0", "r1", "memory");
     for (;;) {
         __asm__ volatile("wfi");
     }
