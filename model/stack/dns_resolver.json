@@ -5,7 +5,6 @@
   "scope": {
     "terminal_states": [],
     "excluded": [
-      "AAAA",
       "CNAME recursion"
     ]
   },
@@ -18,13 +17,17 @@
   "requirements": {
     "CTRL.DNS": {
       "source": "spec/stack/ctrl-dhcp-dns.md",
-      "interpretation": "RFC 1035 DNS A stub resolver"
+      "interpretation": "RFC 1035/3596 dual-stack DNS A/AAAA stub resolver"
     }
   },
   "variables": {
     "txid": {
       "type": "int",
       "initial": 0
+    },
+    "qtype": {
+      "type": "int",
+      "initial": 1
     },
     "retries": {
       "type": "int",
@@ -73,7 +76,8 @@
         "src_ip": "bytes",
         "server_ip": "bytes",
         "qname_wire": "bytes",
-        "txid": "int"
+        "txid": "int",
+        "qtype": "int"
       }
     },
     "dns.rx": {
@@ -143,85 +147,167 @@
                         "op": "and",
                         "args": [
                           {
-                            "op": "eq",
+                            "op": "and",
                             "args": [
                               {
-                                "op": "bytes_len",
+                                "op": "and",
                                 "args": [
                                   {
-                                    "event": "src_ip"
+                                    "op": "and",
+                                    "args": [
+                                      {
+                                        "op": "or",
+                                        "args": [
+                                          {
+                                            "op": "eq",
+                                            "args": [
+                                              {
+                                                "op": "bytes_len",
+                                                "args": [
+                                                  {
+                                                    "event": "src_ip"
+                                                  }
+                                                ]
+                                              },
+                                              4
+                                            ]
+                                          },
+                                          {
+                                            "op": "eq",
+                                            "args": [
+                                              {
+                                                "op": "bytes_len",
+                                                "args": [
+                                                  {
+                                                    "event": "src_ip"
+                                                  }
+                                                ]
+                                              },
+                                              16
+                                            ]
+                                          }
+                                        ]
+                                      },
+                                      {
+                                        "op": "eq",
+                                        "args": [
+                                          {
+                                            "op": "bytes_len",
+                                            "args": [
+                                              {
+                                                "event": "src_ip"
+                                              }
+                                            ]
+                                          },
+                                          {
+                                            "op": "bytes_len",
+                                            "args": [
+                                              {
+                                                "event": "server_ip"
+                                              }
+                                            ]
+                                          }
+                                        ]
+                                      }
+                                    ]
+                                  },
+                                  {
+                                    "op": "ge",
+                                    "args": [
+                                      {
+                                        "op": "bytes_len",
+                                        "args": [
+                                          {
+                                            "event": "qname_wire"
+                                          }
+                                        ]
+                                      },
+                                      2
+                                    ]
                                   }
                                 ]
                               },
-                              4
+                              {
+                                "op": "le",
+                                "args": [
+                                  {
+                                    "op": "bytes_len",
+                                    "args": [
+                                      {
+                                        "event": "qname_wire"
+                                      }
+                                    ]
+                                  },
+                                  255
+                                ]
+                              }
                             ]
                           },
                           {
-                            "op": "eq",
+                            "op": "ge",
                             "args": [
                               {
-                                "op": "bytes_len",
-                                "args": [
-                                  {
-                                    "event": "server_ip"
-                                  }
-                                ]
+                                "event": "txid"
                               },
-                              4
+                              1
                             ]
                           }
                         ]
                       },
                       {
-                        "op": "ge",
+                        "op": "le",
                         "args": [
                           {
-                            "op": "bytes_len",
-                            "args": [
-                              {
-                                "event": "qname_wire"
-                              }
-                            ]
+                            "event": "txid"
                           },
-                          2
+                          65535
                         ]
                       }
                     ]
                   },
                   {
-                    "op": "le",
+                    "op": "ge",
                     "args": [
                       {
-                        "op": "bytes_len",
-                        "args": [
-                          {
-                            "event": "qname_wire"
-                          }
-                        ]
+                        "event": "qtype"
                       },
-                      255
+                      1
                     ]
                   }
                 ]
               },
               {
-                "op": "ge",
+                "op": "le",
                 "args": [
                   {
-                    "event": "txid"
+                    "event": "qtype"
                   },
-                  1
+                  28
                 ]
               }
             ]
           },
           {
-            "op": "le",
+            "op": "or",
             "args": [
               {
-                "event": "txid"
+                "op": "eq",
+                "args": [
+                  {
+                    "event": "qtype"
+                  },
+                  1
+                ]
               },
-              65535
+              {
+                "op": "eq",
+                "args": [
+                  {
+                    "event": "qtype"
+                  },
+                  28
+                ]
+              }
             ]
           }
         ]
@@ -237,7 +323,7 @@
                   "event": "src_ip"
                 },
                 0,
-                4
+                16
               ]
             }
           }
@@ -252,7 +338,7 @@
                   "event": "server_ip"
                 },
                 0,
-                4
+                16
               ]
             }
           }
@@ -282,6 +368,14 @@
         },
         {
           "set": {
+            "var": "qtype",
+            "value": {
+              "event": "qtype"
+            }
+          }
+        },
+        {
+          "set": {
             "var": "retries",
             "value": 0
           }
@@ -303,7 +397,7 @@
                     "event": "src_ip"
                   },
                   0,
-                  4
+                  16
                 ]
               },
               "dst_ip": {
@@ -313,7 +407,7 @@
                     "event": "server_ip"
                   },
                   0,
-                  4
+                  16
                 ]
               },
               "proto": 17,
@@ -363,45 +457,56 @@
                                                 "op": "bytes_concat",
                                                 "args": [
                                                   {
-                                                    "op": "bytes_pack16be_mod",
+                                                    "op": "bytes_concat",
                                                     "args": [
                                                       {
-                                                        "event": "txid"
+                                                        "op": "bytes_pack16be_mod",
+                                                        "args": [
+                                                          {
+                                                            "event": "txid"
+                                                          }
+                                                        ]
+                                                      },
+                                                      {
+                                                        "bytes": [
+                                                          1,
+                                                          0,
+                                                          0,
+                                                          1,
+                                                          0,
+                                                          0,
+                                                          0,
+                                                          0,
+                                                          0,
+                                                          0
+                                                        ]
                                                       }
                                                     ]
                                                   },
                                                   {
-                                                    "bytes": [
-                                                      1,
+                                                    "op": "bytes_slice",
+                                                    "args": [
+                                                      {
+                                                        "event": "qname_wire"
+                                                      },
                                                       0,
-                                                      0,
-                                                      1,
-                                                      0,
-                                                      0,
-                                                      0,
-                                                      0,
-                                                      0,
-                                                      0
+                                                      255
                                                     ]
                                                   }
                                                 ]
                                               },
                                               {
-                                                "op": "bytes_slice",
+                                                "op": "bytes_pack16be_mod",
                                                 "args": [
                                                   {
-                                                    "event": "qname_wire"
-                                                  },
-                                                  0,
-                                                  255
+                                                    "event": "qtype"
+                                                  }
                                                 ]
                                               }
                                             ]
                                           },
                                           {
                                             "bytes": [
-                                              0,
-                                              1,
                                               0,
                                               1
                                             ]
@@ -447,7 +552,7 @@
                                                             "event": "src_ip"
                                                           },
                                                           0,
-                                                          4
+                                                          16
                                                         ]
                                                       },
                                                       {
@@ -457,7 +562,7 @@
                                                             "event": "server_ip"
                                                           },
                                                           0,
-                                                          4
+                                                          16
                                                         ]
                                                       }
                                                     ]
@@ -522,45 +627,56 @@
                                                                                         "op": "bytes_concat",
                                                                                         "args": [
                                                                                           {
-                                                                                            "op": "bytes_pack16be_mod",
+                                                                                            "op": "bytes_concat",
                                                                                             "args": [
                                                                                               {
-                                                                                                "event": "txid"
+                                                                                                "op": "bytes_pack16be_mod",
+                                                                                                "args": [
+                                                                                                  {
+                                                                                                    "event": "txid"
+                                                                                                  }
+                                                                                                ]
+                                                                                              },
+                                                                                              {
+                                                                                                "bytes": [
+                                                                                                  1,
+                                                                                                  0,
+                                                                                                  0,
+                                                                                                  1,
+                                                                                                  0,
+                                                                                                  0,
+                                                                                                  0,
+                                                                                                  0,
+                                                                                                  0,
+                                                                                                  0
+                                                                                                ]
                                                                                               }
                                                                                             ]
                                                                                           },
                                                                                           {
-                                                                                            "bytes": [
-                                                                                              1,
+                                                                                            "op": "bytes_slice",
+                                                                                            "args": [
+                                                                                              {
+                                                                                                "event": "qname_wire"
+                                                                                              },
                                                                                               0,
-                                                                                              0,
-                                                                                              1,
-                                                                                              0,
-                                                                                              0,
-                                                                                              0,
-                                                                                              0,
-                                                                                              0,
-                                                                                              0
+                                                                                              255
                                                                                             ]
                                                                                           }
                                                                                         ]
                                                                                       },
                                                                                       {
-                                                                                        "op": "bytes_slice",
+                                                                                        "op": "bytes_pack16be_mod",
                                                                                         "args": [
                                                                                           {
-                                                                                            "event": "qname_wire"
-                                                                                          },
-                                                                                          0,
-                                                                                          255
+                                                                                            "event": "qtype"
+                                                                                          }
                                                                                         ]
                                                                                       }
                                                                                     ]
                                                                                   },
                                                                                   {
                                                                                     "bytes": [
-                                                                                      0,
-                                                                                      1,
                                                                                       0,
                                                                                       1
                                                                                     ]
@@ -593,45 +709,56 @@
                                                                     "op": "bytes_concat",
                                                                     "args": [
                                                                       {
-                                                                        "op": "bytes_pack16be_mod",
+                                                                        "op": "bytes_concat",
                                                                         "args": [
                                                                           {
-                                                                            "event": "txid"
+                                                                            "op": "bytes_pack16be_mod",
+                                                                            "args": [
+                                                                              {
+                                                                                "event": "txid"
+                                                                              }
+                                                                            ]
+                                                                          },
+                                                                          {
+                                                                            "bytes": [
+                                                                              1,
+                                                                              0,
+                                                                              0,
+                                                                              1,
+                                                                              0,
+                                                                              0,
+                                                                              0,
+                                                                              0,
+                                                                              0,
+                                                                              0
+                                                                            ]
                                                                           }
                                                                         ]
                                                                       },
                                                                       {
-                                                                        "bytes": [
-                                                                          1,
+                                                                        "op": "bytes_slice",
+                                                                        "args": [
+                                                                          {
+                                                                            "event": "qname_wire"
+                                                                          },
                                                                           0,
-                                                                          0,
-                                                                          1,
-                                                                          0,
-                                                                          0,
-                                                                          0,
-                                                                          0,
-                                                                          0,
-                                                                          0
+                                                                          255
                                                                         ]
                                                                       }
                                                                     ]
                                                                   },
                                                                   {
-                                                                    "op": "bytes_slice",
+                                                                    "op": "bytes_pack16be_mod",
                                                                     "args": [
                                                                       {
-                                                                        "event": "qname_wire"
-                                                                      },
-                                                                      0,
-                                                                      255
+                                                                        "event": "qtype"
+                                                                      }
                                                                     ]
                                                                   }
                                                                 ]
                                                               },
                                                               {
                                                                 "bytes": [
-                                                                  0,
-                                                                  1,
                                                                   0,
                                                                   1
                                                                 ]
@@ -692,45 +819,56 @@
                                                                             "op": "bytes_concat",
                                                                             "args": [
                                                                               {
-                                                                                "op": "bytes_pack16be_mod",
+                                                                                "op": "bytes_concat",
                                                                                 "args": [
                                                                                   {
-                                                                                    "event": "txid"
+                                                                                    "op": "bytes_pack16be_mod",
+                                                                                    "args": [
+                                                                                      {
+                                                                                        "event": "txid"
+                                                                                      }
+                                                                                    ]
+                                                                                  },
+                                                                                  {
+                                                                                    "bytes": [
+                                                                                      1,
+                                                                                      0,
+                                                                                      0,
+                                                                                      1,
+                                                                                      0,
+                                                                                      0,
+                                                                                      0,
+                                                                                      0,
+                                                                                      0,
+                                                                                      0
+                                                                                    ]
                                                                                   }
                                                                                 ]
                                                                               },
                                                                               {
-                                                                                "bytes": [
-                                                                                  1,
+                                                                                "op": "bytes_slice",
+                                                                                "args": [
+                                                                                  {
+                                                                                    "event": "qname_wire"
+                                                                                  },
                                                                                   0,
-                                                                                  0,
-                                                                                  1,
-                                                                                  0,
-                                                                                  0,
-                                                                                  0,
-                                                                                  0,
-                                                                                  0,
-                                                                                  0
+                                                                                  255
                                                                                 ]
                                                                               }
                                                                             ]
                                                                           },
                                                                           {
-                                                                            "op": "bytes_slice",
+                                                                            "op": "bytes_pack16be_mod",
                                                                             "args": [
                                                                               {
-                                                                                "event": "qname_wire"
-                                                                              },
-                                                                              0,
-                                                                              255
+                                                                                "event": "qtype"
+                                                                              }
                                                                             ]
                                                                           }
                                                                         ]
                                                                       },
                                                                       {
                                                                         "bytes": [
-                                                                          0,
-                                                                          1,
                                                                           0,
                                                                           1
                                                                         ]
@@ -763,45 +901,56 @@
                                                         "op": "bytes_concat",
                                                         "args": [
                                                           {
-                                                            "op": "bytes_pack16be_mod",
+                                                            "op": "bytes_concat",
                                                             "args": [
                                                               {
-                                                                "event": "txid"
+                                                                "op": "bytes_pack16be_mod",
+                                                                "args": [
+                                                                  {
+                                                                    "event": "txid"
+                                                                  }
+                                                                ]
+                                                              },
+                                                              {
+                                                                "bytes": [
+                                                                  1,
+                                                                  0,
+                                                                  0,
+                                                                  1,
+                                                                  0,
+                                                                  0,
+                                                                  0,
+                                                                  0,
+                                                                  0,
+                                                                  0
+                                                                ]
                                                               }
                                                             ]
                                                           },
                                                           {
-                                                            "bytes": [
-                                                              1,
+                                                            "op": "bytes_slice",
+                                                            "args": [
+                                                              {
+                                                                "event": "qname_wire"
+                                                              },
                                                               0,
-                                                              0,
-                                                              1,
-                                                              0,
-                                                              0,
-                                                              0,
-                                                              0,
-                                                              0,
-                                                              0
+                                                              255
                                                             ]
                                                           }
                                                         ]
                                                       },
                                                       {
-                                                        "op": "bytes_slice",
+                                                        "op": "bytes_pack16be_mod",
                                                         "args": [
                                                           {
-                                                            "event": "qname_wire"
-                                                          },
-                                                          0,
-                                                          255
+                                                            "event": "qtype"
+                                                          }
                                                         ]
                                                       }
                                                     ]
                                                   },
                                                   {
                                                     "bytes": [
-                                                      0,
-                                                      1,
                                                       0,
                                                       1
                                                     ]
@@ -840,7 +989,7 @@
                                                         "event": "src_ip"
                                                       },
                                                       0,
-                                                      4
+                                                      16
                                                     ]
                                                   },
                                                   {
@@ -850,7 +999,7 @@
                                                         "event": "server_ip"
                                                       },
                                                       0,
-                                                      4
+                                                      16
                                                     ]
                                                   }
                                                 ]
@@ -915,45 +1064,56 @@
                                                                                     "op": "bytes_concat",
                                                                                     "args": [
                                                                                       {
-                                                                                        "op": "bytes_pack16be_mod",
+                                                                                        "op": "bytes_concat",
                                                                                         "args": [
                                                                                           {
-                                                                                            "event": "txid"
+                                                                                            "op": "bytes_pack16be_mod",
+                                                                                            "args": [
+                                                                                              {
+                                                                                                "event": "txid"
+                                                                                              }
+                                                                                            ]
+                                                                                          },
+                                                                                          {
+                                                                                            "bytes": [
+                                                                                              1,
+                                                                                              0,
+                                                                                              0,
+                                                                                              1,
+                                                                                              0,
+                                                                                              0,
+                                                                                              0,
+                                                                                              0,
+                                                                                              0,
+                                                                                              0
+                                                                                            ]
                                                                                           }
                                                                                         ]
                                                                                       },
                                                                                       {
-                                                                                        "bytes": [
-                                                                                          1,
+                                                                                        "op": "bytes_slice",
+                                                                                        "args": [
+                                                                                          {
+                                                                                            "event": "qname_wire"
+                                                                                          },
                                                                                           0,
-                                                                                          0,
-                                                                                          1,
-                                                                                          0,
-                                                                                          0,
-                                                                                          0,
-                                                                                          0,
-                                                                                          0,
-                                                                                          0
+                                                                                          255
                                                                                         ]
                                                                                       }
                                                                                     ]
                                                                                   },
                                                                                   {
-                                                                                    "op": "bytes_slice",
+                                                                                    "op": "bytes_pack16be_mod",
                                                                                     "args": [
                                                                                       {
-                                                                                        "event": "qname_wire"
-                                                                                      },
-                                                                                      0,
-                                                                                      255
+                                                                                        "event": "qtype"
+                                                                                      }
                                                                                     ]
                                                                                   }
                                                                                 ]
                                                                               },
                                                                               {
                                                                                 "bytes": [
-                                                                                  0,
-                                                                                  1,
                                                                                   0,
                                                                                   1
                                                                                 ]
@@ -986,45 +1146,56 @@
                                                                 "op": "bytes_concat",
                                                                 "args": [
                                                                   {
-                                                                    "op": "bytes_pack16be_mod",
+                                                                    "op": "bytes_concat",
                                                                     "args": [
                                                                       {
-                                                                        "event": "txid"
+                                                                        "op": "bytes_pack16be_mod",
+                                                                        "args": [
+                                                                          {
+                                                                            "event": "txid"
+                                                                          }
+                                                                        ]
+                                                                      },
+                                                                      {
+                                                                        "bytes": [
+                                                                          1,
+                                                                          0,
+                                                                          0,
+                                                                          1,
+                                                                          0,
+                                                                          0,
+                                                                          0,
+                                                                          0,
+                                                                          0,
+                                                                          0
+                                                                        ]
                                                                       }
                                                                     ]
                                                                   },
                                                                   {
-                                                                    "bytes": [
-                                                                      1,
+                                                                    "op": "bytes_slice",
+                                                                    "args": [
+                                                                      {
+                                                                        "event": "qname_wire"
+                                                                      },
                                                                       0,
-                                                                      0,
-                                                                      1,
-                                                                      0,
-                                                                      0,
-                                                                      0,
-                                                                      0,
-                                                                      0,
-                                                                      0
+                                                                      255
                                                                     ]
                                                                   }
                                                                 ]
                                                               },
                                                               {
-                                                                "op": "bytes_slice",
+                                                                "op": "bytes_pack16be_mod",
                                                                 "args": [
                                                                   {
-                                                                    "event": "qname_wire"
-                                                                  },
-                                                                  0,
-                                                                  255
+                                                                    "event": "qtype"
+                                                                  }
                                                                 ]
                                                               }
                                                             ]
                                                           },
                                                           {
                                                             "bytes": [
-                                                              0,
-                                                              1,
                                                               0,
                                                               1
                                                             ]
@@ -1085,45 +1256,56 @@
                                                                         "op": "bytes_concat",
                                                                         "args": [
                                                                           {
-                                                                            "op": "bytes_pack16be_mod",
+                                                                            "op": "bytes_concat",
                                                                             "args": [
                                                                               {
-                                                                                "event": "txid"
+                                                                                "op": "bytes_pack16be_mod",
+                                                                                "args": [
+                                                                                  {
+                                                                                    "event": "txid"
+                                                                                  }
+                                                                                ]
+                                                                              },
+                                                                              {
+                                                                                "bytes": [
+                                                                                  1,
+                                                                                  0,
+                                                                                  0,
+                                                                                  1,
+                                                                                  0,
+                                                                                  0,
+                                                                                  0,
+                                                                                  0,
+                                                                                  0,
+                                                                                  0
+                                                                                ]
                                                                               }
                                                                             ]
                                                                           },
                                                                           {
-                                                                            "bytes": [
-                                                                              1,
+                                                                            "op": "bytes_slice",
+                                                                            "args": [
+                                                                              {
+                                                                                "event": "qname_wire"
+                                                                              },
                                                                               0,
-                                                                              0,
-                                                                              1,
-                                                                              0,
-                                                                              0,
-                                                                              0,
-                                                                              0,
-                                                                              0,
-                                                                              0
+                                                                              255
                                                                             ]
                                                                           }
                                                                         ]
                                                                       },
                                                                       {
-                                                                        "op": "bytes_slice",
+                                                                        "op": "bytes_pack16be_mod",
                                                                         "args": [
                                                                           {
-                                                                            "event": "qname_wire"
-                                                                          },
-                                                                          0,
-                                                                          255
+                                                                            "event": "qtype"
+                                                                          }
                                                                         ]
                                                                       }
                                                                     ]
                                                                   },
                                                                   {
                                                                     "bytes": [
-                                                                      0,
-                                                                      1,
                                                                       0,
                                                                       1
                                                                     ]
@@ -1156,45 +1338,56 @@
                                                     "op": "bytes_concat",
                                                     "args": [
                                                       {
-                                                        "op": "bytes_pack16be_mod",
+                                                        "op": "bytes_concat",
                                                         "args": [
                                                           {
-                                                            "event": "txid"
+                                                            "op": "bytes_pack16be_mod",
+                                                            "args": [
+                                                              {
+                                                                "event": "txid"
+                                                              }
+                                                            ]
+                                                          },
+                                                          {
+                                                            "bytes": [
+                                                              1,
+                                                              0,
+                                                              0,
+                                                              1,
+                                                              0,
+                                                              0,
+                                                              0,
+                                                              0,
+                                                              0,
+                                                              0
+                                                            ]
                                                           }
                                                         ]
                                                       },
                                                       {
-                                                        "bytes": [
-                                                          1,
+                                                        "op": "bytes_slice",
+                                                        "args": [
+                                                          {
+                                                            "event": "qname_wire"
+                                                          },
                                                           0,
-                                                          0,
-                                                          1,
-                                                          0,
-                                                          0,
-                                                          0,
-                                                          0,
-                                                          0,
-                                                          0
+                                                          255
                                                         ]
                                                       }
                                                     ]
                                                   },
                                                   {
-                                                    "op": "bytes_slice",
+                                                    "op": "bytes_pack16be_mod",
                                                     "args": [
                                                       {
-                                                        "event": "qname_wire"
-                                                      },
-                                                      0,
-                                                      255
+                                                        "event": "qtype"
+                                                      }
                                                     ]
                                                   }
                                                 ]
                                               },
                                               {
                                                 "bytes": [
-                                                  0,
-                                                  1,
                                                   0,
                                                   1
                                                 ]
@@ -1223,45 +1416,56 @@
                             "op": "bytes_concat",
                             "args": [
                               {
-                                "op": "bytes_pack16be_mod",
+                                "op": "bytes_concat",
                                 "args": [
                                   {
-                                    "event": "txid"
+                                    "op": "bytes_pack16be_mod",
+                                    "args": [
+                                      {
+                                        "event": "txid"
+                                      }
+                                    ]
+                                  },
+                                  {
+                                    "bytes": [
+                                      1,
+                                      0,
+                                      0,
+                                      1,
+                                      0,
+                                      0,
+                                      0,
+                                      0,
+                                      0,
+                                      0
+                                    ]
                                   }
                                 ]
                               },
                               {
-                                "bytes": [
-                                  1,
+                                "op": "bytes_slice",
+                                "args": [
+                                  {
+                                    "event": "qname_wire"
+                                  },
                                   0,
-                                  0,
-                                  1,
-                                  0,
-                                  0,
-                                  0,
-                                  0,
-                                  0,
-                                  0
+                                  255
                                 ]
                               }
                             ]
                           },
                           {
-                            "op": "bytes_slice",
+                            "op": "bytes_pack16be_mod",
                             "args": [
                               {
-                                "event": "qname_wire"
-                              },
-                              0,
-                              255
+                                "event": "qtype"
+                              }
                             ]
                           }
                         ]
                       },
                       {
                         "bytes": [
-                          0,
-                          1,
                           0,
                           1
                         ]
@@ -1584,17 +1788,48 @@
                             "op": "add",
                             "args": [
                               {
-                                "op": "ite",
+                                "op": "add",
                                 "args": [
                                   {
-                                    "op": "ge",
+                                    "op": "ite",
                                     "args": [
                                       {
-                                        "op": "bytes_at_or_zero",
+                                        "op": "ge",
                                         "args": [
                                           {
-                                            "event": "payload"
+                                            "op": "bytes_at_or_zero",
+                                            "args": [
+                                              {
+                                                "event": "payload"
+                                              },
+                                              {
+                                                "op": "add",
+                                                "args": [
+                                                  {
+                                                    "op": "add",
+                                                    "args": [
+                                                      12,
+                                                      {
+                                                        "op": "bytes_len",
+                                                        "args": [
+                                                          {
+                                                            "var": "qname_wire"
+                                                          }
+                                                        ]
+                                                      }
+                                                    ]
+                                                  },
+                                                  4
+                                                ]
+                                              }
+                                            ]
                                           },
+                                          192
+                                        ]
+                                      },
+                                      {
+                                        "op": "add",
+                                        "args": [
                                           {
                                             "op": "add",
                                             "args": [
@@ -1614,74 +1849,64 @@
                                               },
                                               4
                                             ]
-                                          }
+                                          },
+                                          2
                                         ]
                                       },
-                                      192
-                                    ]
-                                  },
-                                  {
-                                    "op": "add",
-                                    "args": [
                                       {
                                         "op": "add",
                                         "args": [
                                           {
                                             "op": "add",
                                             "args": [
-                                              12,
                                               {
-                                                "op": "bytes_len",
+                                                "op": "add",
                                                 "args": [
+                                                  12,
                                                   {
-                                                    "var": "qname_wire"
+                                                    "op": "bytes_len",
+                                                    "args": [
+                                                      {
+                                                        "var": "qname_wire"
+                                                      }
+                                                    ]
                                                   }
                                                 ]
-                                              }
+                                              },
+                                              4
                                             ]
                                           },
-                                          4
-                                        ]
-                                      },
-                                      2
-                                    ]
-                                  },
-                                  {
-                                    "op": "add",
-                                    "args": [
-                                      {
-                                        "op": "add",
-                                        "args": [
                                           {
-                                            "op": "add",
+                                            "op": "bytes_len",
                                             "args": [
-                                              12,
                                               {
-                                                "op": "bytes_len",
-                                                "args": [
-                                                  {
-                                                    "var": "qname_wire"
-                                                  }
-                                                ]
+                                                "var": "qname_wire"
                                               }
                                             ]
-                                          },
-                                          4
-                                        ]
-                                      },
-                                      {
-                                        "op": "bytes_len",
-                                        "args": [
-                                          {
-                                            "var": "qname_wire"
                                           }
                                         ]
                                       }
                                     ]
-                                  }
+                                  },
+                                  10
                                 ]
                               },
-                              14
+                              {
+                                "op": "ite",
+                                "args": [
+                                  {
+                                    "op": "eq",
+                                    "args": [
+                                      {
+                                        "var": "qtype"
+                                      },
+                                      1
+                                    ]
+                                  },
+                                  4,
+                                  16
+                                ]
+                              }
                             ]
                           },
                           {
@@ -1928,7 +2153,9 @@
                           }
                         ]
                       },
-                      1
+                      {
+                        "var": "qtype"
+                      }
                     ]
                   }
                 ]
@@ -2426,7 +2653,22 @@
                   }
                 ]
               },
-              4
+              {
+                "op": "ite",
+                "args": [
+                  {
+                    "op": "eq",
+                    "args": [
+                      {
+                        "var": "qtype"
+                      },
+                      1
+                    ]
+                  },
+                  4,
+                  16
+                ]
+              }
             ]
           }
         ]
@@ -2548,7 +2790,22 @@
                     10
                   ]
                 },
-                4
+                {
+                  "op": "ite",
+                  "args": [
+                    {
+                      "op": "eq",
+                      "args": [
+                        {
+                          "var": "qtype"
+                        },
+                        1
+                      ]
+                    },
+                    4,
+                    16
+                  ]
+                }
               ]
             }
           }
@@ -3715,7 +3972,22 @@
                       10
                     ]
                   },
-                  4
+                  {
+                    "op": "ite",
+                    "args": [
+                      {
+                        "op": "eq",
+                        "args": [
+                          {
+                            "var": "qtype"
+                          },
+                          1
+                        ]
+                      },
+                      4,
+                      16
+                    ]
+                  }
                 ]
               },
               "ttl_s": {
@@ -4038,17 +4310,48 @@
                                 "op": "add",
                                 "args": [
                                   {
-                                    "op": "ite",
+                                    "op": "add",
                                     "args": [
                                       {
-                                        "op": "ge",
+                                        "op": "ite",
                                         "args": [
                                           {
-                                            "op": "bytes_at_or_zero",
+                                            "op": "ge",
                                             "args": [
                                               {
-                                                "event": "payload"
+                                                "op": "bytes_at_or_zero",
+                                                "args": [
+                                                  {
+                                                    "event": "payload"
+                                                  },
+                                                  {
+                                                    "op": "add",
+                                                    "args": [
+                                                      {
+                                                        "op": "add",
+                                                        "args": [
+                                                          12,
+                                                          {
+                                                            "op": "bytes_len",
+                                                            "args": [
+                                                              {
+                                                                "var": "qname_wire"
+                                                              }
+                                                            ]
+                                                          }
+                                                        ]
+                                                      },
+                                                      4
+                                                    ]
+                                                  }
+                                                ]
                                               },
+                                              192
+                                            ]
+                                          },
+                                          {
+                                            "op": "add",
+                                            "args": [
                                               {
                                                 "op": "add",
                                                 "args": [
@@ -4068,74 +4371,64 @@
                                                   },
                                                   4
                                                 ]
-                                              }
+                                              },
+                                              2
                                             ]
                                           },
-                                          192
-                                        ]
-                                      },
-                                      {
-                                        "op": "add",
-                                        "args": [
                                           {
                                             "op": "add",
                                             "args": [
                                               {
                                                 "op": "add",
                                                 "args": [
-                                                  12,
                                                   {
-                                                    "op": "bytes_len",
+                                                    "op": "add",
                                                     "args": [
+                                                      12,
                                                       {
-                                                        "var": "qname_wire"
+                                                        "op": "bytes_len",
+                                                        "args": [
+                                                          {
+                                                            "var": "qname_wire"
+                                                          }
+                                                        ]
                                                       }
                                                     ]
-                                                  }
+                                                  },
+                                                  4
                                                 ]
                                               },
-                                              4
-                                            ]
-                                          },
-                                          2
-                                        ]
-                                      },
-                                      {
-                                        "op": "add",
-                                        "args": [
-                                          {
-                                            "op": "add",
-                                            "args": [
                                               {
-                                                "op": "add",
+                                                "op": "bytes_len",
                                                 "args": [
-                                                  12,
                                                   {
-                                                    "op": "bytes_len",
-                                                    "args": [
-                                                      {
-                                                        "var": "qname_wire"
-                                                      }
-                                                    ]
+                                                    "var": "qname_wire"
                                                   }
                                                 ]
-                                              },
-                                              4
-                                            ]
-                                          },
-                                          {
-                                            "op": "bytes_len",
-                                            "args": [
-                                              {
-                                                "var": "qname_wire"
                                               }
                                             ]
                                           }
                                         ]
-                                      }
+                                      },
+                                      10
                                     ]
                                   },
-                                  14
+                                  {
+                                    "op": "ite",
+                                    "args": [
+                                      {
+                                        "op": "eq",
+                                        "args": [
+                                          {
+                                            "var": "qtype"
+                                          },
+                                          1
+                                        ]
+                                      },
+                                      4,
+                                      16
+                                    ]
+                                  }
                                 ]
                               },
                               {
@@ -4382,7 +4675,9 @@
                               }
                             ]
                           },
-                          1
+                          {
+                            "var": "qtype"
+                          }
                         ]
                       }
                     ]
@@ -4880,7 +5175,22 @@
                       }
                     ]
                   },
-                  4
+                  {
+                    "op": "ite",
+                    "args": [
+                      {
+                        "op": "eq",
+                        "args": [
+                          {
+                            "var": "qtype"
+                          },
+                          1
+                        ]
+                      },
+                      4,
+                      16
+                    ]
+                  }
                 ]
               }
             ]
@@ -4989,38 +5299,49 @@
                                                 "op": "bytes_concat",
                                                 "args": [
                                                   {
-                                                    "op": "bytes_pack16be_mod",
+                                                    "op": "bytes_concat",
                                                     "args": [
                                                       {
-                                                        "var": "txid"
+                                                        "op": "bytes_pack16be_mod",
+                                                        "args": [
+                                                          {
+                                                            "var": "txid"
+                                                          }
+                                                        ]
+                                                      },
+                                                      {
+                                                        "bytes": [
+                                                          1,
+                                                          0,
+                                                          0,
+                                                          1,
+                                                          0,
+                                                          0,
+                                                          0,
+                                                          0,
+                                                          0,
+                                                          0
+                                                        ]
                                                       }
                                                     ]
                                                   },
                                                   {
-                                                    "bytes": [
-                                                      1,
-                                                      0,
-                                                      0,
-                                                      1,
-                                                      0,
-                                                      0,
-                                                      0,
-                                                      0,
-                                                      0,
-                                                      0
-                                                    ]
+                                                    "var": "qname_wire"
                                                   }
                                                 ]
                                               },
                                               {
-                                                "var": "qname_wire"
+                                                "op": "bytes_pack16be_mod",
+                                                "args": [
+                                                  {
+                                                    "var": "qtype"
+                                                  }
+                                                ]
                                               }
                                             ]
                                           },
                                           {
                                             "bytes": [
-                                              0,
-                                              1,
                                               0,
                                               1
                                             ]
@@ -5127,38 +5448,49 @@
                                                                                         "op": "bytes_concat",
                                                                                         "args": [
                                                                                           {
-                                                                                            "op": "bytes_pack16be_mod",
+                                                                                            "op": "bytes_concat",
                                                                                             "args": [
                                                                                               {
-                                                                                                "var": "txid"
+                                                                                                "op": "bytes_pack16be_mod",
+                                                                                                "args": [
+                                                                                                  {
+                                                                                                    "var": "txid"
+                                                                                                  }
+                                                                                                ]
+                                                                                              },
+                                                                                              {
+                                                                                                "bytes": [
+                                                                                                  1,
+                                                                                                  0,
+                                                                                                  0,
+                                                                                                  1,
+                                                                                                  0,
+                                                                                                  0,
+                                                                                                  0,
+                                                                                                  0,
+                                                                                                  0,
+                                                                                                  0
+                                                                                                ]
                                                                                               }
                                                                                             ]
                                                                                           },
                                                                                           {
-                                                                                            "bytes": [
-                                                                                              1,
-                                                                                              0,
-                                                                                              0,
-                                                                                              1,
-                                                                                              0,
-                                                                                              0,
-                                                                                              0,
-                                                                                              0,
-                                                                                              0,
-                                                                                              0
-                                                                                            ]
+                                                                                            "var": "qname_wire"
                                                                                           }
                                                                                         ]
                                                                                       },
                                                                                       {
-                                                                                        "var": "qname_wire"
+                                                                                        "op": "bytes_pack16be_mod",
+                                                                                        "args": [
+                                                                                          {
+                                                                                            "var": "qtype"
+                                                                                          }
+                                                                                        ]
                                                                                       }
                                                                                     ]
                                                                                   },
                                                                                   {
                                                                                     "bytes": [
-                                                                                      0,
-                                                                                      1,
                                                                                       0,
                                                                                       1
                                                                                     ]
@@ -5191,38 +5523,49 @@
                                                                     "op": "bytes_concat",
                                                                     "args": [
                                                                       {
-                                                                        "op": "bytes_pack16be_mod",
+                                                                        "op": "bytes_concat",
                                                                         "args": [
                                                                           {
-                                                                            "var": "txid"
+                                                                            "op": "bytes_pack16be_mod",
+                                                                            "args": [
+                                                                              {
+                                                                                "var": "txid"
+                                                                              }
+                                                                            ]
+                                                                          },
+                                                                          {
+                                                                            "bytes": [
+                                                                              1,
+                                                                              0,
+                                                                              0,
+                                                                              1,
+                                                                              0,
+                                                                              0,
+                                                                              0,
+                                                                              0,
+                                                                              0,
+                                                                              0
+                                                                            ]
                                                                           }
                                                                         ]
                                                                       },
                                                                       {
-                                                                        "bytes": [
-                                                                          1,
-                                                                          0,
-                                                                          0,
-                                                                          1,
-                                                                          0,
-                                                                          0,
-                                                                          0,
-                                                                          0,
-                                                                          0,
-                                                                          0
-                                                                        ]
+                                                                        "var": "qname_wire"
                                                                       }
                                                                     ]
                                                                   },
                                                                   {
-                                                                    "var": "qname_wire"
+                                                                    "op": "bytes_pack16be_mod",
+                                                                    "args": [
+                                                                      {
+                                                                        "var": "qtype"
+                                                                      }
+                                                                    ]
                                                                   }
                                                                 ]
                                                               },
                                                               {
                                                                 "bytes": [
-                                                                  0,
-                                                                  1,
                                                                   0,
                                                                   1
                                                                 ]
@@ -5283,38 +5626,49 @@
                                                                             "op": "bytes_concat",
                                                                             "args": [
                                                                               {
-                                                                                "op": "bytes_pack16be_mod",
+                                                                                "op": "bytes_concat",
                                                                                 "args": [
                                                                                   {
-                                                                                    "var": "txid"
+                                                                                    "op": "bytes_pack16be_mod",
+                                                                                    "args": [
+                                                                                      {
+                                                                                        "var": "txid"
+                                                                                      }
+                                                                                    ]
+                                                                                  },
+                                                                                  {
+                                                                                    "bytes": [
+                                                                                      1,
+                                                                                      0,
+                                                                                      0,
+                                                                                      1,
+                                                                                      0,
+                                                                                      0,
+                                                                                      0,
+                                                                                      0,
+                                                                                      0,
+                                                                                      0
+                                                                                    ]
                                                                                   }
                                                                                 ]
                                                                               },
                                                                               {
-                                                                                "bytes": [
-                                                                                  1,
-                                                                                  0,
-                                                                                  0,
-                                                                                  1,
-                                                                                  0,
-                                                                                  0,
-                                                                                  0,
-                                                                                  0,
-                                                                                  0,
-                                                                                  0
-                                                                                ]
+                                                                                "var": "qname_wire"
                                                                               }
                                                                             ]
                                                                           },
                                                                           {
-                                                                            "var": "qname_wire"
+                                                                            "op": "bytes_pack16be_mod",
+                                                                            "args": [
+                                                                              {
+                                                                                "var": "qtype"
+                                                                              }
+                                                                            ]
                                                                           }
                                                                         ]
                                                                       },
                                                                       {
                                                                         "bytes": [
-                                                                          0,
-                                                                          1,
                                                                           0,
                                                                           1
                                                                         ]
@@ -5347,38 +5701,49 @@
                                                         "op": "bytes_concat",
                                                         "args": [
                                                           {
-                                                            "op": "bytes_pack16be_mod",
+                                                            "op": "bytes_concat",
                                                             "args": [
                                                               {
-                                                                "var": "txid"
+                                                                "op": "bytes_pack16be_mod",
+                                                                "args": [
+                                                                  {
+                                                                    "var": "txid"
+                                                                  }
+                                                                ]
+                                                              },
+                                                              {
+                                                                "bytes": [
+                                                                  1,
+                                                                  0,
+                                                                  0,
+                                                                  1,
+                                                                  0,
+                                                                  0,
+                                                                  0,
+                                                                  0,
+                                                                  0,
+                                                                  0
+                                                                ]
                                                               }
                                                             ]
                                                           },
                                                           {
-                                                            "bytes": [
-                                                              1,
-                                                              0,
-                                                              0,
-                                                              1,
-                                                              0,
-                                                              0,
-                                                              0,
-                                                              0,
-                                                              0,
-                                                              0
-                                                            ]
+                                                            "var": "qname_wire"
                                                           }
                                                         ]
                                                       },
                                                       {
-                                                        "var": "qname_wire"
+                                                        "op": "bytes_pack16be_mod",
+                                                        "args": [
+                                                          {
+                                                            "var": "qtype"
+                                                          }
+                                                        ]
                                                       }
                                                     ]
                                                   },
                                                   {
                                                     "bytes": [
-                                                      0,
-                                                      1,
                                                       0,
                                                       1
                                                     ]
@@ -5478,38 +5843,49 @@
                                                                                     "op": "bytes_concat",
                                                                                     "args": [
                                                                                       {
-                                                                                        "op": "bytes_pack16be_mod",
+                                                                                        "op": "bytes_concat",
                                                                                         "args": [
                                                                                           {
-                                                                                            "var": "txid"
+                                                                                            "op": "bytes_pack16be_mod",
+                                                                                            "args": [
+                                                                                              {
+                                                                                                "var": "txid"
+                                                                                              }
+                                                                                            ]
+                                                                                          },
+                                                                                          {
+                                                                                            "bytes": [
+                                                                                              1,
+                                                                                              0,
+                                                                                              0,
+                                                                                              1,
+                                                                                              0,
+                                                                                              0,
+                                                                                              0,
+                                                                                              0,
+                                                                                              0,
+                                                                                              0
+                                                                                            ]
                                                                                           }
                                                                                         ]
                                                                                       },
                                                                                       {
-                                                                                        "bytes": [
-                                                                                          1,
-                                                                                          0,
-                                                                                          0,
-                                                                                          1,
-                                                                                          0,
-                                                                                          0,
-                                                                                          0,
-                                                                                          0,
-                                                                                          0,
-                                                                                          0
-                                                                                        ]
+                                                                                        "var": "qname_wire"
                                                                                       }
                                                                                     ]
                                                                                   },
                                                                                   {
-                                                                                    "var": "qname_wire"
+                                                                                    "op": "bytes_pack16be_mod",
+                                                                                    "args": [
+                                                                                      {
+                                                                                        "var": "qtype"
+                                                                                      }
+                                                                                    ]
                                                                                   }
                                                                                 ]
                                                                               },
                                                                               {
                                                                                 "bytes": [
-                                                                                  0,
-                                                                                  1,
                                                                                   0,
                                                                                   1
                                                                                 ]
@@ -5542,38 +5918,49 @@
                                                                 "op": "bytes_concat",
                                                                 "args": [
                                                                   {
-                                                                    "op": "bytes_pack16be_mod",
+                                                                    "op": "bytes_concat",
                                                                     "args": [
                                                                       {
-                                                                        "var": "txid"
+                                                                        "op": "bytes_pack16be_mod",
+                                                                        "args": [
+                                                                          {
+                                                                            "var": "txid"
+                                                                          }
+                                                                        ]
+                                                                      },
+                                                                      {
+                                                                        "bytes": [
+                                                                          1,
+                                                                          0,
+                                                                          0,
+                                                                          1,
+                                                                          0,
+                                                                          0,
+                                                                          0,
+                                                                          0,
+                                                                          0,
+                                                                          0
+                                                                        ]
                                                                       }
                                                                     ]
                                                                   },
                                                                   {
-                                                                    "bytes": [
-                                                                      1,
-                                                                      0,
-                                                                      0,
-                                                                      1,
-                                                                      0,
-                                                                      0,
-                                                                      0,
-                                                                      0,
-                                                                      0,
-                                                                      0
-                                                                    ]
+                                                                    "var": "qname_wire"
                                                                   }
                                                                 ]
                                                               },
                                                               {
-                                                                "var": "qname_wire"
+                                                                "op": "bytes_pack16be_mod",
+                                                                "args": [
+                                                                  {
+                                                                    "var": "qtype"
+                                                                  }
+                                                                ]
                                                               }
                                                             ]
                                                           },
                                                           {
                                                             "bytes": [
-                                                              0,
-                                                              1,
                                                               0,
                                                               1
                                                             ]
@@ -5634,38 +6021,49 @@
                                                                         "op": "bytes_concat",
                                                                         "args": [
                                                                           {
-                                                                            "op": "bytes_pack16be_mod",
+                                                                            "op": "bytes_concat",
                                                                             "args": [
                                                                               {
-                                                                                "var": "txid"
+                                                                                "op": "bytes_pack16be_mod",
+                                                                                "args": [
+                                                                                  {
+                                                                                    "var": "txid"
+                                                                                  }
+                                                                                ]
+                                                                              },
+                                                                              {
+                                                                                "bytes": [
+                                                                                  1,
+                                                                                  0,
+                                                                                  0,
+                                                                                  1,
+                                                                                  0,
+                                                                                  0,
+                                                                                  0,
+                                                                                  0,
+                                                                                  0,
+                                                                                  0
+                                                                                ]
                                                                               }
                                                                             ]
                                                                           },
                                                                           {
-                                                                            "bytes": [
-                                                                              1,
-                                                                              0,
-                                                                              0,
-                                                                              1,
-                                                                              0,
-                                                                              0,
-                                                                              0,
-                                                                              0,
-                                                                              0,
-                                                                              0
-                                                                            ]
+                                                                            "var": "qname_wire"
                                                                           }
                                                                         ]
                                                                       },
                                                                       {
-                                                                        "var": "qname_wire"
+                                                                        "op": "bytes_pack16be_mod",
+                                                                        "args": [
+                                                                          {
+                                                                            "var": "qtype"
+                                                                          }
+                                                                        ]
                                                                       }
                                                                     ]
                                                                   },
                                                                   {
                                                                     "bytes": [
-                                                                      0,
-                                                                      1,
                                                                       0,
                                                                       1
                                                                     ]
@@ -5698,38 +6096,49 @@
                                                     "op": "bytes_concat",
                                                     "args": [
                                                       {
-                                                        "op": "bytes_pack16be_mod",
+                                                        "op": "bytes_concat",
                                                         "args": [
                                                           {
-                                                            "var": "txid"
+                                                            "op": "bytes_pack16be_mod",
+                                                            "args": [
+                                                              {
+                                                                "var": "txid"
+                                                              }
+                                                            ]
+                                                          },
+                                                          {
+                                                            "bytes": [
+                                                              1,
+                                                              0,
+                                                              0,
+                                                              1,
+                                                              0,
+                                                              0,
+                                                              0,
+                                                              0,
+                                                              0,
+                                                              0
+                                                            ]
                                                           }
                                                         ]
                                                       },
                                                       {
-                                                        "bytes": [
-                                                          1,
-                                                          0,
-                                                          0,
-                                                          1,
-                                                          0,
-                                                          0,
-                                                          0,
-                                                          0,
-                                                          0,
-                                                          0
-                                                        ]
+                                                        "var": "qname_wire"
                                                       }
                                                     ]
                                                   },
                                                   {
-                                                    "var": "qname_wire"
+                                                    "op": "bytes_pack16be_mod",
+                                                    "args": [
+                                                      {
+                                                        "var": "qtype"
+                                                      }
+                                                    ]
                                                   }
                                                 ]
                                               },
                                               {
                                                 "bytes": [
-                                                  0,
-                                                  1,
                                                   0,
                                                   1
                                                 ]
@@ -5758,38 +6167,49 @@
                             "op": "bytes_concat",
                             "args": [
                               {
-                                "op": "bytes_pack16be_mod",
+                                "op": "bytes_concat",
                                 "args": [
                                   {
-                                    "var": "txid"
+                                    "op": "bytes_pack16be_mod",
+                                    "args": [
+                                      {
+                                        "var": "txid"
+                                      }
+                                    ]
+                                  },
+                                  {
+                                    "bytes": [
+                                      1,
+                                      0,
+                                      0,
+                                      1,
+                                      0,
+                                      0,
+                                      0,
+                                      0,
+                                      0,
+                                      0
+                                    ]
                                   }
                                 ]
                               },
                               {
-                                "bytes": [
-                                  1,
-                                  0,
-                                  0,
-                                  1,
-                                  0,
-                                  0,
-                                  0,
-                                  0,
-                                  0,
-                                  0
-                                ]
+                                "var": "qname_wire"
                               }
                             ]
                           },
                           {
-                            "var": "qname_wire"
+                            "op": "bytes_pack16be_mod",
+                            "args": [
+                              {
+                                "var": "qtype"
+                              }
+                            ]
                           }
                         ]
                       },
                       {
                         "bytes": [
-                          0,
-                          1,
                           0,
                           1
                         ]
@@ -5933,7 +6353,7 @@
                 "op": "and",
                 "args": [
                   {
-                    "op": "eq",
+                    "op": "le",
                     "args": [
                       {
                         "op": "bytes_len",
@@ -5943,11 +6363,11 @@
                           }
                         ]
                       },
-                      4
+                      16
                     ]
                   },
                   {
-                    "op": "eq",
+                    "op": "le",
                     "args": [
                       {
                         "op": "bytes_len",
@@ -5957,13 +6377,13 @@
                           }
                         ]
                       },
-                      4
+                      16
                     ]
                   }
                 ]
               },
               {
-                "op": "eq",
+                "op": "le",
                 "args": [
                   {
                     "op": "bytes_len",
@@ -5973,7 +6393,7 @@
                       }
                     ]
                   },
-                  4
+                  16
                 ]
               }
             ]
@@ -6019,6 +6439,35 @@
                 "var": "retries"
               },
               3
+            ]
+          }
+        ]
+      },
+      "requirements": [
+        "CTRL.DNS"
+      ]
+    },
+    {
+      "id": "DNS.QTYPE",
+      "assert": {
+        "op": "and",
+        "args": [
+          {
+            "op": "ge",
+            "args": [
+              {
+                "var": "qtype"
+              },
+              1
+            ]
+          },
+          {
+            "op": "le",
+            "args": [
+              {
+                "var": "qtype"
+              },
+              28
             ]
           }
         ]

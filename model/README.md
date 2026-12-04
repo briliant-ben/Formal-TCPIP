@@ -1,8 +1,8 @@
 # Model
 
-## 11-Module Generated TCP/IPv4 Stack (`tcpip-stack-system.json`)
+## 14-Module Generated Dual-Stack TCP/IP (v4+v6) System (`tcpip-stack-system.json`)
 [tcpip-stack-system.json](tcpip-stack-system.json) (`schema: fsa-system-v1`) composes
-11 self-contained Protocol IR `0.6` state machines generated deterministically by
+14 self-contained Protocol IR `0.6` state machines generated deterministically by
 `code/author_models.py`:
 
 - **Software Architecture (`arch/`)**:
@@ -13,15 +13,18 @@
   [arp_neighbor.json](stack/arp_neighbor.json),
   [ipv4_reass.json](stack/ipv4_reass.json),
   [eth_ipv4_icmp.json](stack/eth_ipv4_icmp.json),
+  [ipv6_icmpv6.json](stack/ipv6_icmpv6.json),
+  [ndp_neighbor.json](stack/ndp_neighbor.json),
+  [ipv6_reass.json](stack/ipv6_reass.json),
   [udp_endpoint.json](stack/udp_endpoint.json),
   [tcp_connection.json](stack/tcp_connection.json),
   [dhcpv4_client.json](stack/dhcpv4_client.json),
   [dns_resolver.json](stack/dns_resolver.json),
   [igmpv2_host.json](stack/igmpv2_host.json)
 
-All byte parsing, packet serialization, RFC 1071 checksums, TCP option scanning,
-sliding-window & congestion arithmetic, LPM route selection, and timer transitions
-are expressed purely in declarative IR.
+All byte parsing, packet serialization, RFC 1071/4443 checksums, TCP & NDP option
+scanning, sliding-window & congestion arithmetic, LPM route selection, SLAAC/DAD, and
+timer transitions are expressed purely in declarative IR.
 
 ## Preserved v1 Minimal Prototype (`ipv4-endpoint-virtual-link.json`)
 [ipv4-endpoint-virtual-link.json](ipv4-endpoint-virtual-link.json) (`SHA256`:

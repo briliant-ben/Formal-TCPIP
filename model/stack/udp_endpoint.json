@@ -17,7 +17,7 @@
   "requirements": {
     "L4.UDP": {
       "source": "spec/stack/l4-udp-tcp.md",
-      "interpretation": "RFC 768 multi-endpoint UDP"
+      "interpretation": "RFC 768/8200 dual-stack UDP"
     }
   },
   "variables": {
@@ -116,17 +116,55 @@
             "op": "and",
             "args": [
               {
-                "op": "le",
+                "op": "or",
                 "args": [
                   {
-                    "op": "bytes_len",
+                    "op": "eq",
                     "args": [
                       {
-                        "event": "local_ip"
-                      }
+                        "op": "bytes_len",
+                        "args": [
+                          {
+                            "event": "local_ip"
+                          }
+                        ]
+                      },
+                      0
                     ]
                   },
-                  4
+                  {
+                    "op": "or",
+                    "args": [
+                      {
+                        "op": "eq",
+                        "args": [
+                          {
+                            "op": "bytes_len",
+                            "args": [
+                              {
+                                "event": "local_ip"
+                              }
+                            ]
+                          },
+                          4
+                        ]
+                      },
+                      {
+                        "op": "eq",
+                        "args": [
+                          {
+                            "op": "bytes_len",
+                            "args": [
+                              {
+                                "event": "local_ip"
+                              }
+                            ]
+                          },
+                          16
+                        ]
+                      }
+                    ]
+                  }
                 ]
               },
               {
@@ -162,7 +200,7 @@
                   "event": "local_ip"
                 },
                 0,
-                4
+                16
               ]
             }
           }
@@ -192,17 +230,36 @@
             "op": "and",
             "args": [
               {
-                "op": "eq",
+                "op": "or",
                 "args": [
                   {
-                    "op": "bytes_len",
+                    "op": "eq",
                     "args": [
                       {
-                        "event": "remote_ip"
-                      }
+                        "op": "bytes_len",
+                        "args": [
+                          {
+                            "event": "remote_ip"
+                          }
+                        ]
+                      },
+                      4
                     ]
                   },
-                  4
+                  {
+                    "op": "eq",
+                    "args": [
+                      {
+                        "op": "bytes_len",
+                        "args": [
+                          {
+                            "event": "remote_ip"
+                          }
+                        ]
+                      },
+                      16
+                    ]
+                  }
                 ]
               },
               {
@@ -244,7 +301,7 @@
                   "event": "remote_ip"
                 },
                 0,
-                4
+                16
               ]
             }
           }
@@ -274,17 +331,36 @@
             "op": "and",
             "args": [
               {
-                "op": "eq",
+                "op": "or",
                 "args": [
                   {
-                    "op": "bytes_len",
+                    "op": "eq",
                     "args": [
                       {
-                        "event": "remote_ip"
-                      }
+                        "op": "bytes_len",
+                        "args": [
+                          {
+                            "event": "remote_ip"
+                          }
+                        ]
+                      },
+                      4
                     ]
                   },
-                  4
+                  {
+                    "op": "eq",
+                    "args": [
+                      {
+                        "op": "bytes_len",
+                        "args": [
+                          {
+                            "event": "remote_ip"
+                          }
+                        ]
+                      },
+                      16
+                    ]
+                  }
                 ]
               },
               {
@@ -320,7 +396,7 @@
                   "event": "remote_ip"
                 },
                 0,
-                4
+                16
               ]
             }
           }
@@ -350,17 +426,36 @@
             "op": "and",
             "args": [
               {
-                "op": "eq",
+                "op": "or",
                 "args": [
                   {
-                    "op": "bytes_len",
+                    "op": "eq",
                     "args": [
                       {
-                        "event": "dst_ip"
-                      }
+                        "op": "bytes_len",
+                        "args": [
+                          {
+                            "event": "src_ip"
+                          }
+                        ]
+                      },
+                      4
                     ]
                   },
-                  4
+                  {
+                    "op": "eq",
+                    "args": [
+                      {
+                        "op": "bytes_len",
+                        "args": [
+                          {
+                            "event": "src_ip"
+                          }
+                        ]
+                      },
+                      16
+                    ]
+                  }
                 ]
               },
               {
@@ -374,7 +469,14 @@
                       }
                     ]
                   },
-                  4
+                  {
+                    "op": "bytes_len",
+                    "args": [
+                      {
+                        "event": "dst_ip"
+                      }
+                    ]
+                  }
                 ]
               }
             ]
@@ -399,17 +501,52 @@
                 "op": "ite",
                 "args": [
                   {
-                    "op": "eq",
+                    "op": "and",
                     "args": [
                       {
-                        "op": "bytes_len",
+                        "op": "ne",
                         "args": [
                           {
                             "event": "src_ip"
+                          },
+                          {
+                            "bytes": [
+                              0,
+                              0,
+                              0,
+                              0
+                            ]
                           }
                         ]
                       },
-                      4
+                      {
+                        "op": "ne",
+                        "args": [
+                          {
+                            "event": "src_ip"
+                          },
+                          {
+                            "bytes": [
+                              0,
+                              0,
+                              0,
+                              0,
+                              0,
+                              0,
+                              0,
+                              0,
+                              0,
+                              0,
+                              0,
+                              0,
+                              0,
+                              0,
+                              0,
+                              0
+                            ]
+                          }
+                        ]
+                      }
                     ]
                   },
                   {
@@ -419,17 +556,53 @@
                         "event": "src_ip"
                       },
                       0,
-                      4
+                      16
                     ]
                   },
                   {
-                    "op": "bytes_slice",
+                    "op": "ite",
                     "args": [
                       {
-                        "var": "local_ip"
+                        "op": "eq",
+                        "args": [
+                          {
+                            "op": "bytes_len",
+                            "args": [
+                              {
+                                "var": "local_ip"
+                              }
+                            ]
+                          },
+                          {
+                            "op": "bytes_len",
+                            "args": [
+                              {
+                                "event": "src_ip"
+                              }
+                            ]
+                          }
+                        ]
                       },
-                      0,
-                      4
+                      {
+                        "op": "bytes_slice",
+                        "args": [
+                          {
+                            "var": "local_ip"
+                          },
+                          0,
+                          16
+                        ]
+                      },
+                      {
+                        "op": "bytes_slice",
+                        "args": [
+                          {
+                            "event": "src_ip"
+                          },
+                          0,
+                          16
+                        ]
+                      }
                     ]
                   }
                 ]
@@ -441,7 +614,7 @@
                     "event": "dst_ip"
                   },
                   0,
-                  4
+                  16
                 ]
               },
               "proto": 17,
@@ -524,17 +697,52 @@
                                                         "op": "ite",
                                                         "args": [
                                                           {
-                                                            "op": "eq",
+                                                            "op": "and",
                                                             "args": [
                                                               {
-                                                                "op": "bytes_len",
+                                                                "op": "ne",
                                                                 "args": [
                                                                   {
                                                                     "event": "src_ip"
+                                                                  },
+                                                                  {
+                                                                    "bytes": [
+                                                                      0,
+                                                                      0,
+                                                                      0,
+                                                                      0
+                                                                    ]
                                                                   }
                                                                 ]
                                                               },
-                                                              4
+                                                              {
+                                                                "op": "ne",
+                                                                "args": [
+                                                                  {
+                                                                    "event": "src_ip"
+                                                                  },
+                                                                  {
+                                                                    "bytes": [
+                                                                      0,
+                                                                      0,
+                                                                      0,
+                                                                      0,
+                                                                      0,
+                                                                      0,
+                                                                      0,
+                                                                      0,
+                                                                      0,
+                                                                      0,
+                                                                      0,
+                                                                      0,
+                                                                      0,
+                                                                      0,
+                                                                      0,
+                                                                      0
+                                                                    ]
+                                                                  }
+                                                                ]
+                                                              }
                                                             ]
                                                           },
                                                           {
@@ -544,17 +752,53 @@
                                                                 "event": "src_ip"
                                                               },
                                                               0,
-                                                              4
+                                                              16
                                                             ]
                                                           },
                                                           {
-                                                            "op": "bytes_slice",
+                                                            "op": "ite",
                                                             "args": [
                                                               {
-                                                                "var": "local_ip"
+                                                                "op": "eq",
+                                                                "args": [
+                                                                  {
+                                                                    "op": "bytes_len",
+                                                                    "args": [
+                                                                      {
+                                                                        "var": "local_ip"
+                                                                      }
+                                                                    ]
+                                                                  },
+                                                                  {
+                                                                    "op": "bytes_len",
+                                                                    "args": [
+                                                                      {
+                                                                        "event": "src_ip"
+                                                                      }
+                                                                    ]
+                                                                  }
+                                                                ]
                                                               },
-                                                              0,
-                                                              4
+                                                              {
+                                                                "op": "bytes_slice",
+                                                                "args": [
+                                                                  {
+                                                                    "var": "local_ip"
+                                                                  },
+                                                                  0,
+                                                                  16
+                                                                ]
+                                                              },
+                                                              {
+                                                                "op": "bytes_slice",
+                                                                "args": [
+                                                                  {
+                                                                    "event": "src_ip"
+                                                                  },
+                                                                  0,
+                                                                  16
+                                                                ]
+                                                              }
                                                             ]
                                                           }
                                                         ]
@@ -566,7 +810,7 @@
                                                             "event": "dst_ip"
                                                           },
                                                           0,
-                                                          4
+                                                          16
                                                         ]
                                                       }
                                                     ]
@@ -746,17 +990,52 @@
                                                     "op": "ite",
                                                     "args": [
                                                       {
-                                                        "op": "eq",
+                                                        "op": "and",
                                                         "args": [
                                                           {
-                                                            "op": "bytes_len",
+                                                            "op": "ne",
                                                             "args": [
                                                               {
                                                                 "event": "src_ip"
+                                                              },
+                                                              {
+                                                                "bytes": [
+                                                                  0,
+                                                                  0,
+                                                                  0,
+                                                                  0
+                                                                ]
                                                               }
                                                             ]
                                                           },
-                                                          4
+                                                          {
+                                                            "op": "ne",
+                                                            "args": [
+                                                              {
+                                                                "event": "src_ip"
+                                                              },
+                                                              {
+                                                                "bytes": [
+                                                                  0,
+                                                                  0,
+                                                                  0,
+                                                                  0,
+                                                                  0,
+                                                                  0,
+                                                                  0,
+                                                                  0,
+                                                                  0,
+                                                                  0,
+                                                                  0,
+                                                                  0,
+                                                                  0,
+                                                                  0,
+                                                                  0,
+                                                                  0
+                                                                ]
+                                                              }
+                                                            ]
+                                                          }
                                                         ]
                                                       },
                                                       {
@@ -766,17 +1045,53 @@
                                                             "event": "src_ip"
                                                           },
                                                           0,
-                                                          4
+                                                          16
                                                         ]
                                                       },
                                                       {
-                                                        "op": "bytes_slice",
+                                                        "op": "ite",
                                                         "args": [
                                                           {
-                                                            "var": "local_ip"
+                                                            "op": "eq",
+                                                            "args": [
+                                                              {
+                                                                "op": "bytes_len",
+                                                                "args": [
+                                                                  {
+                                                                    "var": "local_ip"
+                                                                  }
+                                                                ]
+                                                              },
+                                                              {
+                                                                "op": "bytes_len",
+                                                                "args": [
+                                                                  {
+                                                                    "event": "src_ip"
+                                                                  }
+                                                                ]
+                                                              }
+                                                            ]
                                                           },
-                                                          0,
-                                                          4
+                                                          {
+                                                            "op": "bytes_slice",
+                                                            "args": [
+                                                              {
+                                                                "var": "local_ip"
+                                                              },
+                                                              0,
+                                                              16
+                                                            ]
+                                                          },
+                                                          {
+                                                            "op": "bytes_slice",
+                                                            "args": [
+                                                              {
+                                                                "event": "src_ip"
+                                                              },
+                                                              0,
+                                                              16
+                                                            ]
+                                                          }
                                                         ]
                                                       }
                                                     ]
@@ -788,7 +1103,7 @@
                                                         "event": "dst_ip"
                                                       },
                                                       0,
-                                                      4
+                                                      16
                                                     ]
                                                   }
                                                 ]
@@ -976,17 +1291,36 @@
             "op": "and",
             "args": [
               {
-                "op": "eq",
+                "op": "or",
                 "args": [
                   {
-                    "op": "bytes_len",
+                    "op": "eq",
                     "args": [
                       {
-                        "event": "dst_ip"
-                      }
+                        "op": "bytes_len",
+                        "args": [
+                          {
+                            "event": "src_ip"
+                          }
+                        ]
+                      },
+                      4
                     ]
                   },
-                  4
+                  {
+                    "op": "eq",
+                    "args": [
+                      {
+                        "op": "bytes_len",
+                        "args": [
+                          {
+                            "event": "src_ip"
+                          }
+                        ]
+                      },
+                      16
+                    ]
+                  }
                 ]
               },
               {
@@ -1000,7 +1334,14 @@
                       }
                     ]
                   },
-                  4
+                  {
+                    "op": "bytes_len",
+                    "args": [
+                      {
+                        "event": "dst_ip"
+                      }
+                    ]
+                  }
                 ]
               }
             ]
@@ -1025,17 +1366,52 @@
                 "op": "ite",
                 "args": [
                   {
-                    "op": "eq",
+                    "op": "and",
                     "args": [
                       {
-                        "op": "bytes_len",
+                        "op": "ne",
                         "args": [
                           {
                             "event": "src_ip"
+                          },
+                          {
+                            "bytes": [
+                              0,
+                              0,
+                              0,
+                              0
+                            ]
                           }
                         ]
                       },
-                      4
+                      {
+                        "op": "ne",
+                        "args": [
+                          {
+                            "event": "src_ip"
+                          },
+                          {
+                            "bytes": [
+                              0,
+                              0,
+                              0,
+                              0,
+                              0,
+                              0,
+                              0,
+                              0,
+                              0,
+                              0,
+                              0,
+                              0,
+                              0,
+                              0,
+                              0,
+                              0
+                            ]
+                          }
+                        ]
+                      }
                     ]
                   },
                   {
@@ -1045,17 +1421,53 @@
                         "event": "src_ip"
                       },
                       0,
-                      4
+                      16
                     ]
                   },
                   {
-                    "op": "bytes_slice",
+                    "op": "ite",
                     "args": [
                       {
-                        "var": "local_ip"
+                        "op": "eq",
+                        "args": [
+                          {
+                            "op": "bytes_len",
+                            "args": [
+                              {
+                                "var": "local_ip"
+                              }
+                            ]
+                          },
+                          {
+                            "op": "bytes_len",
+                            "args": [
+                              {
+                                "event": "src_ip"
+                              }
+                            ]
+                          }
+                        ]
                       },
-                      0,
-                      4
+                      {
+                        "op": "bytes_slice",
+                        "args": [
+                          {
+                            "var": "local_ip"
+                          },
+                          0,
+                          16
+                        ]
+                      },
+                      {
+                        "op": "bytes_slice",
+                        "args": [
+                          {
+                            "event": "src_ip"
+                          },
+                          0,
+                          16
+                        ]
+                      }
                     ]
                   }
                 ]
@@ -1067,7 +1479,7 @@
                     "event": "dst_ip"
                   },
                   0,
-                  4
+                  16
                 ]
               },
               "proto": 17,
@@ -1150,17 +1562,52 @@
                                                         "op": "ite",
                                                         "args": [
                                                           {
-                                                            "op": "eq",
+                                                            "op": "and",
                                                             "args": [
                                                               {
-                                                                "op": "bytes_len",
+                                                                "op": "ne",
                                                                 "args": [
                                                                   {
                                                                     "event": "src_ip"
+                                                                  },
+                                                                  {
+                                                                    "bytes": [
+                                                                      0,
+                                                                      0,
+                                                                      0,
+                                                                      0
+                                                                    ]
                                                                   }
                                                                 ]
                                                               },
-                                                              4
+                                                              {
+                                                                "op": "ne",
+                                                                "args": [
+                                                                  {
+                                                                    "event": "src_ip"
+                                                                  },
+                                                                  {
+                                                                    "bytes": [
+                                                                      0,
+                                                                      0,
+                                                                      0,
+                                                                      0,
+                                                                      0,
+                                                                      0,
+                                                                      0,
+                                                                      0,
+                                                                      0,
+                                                                      0,
+                                                                      0,
+                                                                      0,
+                                                                      0,
+                                                                      0,
+                                                                      0,
+                                                                      0
+                                                                    ]
+                                                                  }
+                                                                ]
+                                                              }
                                                             ]
                                                           },
                                                           {
@@ -1170,17 +1617,53 @@
                                                                 "event": "src_ip"
                                                               },
                                                               0,
-                                                              4
+                                                              16
                                                             ]
                                                           },
                                                           {
-                                                            "op": "bytes_slice",
+                                                            "op": "ite",
                                                             "args": [
                                                               {
-                                                                "var": "local_ip"
+                                                                "op": "eq",
+                                                                "args": [
+                                                                  {
+                                                                    "op": "bytes_len",
+                                                                    "args": [
+                                                                      {
+                                                                        "var": "local_ip"
+                                                                      }
+                                                                    ]
+                                                                  },
+                                                                  {
+                                                                    "op": "bytes_len",
+                                                                    "args": [
+                                                                      {
+                                                                        "event": "src_ip"
+                                                                      }
+                                                                    ]
+                                                                  }
+                                                                ]
                                                               },
-                                                              0,
-                                                              4
+                                                              {
+                                                                "op": "bytes_slice",
+                                                                "args": [
+                                                                  {
+                                                                    "var": "local_ip"
+                                                                  },
+                                                                  0,
+                                                                  16
+                                                                ]
+                                                              },
+                                                              {
+                                                                "op": "bytes_slice",
+                                                                "args": [
+                                                                  {
+                                                                    "event": "src_ip"
+                                                                  },
+                                                                  0,
+                                                                  16
+                                                                ]
+                                                              }
                                                             ]
                                                           }
                                                         ]
@@ -1192,7 +1675,7 @@
                                                             "event": "dst_ip"
                                                           },
                                                           0,
-                                                          4
+                                                          16
                                                         ]
                                                       }
                                                     ]
@@ -1372,17 +1855,52 @@
                                                     "op": "ite",
                                                     "args": [
                                                       {
-                                                        "op": "eq",
+                                                        "op": "and",
                                                         "args": [
                                                           {
-                                                            "op": "bytes_len",
+                                                            "op": "ne",
                                                             "args": [
                                                               {
                                                                 "event": "src_ip"
+                                                              },
+                                                              {
+                                                                "bytes": [
+                                                                  0,
+                                                                  0,
+                                                                  0,
+                                                                  0
+                                                                ]
                                                               }
                                                             ]
                                                           },
-                                                          4
+                                                          {
+                                                            "op": "ne",
+                                                            "args": [
+                                                              {
+                                                                "event": "src_ip"
+                                                              },
+                                                              {
+                                                                "bytes": [
+                                                                  0,
+                                                                  0,
+                                                                  0,
+                                                                  0,
+                                                                  0,
+                                                                  0,
+                                                                  0,
+                                                                  0,
+                                                                  0,
+                                                                  0,
+                                                                  0,
+                                                                  0,
+                                                                  0,
+                                                                  0,
+                                                                  0,
+                                                                  0
+                                                                ]
+                                                              }
+                                                            ]
+                                                          }
                                                         ]
                                                       },
                                                       {
@@ -1392,17 +1910,53 @@
                                                             "event": "src_ip"
                                                           },
                                                           0,
-                                                          4
+                                                          16
                                                         ]
                                                       },
                                                       {
-                                                        "op": "bytes_slice",
+                                                        "op": "ite",
                                                         "args": [
                                                           {
-                                                            "var": "local_ip"
+                                                            "op": "eq",
+                                                            "args": [
+                                                              {
+                                                                "op": "bytes_len",
+                                                                "args": [
+                                                                  {
+                                                                    "var": "local_ip"
+                                                                  }
+                                                                ]
+                                                              },
+                                                              {
+                                                                "op": "bytes_len",
+                                                                "args": [
+                                                                  {
+                                                                    "event": "src_ip"
+                                                                  }
+                                                                ]
+                                                              }
+                                                            ]
                                                           },
-                                                          0,
-                                                          4
+                                                          {
+                                                            "op": "bytes_slice",
+                                                            "args": [
+                                                              {
+                                                                "var": "local_ip"
+                                                              },
+                                                              0,
+                                                              16
+                                                            ]
+                                                          },
+                                                          {
+                                                            "op": "bytes_slice",
+                                                            "args": [
+                                                              {
+                                                                "event": "src_ip"
+                                                              },
+                                                              0,
+                                                              16
+                                                            ]
+                                                          }
                                                         ]
                                                       }
                                                     ]
@@ -1414,7 +1968,7 @@
                                                         "event": "dst_ip"
                                                       },
                                                       0,
-                                                      4
+                                                      16
                                                     ]
                                                   }
                                                 ]
@@ -1596,17 +2150,62 @@
       "to": "CONNECTED",
       "event": "app.send",
       "guard": {
-        "op": "eq",
+        "op": "and",
         "args": [
           {
-            "op": "bytes_len",
+            "op": "or",
             "args": [
               {
-                "event": "src_ip"
+                "op": "eq",
+                "args": [
+                  {
+                    "op": "bytes_len",
+                    "args": [
+                      {
+                        "event": "src_ip"
+                      }
+                    ]
+                  },
+                  4
+                ]
+              },
+              {
+                "op": "eq",
+                "args": [
+                  {
+                    "op": "bytes_len",
+                    "args": [
+                      {
+                        "event": "src_ip"
+                      }
+                    ]
+                  },
+                  16
+                ]
               }
             ]
           },
-          4
+          {
+            "op": "eq",
+            "args": [
+              {
+                "op": "bytes_len",
+                "args": [
+                  {
+                    "event": "src_ip"
+                  }
+                ]
+              },
+              {
+                "op": "bytes_len",
+                "args": [
+                  {
+                    "var": "remote_ip"
+                  }
+                ]
+              }
+            ]
+          }
         ]
       },
       "actions": [
@@ -1618,17 +2217,52 @@
                 "op": "ite",
                 "args": [
                   {
-                    "op": "eq",
+                    "op": "and",
                     "args": [
                       {
-                        "op": "bytes_len",
+                        "op": "ne",
                         "args": [
                           {
                             "event": "src_ip"
+                          },
+                          {
+                            "bytes": [
+                              0,
+                              0,
+                              0,
+                              0
+                            ]
                           }
                         ]
                       },
-                      4
+                      {
+                        "op": "ne",
+                        "args": [
+                          {
+                            "event": "src_ip"
+                          },
+                          {
+                            "bytes": [
+                              0,
+                              0,
+                              0,
+                              0,
+                              0,
+                              0,
+                              0,
+                              0,
+                              0,
+                              0,
+                              0,
+                              0,
+                              0,
+                              0,
+                              0,
+                              0
+                            ]
+                          }
+                        ]
+                      }
                     ]
                   },
                   {
@@ -1638,17 +2272,53 @@
                         "event": "src_ip"
                       },
                       0,
-                      4
+                      16
                     ]
                   },
                   {
-                    "op": "bytes_slice",
+                    "op": "ite",
                     "args": [
                       {
-                        "var": "local_ip"
+                        "op": "eq",
+                        "args": [
+                          {
+                            "op": "bytes_len",
+                            "args": [
+                              {
+                                "var": "local_ip"
+                              }
+                            ]
+                          },
+                          {
+                            "op": "bytes_len",
+                            "args": [
+                              {
+                                "event": "src_ip"
+                              }
+                            ]
+                          }
+                        ]
                       },
-                      0,
-                      4
+                      {
+                        "op": "bytes_slice",
+                        "args": [
+                          {
+                            "var": "local_ip"
+                          },
+                          0,
+                          16
+                        ]
+                      },
+                      {
+                        "op": "bytes_slice",
+                        "args": [
+                          {
+                            "event": "src_ip"
+                          },
+                          0,
+                          16
+                        ]
+                      }
                     ]
                   }
                 ]
@@ -1736,17 +2406,52 @@
                                                         "op": "ite",
                                                         "args": [
                                                           {
-                                                            "op": "eq",
+                                                            "op": "and",
                                                             "args": [
                                                               {
-                                                                "op": "bytes_len",
+                                                                "op": "ne",
                                                                 "args": [
                                                                   {
                                                                     "event": "src_ip"
+                                                                  },
+                                                                  {
+                                                                    "bytes": [
+                                                                      0,
+                                                                      0,
+                                                                      0,
+                                                                      0
+                                                                    ]
                                                                   }
                                                                 ]
                                                               },
-                                                              4
+                                                              {
+                                                                "op": "ne",
+                                                                "args": [
+                                                                  {
+                                                                    "event": "src_ip"
+                                                                  },
+                                                                  {
+                                                                    "bytes": [
+                                                                      0,
+                                                                      0,
+                                                                      0,
+                                                                      0,
+                                                                      0,
+                                                                      0,
+                                                                      0,
+                                                                      0,
+                                                                      0,
+                                                                      0,
+                                                                      0,
+                                                                      0,
+                                                                      0,
+                                                                      0,
+                                                                      0,
+                                                                      0
+                                                                    ]
+                                                                  }
+                                                                ]
+                                                              }
                                                             ]
                                                           },
                                                           {
@@ -1756,17 +2461,53 @@
                                                                 "event": "src_ip"
                                                               },
                                                               0,
-                                                              4
+                                                              16
                                                             ]
                                                           },
                                                           {
-                                                            "op": "bytes_slice",
+                                                            "op": "ite",
                                                             "args": [
                                                               {
-                                                                "var": "local_ip"
+                                                                "op": "eq",
+                                                                "args": [
+                                                                  {
+                                                                    "op": "bytes_len",
+                                                                    "args": [
+                                                                      {
+                                                                        "var": "local_ip"
+                                                                      }
+                                                                    ]
+                                                                  },
+                                                                  {
+                                                                    "op": "bytes_len",
+                                                                    "args": [
+                                                                      {
+                                                                        "event": "src_ip"
+                                                                      }
+                                                                    ]
+                                                                  }
+                                                                ]
                                                               },
-                                                              0,
-                                                              4
+                                                              {
+                                                                "op": "bytes_slice",
+                                                                "args": [
+                                                                  {
+                                                                    "var": "local_ip"
+                                                                  },
+                                                                  0,
+                                                                  16
+                                                                ]
+                                                              },
+                                                              {
+                                                                "op": "bytes_slice",
+                                                                "args": [
+                                                                  {
+                                                                    "event": "src_ip"
+                                                                  },
+                                                                  0,
+                                                                  16
+                                                                ]
+                                                              }
                                                             ]
                                                           }
                                                         ]
@@ -1951,17 +2692,52 @@
                                                     "op": "ite",
                                                     "args": [
                                                       {
-                                                        "op": "eq",
+                                                        "op": "and",
                                                         "args": [
                                                           {
-                                                            "op": "bytes_len",
+                                                            "op": "ne",
                                                             "args": [
                                                               {
                                                                 "event": "src_ip"
+                                                              },
+                                                              {
+                                                                "bytes": [
+                                                                  0,
+                                                                  0,
+                                                                  0,
+                                                                  0
+                                                                ]
                                                               }
                                                             ]
                                                           },
-                                                          4
+                                                          {
+                                                            "op": "ne",
+                                                            "args": [
+                                                              {
+                                                                "event": "src_ip"
+                                                              },
+                                                              {
+                                                                "bytes": [
+                                                                  0,
+                                                                  0,
+                                                                  0,
+                                                                  0,
+                                                                  0,
+                                                                  0,
+                                                                  0,
+                                                                  0,
+                                                                  0,
+                                                                  0,
+                                                                  0,
+                                                                  0,
+                                                                  0,
+                                                                  0,
+                                                                  0,
+                                                                  0
+                                                                ]
+                                                              }
+                                                            ]
+                                                          }
                                                         ]
                                                       },
                                                       {
@@ -1971,17 +2747,53 @@
                                                             "event": "src_ip"
                                                           },
                                                           0,
-                                                          4
+                                                          16
                                                         ]
                                                       },
                                                       {
-                                                        "op": "bytes_slice",
+                                                        "op": "ite",
                                                         "args": [
                                                           {
-                                                            "var": "local_ip"
+                                                            "op": "eq",
+                                                            "args": [
+                                                              {
+                                                                "op": "bytes_len",
+                                                                "args": [
+                                                                  {
+                                                                    "var": "local_ip"
+                                                                  }
+                                                                ]
+                                                              },
+                                                              {
+                                                                "op": "bytes_len",
+                                                                "args": [
+                                                                  {
+                                                                    "event": "src_ip"
+                                                                  }
+                                                                ]
+                                                              }
+                                                            ]
                                                           },
-                                                          0,
-                                                          4
+                                                          {
+                                                            "op": "bytes_slice",
+                                                            "args": [
+                                                              {
+                                                                "var": "local_ip"
+                                                              },
+                                                              0,
+                                                              16
+                                                            ]
+                                                          },
+                                                          {
+                                                            "op": "bytes_slice",
+                                                            "args": [
+                                                              {
+                                                                "event": "src_ip"
+                                                              },
+                                                              0,
+                                                              16
+                                                            ]
+                                                          }
                                                         ]
                                                       }
                                                     ]
@@ -2322,7 +3134,7 @@
                   }
                 ]
               },
-              4
+              16
             ]
           },
           {
@@ -2336,7 +3148,7 @@
                   }
                 ]
               },
-              4
+              16
             ]
           }
         ]

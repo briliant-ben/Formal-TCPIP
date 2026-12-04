@@ -25,7 +25,7 @@ help:
 	@echo "  make formal FRAMEWORK=../Formal-Spec-Agent LEAN=$(LEAN) OUT=/tmp/tcpip-lean-proof"
 	@echo "  make demo"
 	@echo ""
-	@echo "11-module generated C99 TCP/IPv4 stack targets (out-of-tree OUT=$(OUT)):"
+	@echo "14-module generated C99 Dual-Stack TCP/IP (v4+v6) targets (out-of-tree OUT=$(OUT)):"
 	@echo "  make stack-build    OUT=/tmp/tcpip-stack-out"
 	@echo "  make stack-tiny     OUT=/tmp/tcpip-stack-out"
 	@echo "  make stack-cortex-m OUT=/tmp/tcpip-stack-out"

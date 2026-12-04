@@ -24,6 +24,9 @@ set(TCPIP_STACK_GENERATED_SOURCES
 if(NOT TCPIP_PROFILE_TINY)
     list(APPEND TCPIP_STACK_GENERATED_SOURCES
         code/generated/stack/fsa_reass.c
+        code/generated/stack/fsa_ip6.c
+        code/generated/stack/fsa_ndp.c
+        code/generated/stack/fsa_reass6.c
         code/generated/stack/fsa_dhcp.c
         code/generated/stack/fsa_dns.c
         code/generated/stack/fsa_igmp.c

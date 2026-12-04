@@ -25,6 +25,9 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
     static const uint8_t gw[4] = {10, 77, 0, 1};
     static const uint8_t mac[6] = {0x02, 0x00, 0x00, 0x00, 0x77, 0x02};
     static const uint8_t zero_ip[4] = {0, 0, 0, 0};
+    static const uint8_t local_ip6[16] = {0xfd, 0x77, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2};
+    static const uint8_t gw6[16] = {0xfd, 0x77, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1};
+    static const uint8_t zero_ip6[16] = {0};
     static const uint8_t qname_wire[13] = {
         7, 'e', 'x', 'a', 'm', 'p', 'l', 'e', 3, 'o', 'r', 'g', 0
     };
@@ -40,7 +43,9 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
         return 0;
     }
     (void)tcpip_stack_init_if(sys, now_ms, local_ip, 4U, mask, 4U, gw, 4U, mac, 6U, 1500);
+    (void)tcpip_stack_init_if6(sys, now_ms, local_ip6, 16U, 64, gw6, 16U, mac, 6U, 1500);
     (void)tcpip_stack_udp_bind(sys, now_ms, 0, zero_ip, 4U, 7007);
+    (void)tcpip_stack_udp_bind(sys, now_ms, 1, zero_ip6, 16U, 7007);
     (void)tcpip_stack_tcp_listen(sys, now_ms, 0, zero_ip, 4U, 8080);
 
     uint8_t mode = data[0];
@@ -48,8 +53,13 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
         (void)tcpip_stack_dhcp_start(sys, now_ms, mac, 6U, 0x12345678);
     }
     if ((mode & 0x02U) != 0U) {
-        (void)tcpip_stack_dns_resolve(sys, now_ms, 0, local_ip, 4U, gw, 4U,
-                                      qname_wire, (uint16_t)sizeof(qname_wire), 0x4242);
+        if ((mode & 0x08U) != 0U) {
+            (void)tcpip_stack_dns_resolve(sys, now_ms, 0, local_ip6, 16U, gw6, 16U,
+                                          qname_wire, (uint16_t)sizeof(qname_wire), 0x4243, 28);
+        } else {
+            (void)tcpip_stack_dns_resolve(sys, now_ms, 0, local_ip, 4U, gw, 4U,
+                                          qname_wire, (uint16_t)sizeof(qname_wire), 0x4242, 1);
+        }
     }
 
     size_t pos = 1U;
@@ -215,11 +225,52 @@ static size_t build_seed(int kind, uint8_t *out) {
         uint16_t ic = ip_checksum(ip, 20U);
         ip[10] = (uint8_t)(ic >> 8); ip[11] = (uint8_t)(ic & 0xFFU);
         return 42U;
+    } else if (kind == 6) {
+        /* IPv4 fragment MF=1 */
+        write_eth_hdr(out, 0x0800U);
+        finalize_ipv4(out + 14, 44U, 17U, 0x2000U);
+        return 58U;
+    } else if (kind == 7) {
+        /* IPv6 ICMPv6 Echo Request to fd77::2 */
+        write_eth_hdr(out, 0x86DDU);
+        uint8_t *ip6 = out + 14;
+        ip6[0] = 0x60U; ip6[5] = 16U; ip6[6] = 58U; ip6[7] = 64U;
+        ip6[8] = 0xFDU; ip6[9] = 0x77U; ip6[23] = 1U;
+        ip6[24] = 0xFDU; ip6[25] = 0x77U; ip6[39] = 2U;
+        ip6[40] = 128U; ip6[41] = 0U;
+        return 70U;
+    } else if (kind == 8) {
+        /* IPv6 NDP Neighbor Solicitation (Type 135, HLIM 255) */
+        write_eth_hdr(out, 0x86DDU);
+        uint8_t *ip6 = out + 14;
+        ip6[0] = 0x60U; ip6[5] = 32U; ip6[6] = 58U; ip6[7] = 255U;
+        ip6[8] = 0xFDU; ip6[9] = 0x77U; ip6[23] = 1U;
+        ip6[24] = 0xFDU; ip6[25] = 0x77U; ip6[39] = 2U;
+        ip6[40] = 135U;
+        ip6[48] = 0xFDU; ip6[49] = 0x77U; ip6[63] = 2U;
+        ip6[64] = 1U; ip6[65] = 1U;
+        return 86U;
+    } else if (kind == 9) {
+        /* IPv6 NDP Router Advertisement (Type 134, HLIM 255) */
+        write_eth_hdr(out, 0x86DDU);
+        uint8_t *ip6 = out + 14;
+        ip6[0] = 0x60U; ip6[5] = 56U; ip6[6] = 58U; ip6[7] = 255U;
+        ip6[8] = 0xFEU; ip6[9] = 0x80U; ip6[23] = 1U;
+        ip6[24] = 0xFFU; ip6[25] = 0x02U; ip6[39] = 1U;
+        ip6[40] = 134U;
+        ip6[56] = 1U; ip6[57] = 1U;
+        ip6[64] = 3U; ip6[65] = 4U; ip6[66] = 64U; ip6[67] = 0x40U;
+        ip6[80] = 0x20U; ip6[81] = 0x01U; ip6[82] = 0x0DU; ip6[83] = 0xB8U;
+        return 110U;
     }
-    /* IPv4 fragment MF=1 */
-    write_eth_hdr(out, 0x0800U);
-    finalize_ipv4(out + 14, 44U, 17U, 0x2000U);
-    return 58U;
+    /* IPv6 Fragment Header (NH=44, M=1) + UDP */
+    write_eth_hdr(out, 0x86DDU);
+    uint8_t *ip6 = out + 14;
+    ip6[0] = 0x60U; ip6[5] = 24U; ip6[6] = 44U; ip6[7] = 64U;
+    ip6[8] = 0xFDU; ip6[9] = 0x77U; ip6[23] = 1U;
+    ip6[24] = 0xFDU; ip6[25] = 0x77U; ip6[39] = 2U;
+    ip6[40] = 17U; ip6[43] = 1U; ip6[47] = 9U;
+    return 78U;
 }
 
 int main(int argc, char **argv) {
@@ -231,9 +282,9 @@ int main(int argc, char **argv) {
         }
     }
 
-    uint8_t seeds[7][256];
-    size_t seed_lens[7];
-    for (int k = 0; k < 7; k++) seed_lens[k] = build_seed(k, seeds[k]);
+    uint8_t seeds[11][256];
+    size_t seed_lens[11];
+    for (int k = 0; k < 11; k++) seed_lens[k] = build_seed(k, seeds[k]);
 
     uint8_t *buf = (uint8_t *)malloc(4200U);
     if (!buf) return 1;
@@ -252,7 +303,7 @@ int main(int argc, char **argv) {
             /* Multi-frame sequence combining mutated seeds */
             int nf = 1 + (int)(xorshift32(&rng) % 4U);
             for (int f = 0; f < nf && sz + 260U < 4200U; f++) {
-                int sk = (int)(xorshift32(&rng) % 7U);
+                int sk = (int)(xorshift32(&rng) % 11U);
                 size_t sl = seed_lens[sk];
                 size_t ml = 1U + (size_t)(xorshift32(&rng) % (sl + 16U));
                 if (ml > 240U) ml = 240U;
@@ -270,9 +321,9 @@ int main(int argc, char **argv) {
             }
         } else {
             /* Single mutated protocol seed */
-            int sk = (int)(it % 7U);
+            int sk = (int)(it % 11U);
             size_t sl = seed_lens[sk];
-            size_t flen = (it % 7U == 0U) ? (1U + (size_t)(xorshift32(&rng) % sl)) : sl;
+            size_t flen = (it % 11U == 0U) ? (1U + (size_t)(xorshift32(&rng) % sl)) : sl;
             memcpy(buf + sz, seeds[sk], flen);
             for (int m = 0; m < 4; m++) {
                 size_t idx = (size_t)(xorshift32(&rng) % flen);

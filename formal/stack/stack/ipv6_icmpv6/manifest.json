@@ -1,0 +1,16 @@
+{
+  "schema": "fsa-lean-timed-proof-manifest-v1",
+  "model": {
+    "ipv6_icmpv6.json": "9d60a41c4088786164f404c3245cd45641c1959162d8781914c80422b4e9fe83"
+  },
+  "modules": [
+    {
+      "module": "StackCert",
+      "sha256": "651e1d1c38d26ec05d7435614a263dc6f2da7b271f089c1d5bda7b200e15ce1d"
+    },
+    {
+      "module": "TimedProof",
+      "sha256": "3ad0291c4b21432aa95c8e205b08a25c3ff3e31b02702b7583e1a6d29506e4c6"
+    }
+  ]
+}

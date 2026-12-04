@@ -4,7 +4,7 @@
   "config_header": "tcpip_config.h",
   "bus_queue_cap": 32,
   "bus_byte_cap": 8192,
-  "bus_pool_bytes": 24576,
+  "bus_pool_bytes": 28672,
   "modules": {
     "sys_port": {
       "model": "arch/sys_port.json",
@@ -91,6 +91,64 @@
         "f2": 1500
       }
     },
+    "ipv6_icmpv6": {
+      "model": "stack/ipv6_icmpv6.json",
+      "prefix": "fsa_ip6",
+      "capacity": 1,
+      "optional": true,
+      "byte_cap": 4608,
+      "arena_cap": 24576,
+      "byte_var_caps": {
+        "local_mac": 6,
+        "ll_ip": 16,
+        "gua_ip": 16,
+        "gua_prefix": 16,
+        "gateway6": 16,
+        "dns_ip6": 16,
+        "mcast6_0": 16,
+        "mcast6_1": 16,
+        "rt0_net": 16,
+        "rt0_gw": 16,
+        "rt1_net": 16,
+        "rt1_gw": 16,
+        "_dad_tgt": 16,
+        "_ra_sllao": 6,
+        "_ra_pio": 16,
+        "_nh_dst": 16
+      }
+    },
+    "ndp_neighbor": {
+      "model": "stack/ndp_neighbor.json",
+      "prefix": "fsa_ndp",
+      "capacity": 8,
+      "optional": true,
+      "byte_cap": 1536,
+      "arena_cap": 4096,
+      "free_state": "FREE",
+      "byte_var_caps": {
+        "ip": 16,
+        "mac": 6,
+        "src_ip": 16,
+        "src_mac": 6,
+        "pending_pkt": 1500
+      }
+    },
+    "ipv6_reass": {
+      "model": "stack/ipv6_reass.json",
+      "prefix": "fsa_reass6",
+      "capacity": 2,
+      "optional": true,
+      "byte_cap": 4608,
+      "arena_cap": 12288,
+      "free_state": "IDLE",
+      "byte_var_caps": {
+        "src_ip": 16,
+        "dst_ip": 16,
+        "hdr": 40,
+        "f0": 1500,
+        "f1": 1500
+      }
+    },
     "udp_endpoint": {
       "model": "stack/udp_endpoint.json",
       "prefix": "fsa_udp",
@@ -99,8 +157,8 @@
       "arena_cap": 8192,
       "free_state": "UNBOUND",
       "byte_var_caps": {
-        "local_ip": 4,
-        "remote_ip": 4
+        "local_ip": 16,
+        "remote_ip": 16
       }
     },
     "tcp_connection": {
@@ -111,8 +169,8 @@
       "arena_cap": 40960,
       "free_state": "CLOSED",
       "byte_var_caps": {
-        "local_ip": 4,
-        "remote_ip": 4,
+        "local_ip": 16,
+        "remote_ip": 16,
         "snd_buf": 8192,
         "ooo_buf": 1460,
         "ooo2_buf": 1460
@@ -143,10 +201,10 @@
       "arena_cap": 4096,
       "free_state": "IDLE",
       "byte_var_caps": {
-        "src_ip": 4,
-        "server_ip": 4,
+        "src_ip": 16,
+        "server_ip": 16,
         "qname_wire": 256,
-        "resolved_ip": 4
+        "resolved_ip": 16
       }
     },
     "igmpv2_host": {
@@ -185,16 +243,157 @@
     "UDP_RX",
     "DHCP_BOUND",
     "DNS_RESOLVED",
-    "DNS_FAILED"
+    "DNS_FAILED",
+    "IPV6_SLAAC_BOUND"
   ],
   "routes": {
     "eth_ipv4_icmp.wire_tx": {
       "kind": "host_out",
       "out_id": "WIRE_TX"
     },
+    "eth_ipv4_icmp.ipv6_rx": {
+      "kind": "singleton",
+      "target": "ipv6_icmpv6",
+      "event": "net.rx_v6",
+      "args": [
+        {
+          "from_field": "frame"
+        }
+      ]
+    },
     "arp_neighbor.wire_tx": {
       "kind": "host_out",
       "out_id": "WIRE_TX"
+    },
+    "ipv6_icmpv6.wire_tx": {
+      "kind": "host_out",
+      "out_id": "WIRE_TX"
+    },
+    "ndp_neighbor.wire_tx": {
+      "kind": "host_out",
+      "out_id": "WIRE_TX"
+    },
+    "ipv6_icmpv6.slaac_bound": {
+      "kind": "host_out",
+      "out_id": "IPV6_SLAAC_BOUND"
+    },
+    "ipv6_icmpv6.ndp_learn": {
+      "kind": "upsert",
+      "target": "ndp_neighbor",
+      "match_vars": [
+        {
+          "var": "ip",
+          "from_field": "ip"
+        }
+      ],
+      "event": "ndp.learn",
+      "args": [
+        {
+          "from_field": "ip"
+        },
+        {
+          "from_field": "mac"
+        },
+        {
+          "from_field": "solicited"
+        }
+      ]
+    },
+    "ipv6_icmpv6.ndp_resolve_tx": {
+      "kind": "upsert",
+      "target": "ndp_neighbor",
+      "match_vars": [
+        {
+          "var": "ip",
+          "from_field": "ip"
+        }
+      ],
+      "event": "ndp.resolve_tx",
+      "args": [
+        {
+          "from_field": "ip"
+        },
+        {
+          "from_field": "src_mac"
+        },
+        {
+          "from_field": "src_ip"
+        },
+        {
+          "from_field": "pkt"
+        }
+      ]
+    },
+    "ipv6_icmpv6.frag6_in": {
+      "kind": "upsert",
+      "target": "ipv6_reass",
+      "match_vars": [
+        {
+          "var": "src_ip",
+          "from_field": "src_ip"
+        },
+        {
+          "var": "dst_ip",
+          "from_field": "dst_ip"
+        },
+        {
+          "var": "frag_id",
+          "from_field": "frag_id"
+        },
+        {
+          "var": "next_hdr",
+          "from_field": "next_hdr"
+        }
+      ],
+      "event": "reass6.frag",
+      "args": [
+        {
+          "from_field": "src_ip"
+        },
+        {
+          "from_field": "dst_ip"
+        },
+        {
+          "from_field": "frag_id"
+        },
+        {
+          "from_field": "next_hdr"
+        },
+        {
+          "from_field": "frag_off"
+        },
+        {
+          "from_field": "mf"
+        },
+        {
+          "from_field": "hdr"
+        },
+        {
+          "from_field": "payload"
+        }
+      ]
+    },
+    "ipv6_reass.reassembled": {
+      "kind": "singleton",
+      "target": "ipv6_icmpv6",
+      "event": "l3.reassembled6",
+      "args": [
+        {
+          "from_field": "src_ip"
+        },
+        {
+          "from_field": "dst_ip"
+        },
+        {
+          "from_field": "next_hdr"
+        },
+        {
+          "from_field": "payload"
+        },
+        {
+          "from_field": "orig_hdr"
+        }
+      ]
     },
     "eth_ipv4_icmp.arp_learn": {
       "kind": "upsert",
@@ -786,44 +985,469 @@
         ]
       }
     },
-    "udp_endpoint.tx_ip": {
-      "kind": "singleton",
-      "target": "eth_ipv4_icmp",
-      "event": "l3.tx_ip",
-      "args": [
+    "ipv6_icmpv6.udp_rx": {
+      "kind": "lookup_chain",
+      "attempts": [
         {
-          "from_field": "src_ip"
+          "kind": "match",
+          "target": "udp_endpoint",
+          "in_states": [
+            "CONNECTED"
+          ],
+          "match_vars": [
+            {
+              "var": "local_port",
+              "from_field": "dst_port"
+            },
+            {
+              "var": "remote_port",
+              "from_field": "src_port"
+            },
+            {
+              "var": "remote_ip",
+              "from_field": "src_ip"
+            },
+            {
+              "var": "local_ip",
+              "from_field": "dst_ip",
+              "wildcard_empty_or_zero": true
+            }
+          ],
+          "event": "udp.rx",
+          "args": [
+            {
+              "from_field": "src_ip"
+            },
+            {
+              "from_field": "dst_ip"
+            },
+            {
+              "from_field": "src_port"
+            },
+            {
+              "from_field": "dst_port"
+            },
+            {
+              "from_field": "data"
+            }
+          ]
         },
         {
-          "from_field": "dst_ip"
+          "kind": "match",
+          "target": "udp_endpoint",
+          "in_states": [
+            "BOUND"
+          ],
+          "match_vars": [
+            {
+              "var": "local_port",
+              "from_field": "dst_port"
+            },
+            {
+              "var": "local_ip",
+              "from_field": "dst_ip",
+              "wildcard_empty_or_zero": true
+            }
+          ],
+          "event": "udp.rx",
+          "args": [
+            {
+              "from_field": "src_ip"
+            },
+            {
+              "from_field": "dst_ip"
+            },
+            {
+              "from_field": "src_port"
+            },
+            {
+              "from_field": "dst_port"
+            },
+            {
+              "from_field": "data"
+            }
+          ]
         },
         {
-          "from_field": "proto"
-        },
-        {
-          "from_field": "payload"
+          "kind": "match",
+          "target": "dns_resolver",
+          "in_states": [
+            "QUERYING"
+          ],
+          "when_field_eq": [
+            {
+              "field": "src_port",
+              "int": 53
+            }
+          ],
+          "match_vars": [],
+          "event": "dns.rx",
+          "args": [
+            {
+              "from_field": "data"
+            }
+          ]
         }
-      ]
+      ],
+      "on_miss": {
+        "kind": "singleton",
+        "target": "ipv6_icmpv6",
+        "event": "l3.send_icmp6_unreach",
+        "args": [
+          {
+            "from_field": "src_ip"
+          },
+          {
+            "from_field": "dst_ip"
+          },
+          {
+            "from_field": "orig_prefix"
+          }
+        ]
+      }
     },
-    "tcp_connection.tx_ip": {
-      "kind": "singleton",
-      "target": "eth_ipv4_icmp",
-      "event": "l3.tx_ip",
-      "args": [
+    "ipv6_icmpv6.tcp_rx": {
+      "kind": "lookup_chain",
+      "attempts": [
         {
-          "from_field": "src_ip"
+          "kind": "match",
+          "target": "tcp_connection",
+          "not_in_states": [
+            "CLOSED",
+            "LISTEN"
+          ],
+          "match_vars": [
+            {
+              "var": "local_port",
+              "from_field": "dst_port"
+            },
+            {
+              "var": "remote_port",
+              "from_field": "src_port"
+            },
+            {
+              "var": "remote_ip",
+              "from_field": "src_ip"
+            },
+            {
+              "var": "local_ip",
+              "from_field": "dst_ip",
+              "wildcard_empty_or_zero": true
+            }
+          ],
+          "event": "net.seg",
+          "args": [
+            {
+              "from_field": "src_ip"
+            },
+            {
+              "from_field": "dst_ip"
+            },
+            {
+              "from_field": "src_port"
+            },
+            {
+              "from_field": "dst_port"
+            },
+            {
+              "from_field": "seq"
+            },
+            {
+              "from_field": "ack"
+            },
+            {
+              "from_field": "is_fin"
+            },
+            {
+              "from_field": "is_syn"
+            },
+            {
+              "from_field": "is_rst"
+            },
+            {
+              "from_field": "is_ack"
+            },
+            {
+              "from_field": "wnd"
+            },
+            {
+              "from_field": "mss"
+            },
+            {
+              "from_field": "ws"
+            },
+            {
+              "from_field": "sack_ok"
+            },
+            {
+              "from_field": "has_sack"
+            },
+            {
+              "from_field": "sack_l"
+            },
+            {
+              "from_field": "sack_r"
+            },
+            {
+              "from_field": "has_ts"
+            },
+            {
+              "from_field": "ts_val"
+            },
+            {
+              "from_field": "ts_ecr"
+            },
+            {
+              "from_field": "data"
+            }
+          ]
         },
         {
-          "from_field": "dst_ip"
-        },
-        {
-          "from_field": "proto"
-        },
-        {
-          "from_field": "payload"
+          "kind": "fork_from_match",
+          "target": "tcp_connection",
+          "in_states": [
+            "LISTEN"
+          ],
+          "when_field_eq": [
+            {
+              "field": "is_syn",
+              "bool": true
+            },
+            {
+              "field": "is_ack",
+              "bool": false
+            },
+            {
+              "field": "is_rst",
+              "bool": false
+            }
+          ],
+          "match_vars": [
+            {
+              "var": "local_port",
+              "from_field": "dst_port"
+            },
+            {
+              "var": "local_ip",
+              "from_field": "dst_ip",
+              "wildcard_empty_or_zero": true
+            }
+          ],
+          "copy_vars": [
+            "local_ip",
+            "local_port"
+          ],
+          "parent_slot_var": "parent_slot",
+          "event": "net.listen_syn",
+          "args": [
+            {
+              "from_field": "src_ip"
+            },
+            {
+              "from_field": "dst_ip"
+            },
+            {
+              "from_field": "src_port"
+            },
+            {
+              "from_field": "dst_port"
+            },
+            {
+              "from_field": "seq"
+            },
+            {
+              "from_field": "ack"
+            },
+            {
+              "from_field": "is_fin"
+            },
+            {
+              "from_field": "is_syn"
+            },
+            {
+              "from_field": "is_rst"
+            },
+            {
+              "from_field": "is_ack"
+            },
+            {
+              "from_field": "wnd"
+            },
+            {
+              "from_field": "mss"
+            },
+            {
+              "from_field": "ws"
+            },
+            {
+              "from_field": "sack_ok"
+            },
+            {
+              "from_field": "has_sack"
+            },
+            {
+              "from_field": "sack_l"
+            },
+            {
+              "from_field": "sack_r"
+            },
+            {
+              "from_field": "has_ts"
+            },
+            {
+              "from_field": "ts_val"
+            },
+            {
+              "from_field": "ts_ecr"
+            },
+            {
+              "from_field": "data"
+            }
+          ]
         }
-      ]
+      ],
+      "on_miss": {
+        "kind": "singleton",
+        "target": "ipv6_icmpv6",
+        "when_field_eq": [
+          {
+            "field": "is_rst",
+            "bool": false
+          }
+        ],
+        "event": "l3.send_tcp6_rst",
+        "args": [
+          {
+            "from_field": "src_ip"
+          },
+          {
+            "from_field": "dst_ip"
+          },
+          {
+            "from_field": "src_port"
+          },
+          {
+            "from_field": "dst_port"
+          },
+          {
+            "from_field": "seq"
+          },
+          {
+            "from_field": "ack"
+          },
+          {
+            "from_field": "is_ack"
+          },
+          {
+            "int": 1
+          }
+        ]
+      }
     },
+    "udp_endpoint.tx_ip": [
+      {
+        "kind": "singleton",
+        "target": "eth_ipv4_icmp",
+        "when_field_eq": [
+          {
+            "field": "dst_ip",
+            "bytes_len": 4
+          }
+        ],
+        "event": "l3.tx_ip",
+        "args": [
+          {
+            "from_field": "src_ip"
+          },
+          {
+            "from_field": "dst_ip"
+          },
+          {
+            "from_field": "proto"
+          },
+          {
+            "from_field": "payload"
+          }
+        ]
+      },
+      {
+        "kind": "singleton",
+        "target": "ipv6_icmpv6",
+        "when_field_eq": [
+          {
+            "field": "dst_ip",
+            "bytes_len": 16
+          }
+        ],
+        "event": "l3.tx_ip6",
+        "args": [
+          {
+            "from_field": "src_ip"
+          },
+          {
+            "from_field": "dst_ip"
+          },
+          {
+            "from_field": "proto"
+          },
+          {
+            "from_field": "payload"
+          }
+        ]
+      }
+    ],
+    "tcp_connection.tx_ip": [
+      {
+        "kind": "singleton",
+        "target": "eth_ipv4_icmp",
+        "when_field_eq": [
+          {
+            "field": "dst_ip",
+            "bytes_len": 4
+          }
+        ],
+        "event": "l3.tx_ip",
+        "args": [
+          {
+            "from_field": "src_ip"
+          },
+          {
+            "from_field": "dst_ip"
+          },
+          {
+            "from_field": "proto"
+          },
+          {
+            "from_field": "payload"
+          }
+        ]
+      },
+      {
+        "kind": "singleton",
+        "target": "ipv6_icmpv6",
+        "when_field_eq": [
+          {
+            "field": "dst_ip",
+            "bytes_len": 16
+          }
+        ],
+        "event": "l3.tx_ip6",
+        "args": [
+          {
+            "from_field": "src_ip"
+          },
+          {
+            "from_field": "dst_ip"
+          },
+          {
+            "from_field": "proto"
+          },
+          {
+            "from_field": "payload"
+          }
+        ]
+      }
+    ],
     "dhcpv4_client.tx_ip": {
       "kind": "singleton",
       "target": "eth_ipv4_icmp",
@@ -843,25 +1467,58 @@
         }
       ]
     },
-    "dns_resolver.tx_ip": {
-      "kind": "singleton",
-      "target": "eth_ipv4_icmp",
-      "event": "l3.tx_ip",
-      "args": [
-        {
-          "from_field": "src_ip"
-        },
-        {
-          "from_field": "dst_ip"
-        },
-        {
-          "from_field": "proto"
-        },
-        {
-          "from_field": "payload"
-        }
-      ]
-    },
+    "dns_resolver.tx_ip": [
+      {
+        "kind": "singleton",
+        "target": "eth_ipv4_icmp",
+        "when_field_eq": [
+          {
+            "field": "dst_ip",
+            "bytes_len": 4
+          }
+        ],
+        "event": "l3.tx_ip",
+        "args": [
+          {
+            "from_field": "src_ip"
+          },
+          {
+            "from_field": "dst_ip"
+          },
+          {
+            "from_field": "proto"
+          },
+          {
+            "from_field": "payload"
+          }
+        ]
+      },
+      {
+        "kind": "singleton",
+        "target": "ipv6_icmpv6",
+        "when_field_eq": [
+          {
+            "field": "dst_ip",
+            "bytes_len": 16
+          }
+        ],
+        "event": "l3.tx_ip6",
+        "args": [
+          {
+            "from_field": "src_ip"
+          },
+          {
+            "from_field": "dst_ip"
+          },
+          {
+            "from_field": "proto"
+          },
+          {
+            "from_field": "payload"
+          }
+        ]
+      }
+    ],
     "dhcpv4_client.lease_assigned": [
       {
         "kind": "singleton",
@@ -993,6 +1650,128 @@
       "target": "eth_ipv4_icmp",
       "slot_mode": "singleton",
       "event": "l3.tx_ip",
+      "params": [
+        {
+          "name": "src_ip",
+          "type": "bytes"
+        },
+        {
+          "name": "dst_ip",
+          "type": "bytes"
+        },
+        {
+          "name": "proto",
+          "type": "int"
+        },
+        {
+          "name": "payload",
+          "type": "bytes"
+        }
+      ],
+      "is_api": true
+    },
+    {
+      "name": "init_if6",
+      "target": "ipv6_icmpv6",
+      "slot_mode": "singleton",
+      "event": "cfg.init_if6",
+      "params": [
+        {
+          "name": "ip6",
+          "type": "bytes"
+        },
+        {
+          "name": "plen",
+          "type": "int"
+        },
+        {
+          "name": "gw6",
+          "type": "bytes"
+        },
+        {
+          "name": "mac",
+          "type": "bytes"
+        },
+        {
+          "name": "mtu",
+          "type": "int"
+        }
+      ],
+      "is_api": true
+    },
+    {
+      "name": "slaac_start",
+      "target": "ipv6_icmpv6",
+      "slot_mode": "singleton",
+      "event": "cfg.slaac_start",
+      "params": [
+        {
+          "name": "mac",
+          "type": "bytes"
+        }
+      ],
+      "is_api": true
+    },
+    {
+      "name": "add_route6",
+      "target": "ipv6_icmpv6",
+      "slot_mode": "singleton",
+      "event": "cfg.add_route6",
+      "params": [
+        {
+          "name": "net",
+          "type": "bytes"
+        },
+        {
+          "name": "plen",
+          "type": "int"
+        },
+        {
+          "name": "gw",
+          "type": "bytes"
+        }
+      ],
+      "is_api": true
+    },
+    {
+      "name": "mcast6_set",
+      "target": "ipv6_icmpv6",
+      "slot_mode": "singleton",
+      "event": "cfg.mcast6_set",
+      "params": [
+        {
+          "name": "slot",
+          "type": "int"
+        },
+        {
+          "name": "active",
+          "type": "int"
+        },
+        {
+          "name": "group_ip",
+          "type": "bytes"
+        }
+      ],
+      "is_api": true
+    },
+    {
+      "name": "set_dns6",
+      "target": "ipv6_icmpv6",
+      "slot_mode": "singleton",
+      "event": "cfg.set_dns6",
+      "params": [
+        {
+          "name": "dns_ip",
+          "type": "bytes"
+        }
+      ],
+      "is_api": true
+    },
+    {
+      "name": "tx_ip6",
+      "target": "ipv6_icmpv6",
+      "slot_mode": "singleton",
+      "event": "l3.tx_ip6",
       "params": [
         {
           "name": "src_ip",
@@ -1230,6 +2009,10 @@
         },
         {
           "name": "txid",
+          "type": "int"
+        },
+        {
+          "name": "qtype",
           "type": "int"
         }
       ],

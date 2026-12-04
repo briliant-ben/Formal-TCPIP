@@ -121,9 +121,12 @@ int main(int argc, char **argv) {
         return 1;
     }
 
+    static const uint8_t ip6[16] = {0xfd, 0x77, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2};
+    static const uint8_t gw6[16] = {0xfd, 0x77, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1};
     int64_t t0 = fsa_host_monotonic_ms();
-    if (fsa_host_init_if(st, t0, ip, mask, gw, mac, 1500U) != FSA_OK) {
-        fprintf(stderr, "fsa_host_init_if failed\n");
+    if (fsa_host_init_if(st, t0, ip, mask, gw, mac, 1500U) != FSA_OK ||
+        fsa_host_init_if6(st, t0, ip6, 64U, gw6, mac, 1500U) != FSA_OK) {
+        fprintf(stderr, "fsa_host_init_if/if6 failed\n");
         fsa_host_destroy(st, t0);
         fsa_host_tap_close(&tap);
         if (pcap_ptr) fsa_host_pcap_close(pcap_ptr);
@@ -142,6 +145,7 @@ int main(int argc, char **argv) {
     int udp_fd = tcpip_socket(&sock_ctx, TCPIP_SOCK_DGRAM);
     tcpip_sockaddr_t udp_addr;
     memset(&udp_addr, 0, sizeof(udp_addr));
+    memcpy(udp_addr.ip, ip, 4U);
     udp_addr.port = 7007U;
     if (udp_fd < 0 || tcpip_bind(&sock_ctx, udp_fd, &udp_addr, t0) != 0) {
         fprintf(stderr, "failed to bind UDP echo port 7007\n");
@@ -151,14 +155,43 @@ int main(int argc, char **argv) {
         return 1;
     }
 
+    int udp6_fd = tcpip_socket_af(&sock_ctx, TCPIP_AF_INET6, TCPIP_SOCK_DGRAM);
+    tcpip_sockaddr6_t udp6_addr;
+    memset(&udp6_addr, 0, sizeof(udp6_addr));
+    memcpy(udp6_addr.ip, ip6, 16U);
+    udp6_addr.port = 7007U;
+    if (udp6_fd < 0 || tcpip_bind6(&sock_ctx, udp6_fd, &udp6_addr, t0) != 0) {
+        fprintf(stderr, "failed to bind UDPv6 echo port 7007\n");
+        fsa_host_destroy(st, t0);
+        fsa_host_tap_close(&tap);
+        if (pcap_ptr) fsa_host_pcap_close(pcap_ptr);
+        return 1;
+    }
+
     int tcp_listen_fd = tcpip_socket(&sock_ctx, TCPIP_SOCK_STREAM);
     tcpip_sockaddr_t tcp_addr;
     memset(&tcp_addr, 0, sizeof(tcp_addr));
+    memcpy(tcp_addr.ip, ip, 4U);
     tcp_addr.port = 8080U;
     if (tcp_listen_fd < 0 ||
         tcpip_bind(&sock_ctx, tcp_listen_fd, &tcp_addr, t0) != 0 ||
         tcpip_listen(&sock_ctx, tcp_listen_fd, 4, t0) != 0) {
         fprintf(stderr, "failed to listen TCP echo port 8080\n");
+        fsa_host_destroy(st, t0);
+        fsa_host_tap_close(&tap);
+        if (pcap_ptr) fsa_host_pcap_close(pcap_ptr);
+        return 1;
+    }
+
+    int tcp6_listen_fd = tcpip_socket_af(&sock_ctx, TCPIP_AF_INET6, TCPIP_SOCK_STREAM);
+    tcpip_sockaddr6_t tcp6_addr;
+    memset(&tcp6_addr, 0, sizeof(tcp6_addr));
+    memcpy(tcp6_addr.ip, ip6, 16U);
+    tcp6_addr.port = 8080U;
+    if (tcp6_listen_fd < 0 ||
+        tcpip_bind6(&sock_ctx, tcp6_listen_fd, &tcp6_addr, t0) != 0 ||
+        tcpip_listen(&sock_ctx, tcp6_listen_fd, 4, t0) != 0) {
+        fprintf(stderr, "failed to listen TCPv6 echo port 8080\n");
         fsa_host_destroy(st, t0);
         fsa_host_tap_close(&tap);
         if (pcap_ptr) fsa_host_pcap_close(pcap_ptr);
@@ -192,18 +225,24 @@ int main(int argc, char **argv) {
         now_ms = fsa_host_monotonic_ms();
         (void)fsa_host_tick(st, now_ms);
 
-        /* Drain any pending UDP datagrams and echo back cleanly. */
+        /* Drain any pending UDP (IPv4 & IPv6) datagrams and echo back cleanly. */
         for (;;) {
             tcpip_sockaddr_t peer;
             int n = tcpip_recvfrom(&sock_ctx, udp_fd, udp_buf, TAP_BUF_BYTES, &peer, 0U);
             if (n < 0) break;
             (void)tcpip_sendto(&sock_ctx, udp_fd, udp_buf, (size_t)n, &peer, now_ms);
         }
-
-        /* Accept any incoming TCP connections from the host kernel. */
         for (;;) {
-            tcpip_sockaddr_t peer;
-            int child_fd = tcpip_accept(&sock_ctx, tcp_listen_fd, &peer, 0U);
+            tcpip_sockaddr6_t peer6;
+            int n = tcpip_recvfrom6(&sock_ctx, udp6_fd, udp_buf, TAP_BUF_BYTES, &peer6, 0U);
+            if (n < 0) break;
+            (void)tcpip_sendto6(&sock_ctx, udp6_fd, udp_buf, (size_t)n, &peer6, now_ms);
+        }
+
+        /* Accept any incoming TCP (IPv4 & IPv6) connections from the host kernel. */
+        for (;;) {
+            int child_fd = tcpip_accept(&sock_ctx, tcp_listen_fd, NULL, 0U);
+            if (child_fd < 0) child_fd = tcpip_accept6(&sock_ctx, tcp6_listen_fd, NULL, 0U);
             if (child_fd < 0) break;
             int stored = 0;
             for (i = 0; i < TAP_MAX_CLIENTS; i++) {
@@ -263,7 +302,9 @@ int main(int argc, char **argv) {
     for (i = 0; i < TAP_MAX_CLIENTS; i++) {
         if (clients[i].fd >= 0) (void)tcpip_close(&sock_ctx, clients[i].fd, t_end);
     }
+    (void)tcpip_close(&sock_ctx, tcp6_listen_fd, t_end);
     (void)tcpip_close(&sock_ctx, tcp_listen_fd, t_end);
+    (void)tcpip_close(&sock_ctx, udp6_fd, t_end);
     (void)tcpip_close(&sock_ctx, udp_fd, t_end);
 
     printf("stack_tap_demo_done rx_frames=%llu tx_frames=%llu\n",

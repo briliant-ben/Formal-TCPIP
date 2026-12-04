@@ -1,7 +1,7 @@
 {
   "schema": "tcpip-stack-formal-framework-v1",
   "repository": "https://github.com/briliant-ben/Formal-Spec-Agent",
-  "commit": "f8a61a860a019999d87e857dc6efa05fce8d93b0",
+  "commit": "526cb04efbfa6dca2e27237a0b5c962e2ede62ba",
   "lean_toolchain": "leanprover/lean4:v4.35.0",
   "modules": [
     {
@@ -38,19 +38,37 @@
       "id": "stack/eth_ipv4_icmp",
       "model": "model/stack/eth_ipv4_icmp.json",
       "manifest": "formal/stack/stack/eth_ipv4_icmp/manifest.json",
-      "proof_manifest_sha256": "1540308cc799023420567ded22874269f3d3cfacb1d43cb8eab9e4523595335f"
+      "proof_manifest_sha256": "7fc81f02326cb71ffa12f9d0bfb3c54f8ac828bcb470179963718002175b16ca"
+    },
+    {
+      "id": "stack/ipv6_icmpv6",
+      "model": "model/stack/ipv6_icmpv6.json",
+      "manifest": "formal/stack/stack/ipv6_icmpv6/manifest.json",
+      "proof_manifest_sha256": "f3a3d6c0c7e02e6253bb01fe3a2b005c6f617a459c6a58064cd4a412cf1f6e2a"
+    },
+    {
+      "id": "stack/ndp_neighbor",
+      "model": "model/stack/ndp_neighbor.json",
+      "manifest": "formal/stack/stack/ndp_neighbor/manifest.json",
+      "proof_manifest_sha256": "4456826471212552ffdca68254c317b2b056c5555da2408b712652f935889c37"
+    },
+    {
+      "id": "stack/ipv6_reass",
+      "model": "model/stack/ipv6_reass.json",
+      "manifest": "formal/stack/stack/ipv6_reass/manifest.json",
+      "proof_manifest_sha256": "f0c0424429936a577904918e6bbf8e5394b78d727a63876d76684da30cd56ce7"
     },
     {
       "id": "stack/udp_endpoint",
       "model": "model/stack/udp_endpoint.json",
       "manifest": "formal/stack/stack/udp_endpoint/manifest.json",
-      "proof_manifest_sha256": "8c7388bf944de8d223ed71e2dec1ccc8ca85d3c3128def7af36eebb035772a44"
+      "proof_manifest_sha256": "6ecaaedee824d554df6a9e756d3df6e4a6de889650892eb1fb698fb11b1272d3"
     },
     {
       "id": "stack/tcp_connection",
       "model": "model/stack/tcp_connection.json",
       "manifest": "formal/stack/stack/tcp_connection/manifest.json",
-      "proof_manifest_sha256": "6e9aeabb1cd59bdc129a9db48b02fd3fb2f0f331c356b6938f6a2b4515ec4d57"
+      "proof_manifest_sha256": "f10d463490c2f728e73cafd83a32e87329f2ad51195140cd1788fddc6bbb71fc"
     },
     {
       "id": "stack/dhcpv4_client",
@@ -62,7 +80,7 @@
       "id": "stack/dns_resolver",
       "model": "model/stack/dns_resolver.json",
       "manifest": "formal/stack/stack/dns_resolver/manifest.json",
-      "proof_manifest_sha256": "3ad7d3e9c403b9758191ea3c6d2077780d7f3b5cecf6016b156029026bb33ed1"
+      "proof_manifest_sha256": "62f7894dc53cbe69812f22ef7d2814c19f9ee5012b4bffcbc2a2e7fd68b02f19"
     },
     {
       "id": "stack/igmpv2_host",

@@ -73,6 +73,8 @@ void fsa_host_pcap_close(fsa_host_pcap_t *pcap);
 typedef struct fsa_host_accept_item {
     int child_slot;
     uint8_t remote_ip[4];
+    uint8_t remote_ip6[16];
+    uint8_t ip_len;
     uint16_t remote_port;
 } fsa_host_accept_item_t;
 
@@ -94,6 +96,8 @@ typedef struct fsa_host_tcp_slot {
 
 typedef struct fsa_host_udp_dgram {
     uint8_t src_ip[4];
+    uint8_t src_ip6[16];
+    uint8_t ip_len;
     uint16_t src_port;
     uint16_t dst_port;
     uint16_t len;
@@ -118,10 +122,20 @@ typedef struct fsa_host_dhcp_info {
 typedef struct fsa_host_dns_slot {
     int status; /* 0 = pending/idle, 1 = resolved, -1 = failed */
     uint8_t ip[4];
+    uint8_t ip6[16];
+    uint8_t ip_len;
+    uint16_t qtype;
     int64_t ttl_s;
     uint16_t qname_len;
     uint8_t qname_wire[256];
 } fsa_host_dns_slot_t;
+
+typedef struct fsa_host_ipv6_info {
+    int bound;
+    uint8_t ll_ip[16];
+    uint8_t gua_ip[16];
+    uint8_t gw_ip[16];
+} fsa_host_ipv6_info_t;
 
 typedef struct fsa_host_stats {
     uint64_t wire_rx_frames;
@@ -168,6 +182,24 @@ int fsa_host_tx_ip(fsa_host_stack_t *st, int64_t now_ms,
                    const uint8_t src_ip[4], const uint8_t dst_ip[4],
                    uint8_t proto, const uint8_t *payload, uint16_t len);
 
+/* IPv6 / NDP / SLAAC configuration & TX operations (no-ops/-FSA_ERR_UNCOVERED under TCPIP_PROFILE_TINY). */
+int fsa_host_init_if6(fsa_host_stack_t *st, int64_t now_ms,
+                      const uint8_t ip6[16], uint8_t plen, const uint8_t gw6[16],
+                      const uint8_t mac[6], uint16_t mtu);
+int fsa_host_slaac_start(fsa_host_stack_t *st, int64_t now_ms, const uint8_t mac[6]);
+int fsa_host_add_route6(fsa_host_stack_t *st, int64_t now_ms,
+                        const uint8_t net[16], uint8_t plen, const uint8_t gw[16]);
+int fsa_host_mcast6_set(fsa_host_stack_t *st, int64_t now_ms,
+                        int slot, int active, const uint8_t group_ip[16]);
+int fsa_host_set_dns6(fsa_host_stack_t *st, int64_t now_ms, const uint8_t dns_ip[16]);
+void fsa_host_get_if6_config(fsa_host_stack_t *st,
+                             uint8_t ll_out[16], uint8_t gua_out[16], uint8_t gw_out[16],
+                             uint8_t dns_out[16], int *dad_state_out, uint16_t *mtu6_out);
+int fsa_host_ipv6_poll(fsa_host_stack_t *st, fsa_host_ipv6_info_t *out);
+int fsa_host_tx_ip6(fsa_host_stack_t *st, int64_t now_ms,
+                    const uint8_t src_ip[16], const uint8_t dst_ip[16],
+                    uint8_t proto, const uint8_t *payload, uint16_t len);
+
 /* UDP endpoint operations. */
 int fsa_host_udp_open(fsa_host_stack_t *st);
 int fsa_host_udp_bind(fsa_host_stack_t *st, int64_t now_ms, int slot,
@@ -179,6 +211,15 @@ int fsa_host_udp_sendto(fsa_host_stack_t *st, int64_t now_ms, int slot,
                         const uint8_t *data, uint16_t len);
 int fsa_host_udp_send(fsa_host_stack_t *st, int64_t now_ms, int slot,
                       const uint8_t src_ip[4], const uint8_t *data, uint16_t len);
+int fsa_host_udp6_bind(fsa_host_stack_t *st, int64_t now_ms, int slot,
+                       const uint8_t *local_ip16_or_null, uint16_t local_port);
+int fsa_host_udp6_connect(fsa_host_stack_t *st, int64_t now_ms, int slot,
+                          const uint8_t remote_ip[16], uint16_t remote_port);
+int fsa_host_udp6_sendto(fsa_host_stack_t *st, int64_t now_ms, int slot,
+                         const uint8_t src_ip[16], const uint8_t dst_ip[16], uint16_t dst_port,
+                         const uint8_t *data, uint16_t len);
+int fsa_host_udp6_send(fsa_host_stack_t *st, int64_t now_ms, int slot,
+                       const uint8_t src_ip[16], const uint8_t *data, uint16_t len);
 int fsa_host_udp_recv(fsa_host_stack_t *st, int slot, fsa_host_udp_dgram_t *out, uint32_t timeout_ms);
 int fsa_host_udp_close(fsa_host_stack_t *st, int64_t now_ms, int slot);
 
@@ -191,6 +232,11 @@ int fsa_host_tcp_accept(fsa_host_stack_t *st, int listen_slot, fsa_host_accept_i
 int fsa_host_tcp_connect(fsa_host_stack_t *st, int64_t now_ms, int slot,
                          const uint8_t local_ip[4], uint16_t local_port,
                          const uint8_t remote_ip[4], uint16_t remote_port, uint32_t iss);
+int fsa_host_tcp6_listen(fsa_host_stack_t *st, int64_t now_ms, int slot,
+                         const uint8_t *local_ip16_or_null, uint16_t local_port);
+int fsa_host_tcp6_connect(fsa_host_stack_t *st, int64_t now_ms, int slot,
+                          const uint8_t local_ip[16], uint16_t local_port,
+                          const uint8_t remote_ip[16], uint16_t remote_port, uint32_t iss);
 int fsa_host_tcp_is_connected(fsa_host_stack_t *st, int slot);
 int fsa_host_tcp_wait_connected(fsa_host_stack_t *st, int slot, uint32_t timeout_ms);
 int fsa_host_tcp_write(fsa_host_stack_t *st, int64_t now_ms, int slot, const uint8_t *data, uint32_t len);
@@ -207,6 +253,10 @@ uint16_t fsa_host_dns_encode_qname(const char *hostname, uint8_t *out, uint16_t 
 int fsa_host_dns_query(fsa_host_stack_t *st, int64_t now_ms,
                        const uint8_t src_ip[4], const uint8_t server_ip[4],
                        const char *hostname, uint16_t txid);
+int fsa_host_dns_query6(fsa_host_stack_t *st, int64_t now_ms,
+                        const uint8_t *src_ip, uint16_t src_ip_len,
+                        const uint8_t *server_ip, uint16_t server_ip_len,
+                        const char *hostname, uint16_t txid, uint16_t qtype);
 int fsa_host_dns_poll(fsa_host_stack_t *st, int slot, fsa_host_dns_slot_t *out);
 
 /* Deterministic two-endpoint virtual Ethernet wire with impairment + optional PCAP. */

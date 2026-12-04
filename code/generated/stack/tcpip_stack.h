@@ -18,7 +18,7 @@
 #endif
 #define TCPIP_STACK_BUS_ITEM_BYTES 24576U
 #ifndef TCPIP_STACK_BUS_POOL_BYTES
-#define TCPIP_STACK_BUS_POOL_BYTES 24576U
+#define TCPIP_STACK_BUS_POOL_BYTES 28672U
 #endif
 
 #ifndef TCPIP_STACK_CAP_SYS_PORT
@@ -46,6 +46,24 @@
 #endif
 #ifndef TCPIP_STACK_ENABLE_IPV4_REASS
 #define TCPIP_STACK_ENABLE_IPV4_REASS 1
+#endif
+#ifndef TCPIP_STACK_CAP_IPV6_ICMPV6
+#define TCPIP_STACK_CAP_IPV6_ICMPV6 1
+#endif
+#ifndef TCPIP_STACK_ENABLE_IPV6_ICMPV6
+#define TCPIP_STACK_ENABLE_IPV6_ICMPV6 1
+#endif
+#ifndef TCPIP_STACK_CAP_NDP_NEIGHBOR
+#define TCPIP_STACK_CAP_NDP_NEIGHBOR 8
+#endif
+#ifndef TCPIP_STACK_ENABLE_NDP_NEIGHBOR
+#define TCPIP_STACK_ENABLE_NDP_NEIGHBOR 1
+#endif
+#ifndef TCPIP_STACK_CAP_IPV6_REASS
+#define TCPIP_STACK_CAP_IPV6_REASS 2
+#endif
+#ifndef TCPIP_STACK_ENABLE_IPV6_REASS
+#define TCPIP_STACK_ENABLE_IPV6_REASS 1
 #endif
 #ifndef TCPIP_STACK_CAP_UDP_ENDPOINT
 #define TCPIP_STACK_CAP_UDP_ENDPOINT 16
@@ -82,6 +100,15 @@
 #if TCPIP_STACK_ENABLE_IPV4_REASS
 #include "fsa_reass.h"
 #endif
+#if TCPIP_STACK_ENABLE_IPV6_ICMPV6
+#include "fsa_ip6.h"
+#endif
+#if TCPIP_STACK_ENABLE_NDP_NEIGHBOR
+#include "fsa_ndp.h"
+#endif
+#if TCPIP_STACK_ENABLE_IPV6_REASS
+#include "fsa_reass6.h"
+#endif
 #include "fsa_udp.h"
 #include "fsa_tcp.h"
 #if TCPIP_STACK_ENABLE_DHCPV4_CLIENT
@@ -101,12 +128,15 @@ enum {
     TCPIP_STACK_MOD_ETH_IPV4_ICMP = 3,
     TCPIP_STACK_MOD_ARP_NEIGHBOR = 4,
     TCPIP_STACK_MOD_IPV4_REASS = 5,
-    TCPIP_STACK_MOD_UDP_ENDPOINT = 6,
-    TCPIP_STACK_MOD_TCP_CONNECTION = 7,
-    TCPIP_STACK_MOD_DHCPV4_CLIENT = 8,
-    TCPIP_STACK_MOD_DNS_RESOLVER = 9,
-    TCPIP_STACK_MOD_IGMPV2_HOST = 10,
-    TCPIP_STACK_NUM_MODULES = 11
+    TCPIP_STACK_MOD_IPV6_ICMPV6 = 6,
+    TCPIP_STACK_MOD_NDP_NEIGHBOR = 7,
+    TCPIP_STACK_MOD_IPV6_REASS = 8,
+    TCPIP_STACK_MOD_UDP_ENDPOINT = 9,
+    TCPIP_STACK_MOD_TCP_CONNECTION = 10,
+    TCPIP_STACK_MOD_DHCPV4_CLIENT = 11,
+    TCPIP_STACK_MOD_DNS_RESOLVER = 12,
+    TCPIP_STACK_MOD_IGMPV2_HOST = 13,
+    TCPIP_STACK_NUM_MODULES = 14
 };
 
 enum {
@@ -120,7 +150,8 @@ enum {
     TCPIP_STACK_OUT_DHCP_BOUND = 7,
     TCPIP_STACK_OUT_DNS_RESOLVED = 8,
     TCPIP_STACK_OUT_DNS_FAILED = 9,
-    TCPIP_STACK_NUM_HOST_OUTPUTS = 10
+    TCPIP_STACK_OUT_IPV6_SLAAC_BOUND = 10,
+    TCPIP_STACK_NUM_HOST_OUTPUTS = 11
 };
 
 typedef void (*tcpip_stack_host_output_fn)(void *ctx, int out_id, uint16_t src_slot, const fsa_val_t *fields, int nfields);
@@ -143,6 +174,15 @@ typedef union {
     fsa_arp_machine_t arp_neighbor;
 #if TCPIP_STACK_ENABLE_IPV4_REASS
     fsa_reass_machine_t ipv4_reass;
+#endif
+#if TCPIP_STACK_ENABLE_IPV6_ICMPV6
+    fsa_ip6_machine_t ipv6_icmpv6;
+#endif
+#if TCPIP_STACK_ENABLE_NDP_NEIGHBOR
+    fsa_ndp_machine_t ndp_neighbor;
+#endif
+#if TCPIP_STACK_ENABLE_IPV6_REASS
+    fsa_reass6_machine_t ipv6_reass;
 #endif
     fsa_udp_machine_t udp_endpoint;
     fsa_tcp_machine_t tcp_connection;
@@ -171,6 +211,18 @@ typedef struct tcpip_stack_system {
 #if TCPIP_STACK_ENABLE_IPV4_REASS
     fsa_reass_machine_t m_ipv4_reass[TCPIP_STACK_CAP_IPV4_REASS];
     uint16_t evict_ipv4_reass;
+#endif
+#if TCPIP_STACK_ENABLE_IPV6_ICMPV6
+    fsa_ip6_machine_t m_ipv6_icmpv6[TCPIP_STACK_CAP_IPV6_ICMPV6];
+    uint16_t evict_ipv6_icmpv6;
+#endif
+#if TCPIP_STACK_ENABLE_NDP_NEIGHBOR
+    fsa_ndp_machine_t m_ndp_neighbor[TCPIP_STACK_CAP_NDP_NEIGHBOR];
+    uint16_t evict_ndp_neighbor;
+#endif
+#if TCPIP_STACK_ENABLE_IPV6_REASS
+    fsa_reass6_machine_t m_ipv6_reass[TCPIP_STACK_CAP_IPV6_REASS];
+    uint16_t evict_ipv6_reass;
 #endif
     fsa_udp_machine_t m_udp_endpoint[TCPIP_STACK_CAP_UDP_ENDPOINT];
     uint16_t evict_udp_endpoint;
@@ -314,6 +366,107 @@ static inline uint16_t tcpip_stack_get_ipv4_reass_var_bytes(const tcpip_stack_sy
 #if TCPIP_STACK_ENABLE_IPV4_REASS
     if (!sys || slot < 0 || slot >= TCPIP_STACK_CAP_IPV4_REASS || bvar_idx < 0 || bvar_idx >= FSA_REASS_NUM_BYTE_VARS) return 0U;
     return tcpip_stack_copy_bytes(fsa_reass_bvar_cptr(&sys->m_ipv4_reass[slot], bvar_idx), sys->m_ipv4_reass[slot].blen[bvar_idx], dst, cap);
+#else
+    (void)sys; (void)slot; (void)bvar_idx; (void)dst; (void)cap; return 0U;
+#endif
+}
+static inline int tcpip_stack_alloc_ipv6_icmpv6(tcpip_stack_system_t *sys) {
+#if TCPIP_STACK_ENABLE_IPV6_ICMPV6
+    (void)sys; return 0;
+#else
+    (void)sys; return -1;
+#endif
+}
+static inline int tcpip_stack_get_ipv6_icmpv6_state(const tcpip_stack_system_t *sys, int slot) {
+#if TCPIP_STACK_ENABLE_IPV6_ICMPV6
+    if (!sys || slot < 0 || slot >= TCPIP_STACK_CAP_IPV6_ICMPV6) return -1;
+    return sys->m_ipv6_icmpv6[slot].state;
+#else
+    (void)sys; (void)slot; return -1;
+#endif
+}
+static inline int64_t tcpip_stack_get_ipv6_icmpv6_var_int(const tcpip_stack_system_t *sys, int slot, int var_idx) {
+#if TCPIP_STACK_ENABLE_IPV6_ICMPV6
+    if (!sys || slot < 0 || slot >= TCPIP_STACK_CAP_IPV6_ICMPV6 || var_idx < 0 || var_idx >= FSA_IP6_NUM_SCALAR_VARS) return 0;
+    return sys->m_ipv6_icmpv6[slot].v[var_idx];
+#else
+    (void)sys; (void)slot; (void)var_idx; return 0;
+#endif
+}
+static inline uint16_t tcpip_stack_get_ipv6_icmpv6_var_bytes(const tcpip_stack_system_t *sys, int slot, int bvar_idx, uint8_t *dst, uint16_t cap) {
+#if TCPIP_STACK_ENABLE_IPV6_ICMPV6
+    if (!sys || slot < 0 || slot >= TCPIP_STACK_CAP_IPV6_ICMPV6 || bvar_idx < 0 || bvar_idx >= FSA_IP6_NUM_BYTE_VARS) return 0U;
+    return tcpip_stack_copy_bytes(fsa_ip6_bvar_cptr(&sys->m_ipv6_icmpv6[slot], bvar_idx), sys->m_ipv6_icmpv6[slot].blen[bvar_idx], dst, cap);
+#else
+    (void)sys; (void)slot; (void)bvar_idx; (void)dst; (void)cap; return 0U;
+#endif
+}
+static inline int tcpip_stack_alloc_ndp_neighbor(tcpip_stack_system_t *sys) {
+#if TCPIP_STACK_ENABLE_NDP_NEIGHBOR
+    if (!sys) return -1;
+    for (int i = 0; i < TCPIP_STACK_CAP_NDP_NEIGHBOR; i++) {
+        if (sys->m_ndp_neighbor[i].state == FSA_NDP_STATE_FREE) return i;
+    }
+    return -1;
+#else
+    (void)sys; return -1;
+#endif
+}
+static inline int tcpip_stack_get_ndp_neighbor_state(const tcpip_stack_system_t *sys, int slot) {
+#if TCPIP_STACK_ENABLE_NDP_NEIGHBOR
+    if (!sys || slot < 0 || slot >= TCPIP_STACK_CAP_NDP_NEIGHBOR) return -1;
+    return sys->m_ndp_neighbor[slot].state;
+#else
+    (void)sys; (void)slot; return -1;
+#endif
+}
+static inline int64_t tcpip_stack_get_ndp_neighbor_var_int(const tcpip_stack_system_t *sys, int slot, int var_idx) {
+#if TCPIP_STACK_ENABLE_NDP_NEIGHBOR
+    if (!sys || slot < 0 || slot >= TCPIP_STACK_CAP_NDP_NEIGHBOR || var_idx < 0 || var_idx >= FSA_NDP_NUM_SCALAR_VARS) return 0;
+    return sys->m_ndp_neighbor[slot].v[var_idx];
+#else
+    (void)sys; (void)slot; (void)var_idx; return 0;
+#endif
+}
+static inline uint16_t tcpip_stack_get_ndp_neighbor_var_bytes(const tcpip_stack_system_t *sys, int slot, int bvar_idx, uint8_t *dst, uint16_t cap) {
+#if TCPIP_STACK_ENABLE_NDP_NEIGHBOR
+    if (!sys || slot < 0 || slot >= TCPIP_STACK_CAP_NDP_NEIGHBOR || bvar_idx < 0 || bvar_idx >= FSA_NDP_NUM_BYTE_VARS) return 0U;
+    return tcpip_stack_copy_bytes(fsa_ndp_bvar_cptr(&sys->m_ndp_neighbor[slot], bvar_idx), sys->m_ndp_neighbor[slot].blen[bvar_idx], dst, cap);
+#else
+    (void)sys; (void)slot; (void)bvar_idx; (void)dst; (void)cap; return 0U;
+#endif
+}
+static inline int tcpip_stack_alloc_ipv6_reass(tcpip_stack_system_t *sys) {
+#if TCPIP_STACK_ENABLE_IPV6_REASS
+    if (!sys) return -1;
+    for (int i = 0; i < TCPIP_STACK_CAP_IPV6_REASS; i++) {
+        if (sys->m_ipv6_reass[i].state == FSA_REASS6_STATE_IDLE) return i;
+    }
+    return -1;
+#else
+    (void)sys; return -1;
+#endif
+}
+static inline int tcpip_stack_get_ipv6_reass_state(const tcpip_stack_system_t *sys, int slot) {
+#if TCPIP_STACK_ENABLE_IPV6_REASS
+    if (!sys || slot < 0 || slot >= TCPIP_STACK_CAP_IPV6_REASS) return -1;
+    return sys->m_ipv6_reass[slot].state;
+#else
+    (void)sys; (void)slot; return -1;
+#endif
+}
+static inline int64_t tcpip_stack_get_ipv6_reass_var_int(const tcpip_stack_system_t *sys, int slot, int var_idx) {
+#if TCPIP_STACK_ENABLE_IPV6_REASS
+    if (!sys || slot < 0 || slot >= TCPIP_STACK_CAP_IPV6_REASS || var_idx < 0 || var_idx >= FSA_REASS6_NUM_SCALAR_VARS) return 0;
+    return sys->m_ipv6_reass[slot].v[var_idx];
+#else
+    (void)sys; (void)slot; (void)var_idx; return 0;
+#endif
+}
+static inline uint16_t tcpip_stack_get_ipv6_reass_var_bytes(const tcpip_stack_system_t *sys, int slot, int bvar_idx, uint8_t *dst, uint16_t cap) {
+#if TCPIP_STACK_ENABLE_IPV6_REASS
+    if (!sys || slot < 0 || slot >= TCPIP_STACK_CAP_IPV6_REASS || bvar_idx < 0 || bvar_idx >= FSA_REASS6_NUM_BYTE_VARS) return 0U;
+    return tcpip_stack_copy_bytes(fsa_reass6_bvar_cptr(&sys->m_ipv6_reass[slot], bvar_idx), sys->m_ipv6_reass[slot].blen[bvar_idx], dst, cap);
 #else
     (void)sys; (void)slot; (void)bvar_idx; (void)dst; (void)cap; return 0U;
 #endif
@@ -474,6 +627,60 @@ static inline int tcpip_stack_tx_ip(tcpip_stack_system_t *sys, int64_t now_ms, c
     fsa_val_t args[4] = { fsa_val_bytes(src_ip_ptr, src_ip_len), fsa_val_bytes(dst_ip_ptr, dst_ip_len), fsa_val_int(proto), fsa_val_bytes(payload_ptr, payload_len) };
     return tcpip_stack_run_ep(sys, now_ms, 2, TCPIP_STACK_MOD_ETH_IPV4_ICMP, 0, FSA_ETH_IP_EV_L3_TX_IP, args, 4);
 }
+static inline int tcpip_stack_init_if6(tcpip_stack_system_t *sys, int64_t now_ms, const uint8_t *ip6_ptr, uint16_t ip6_len, int64_t plen, const uint8_t *gw6_ptr, uint16_t gw6_len, const uint8_t *mac_ptr, uint16_t mac_len, int64_t mtu) {
+#if TCPIP_STACK_ENABLE_IPV6_ICMPV6
+    fsa_val_t args[5] = { fsa_val_bytes(ip6_ptr, ip6_len), fsa_val_int(plen), fsa_val_bytes(gw6_ptr, gw6_len), fsa_val_bytes(mac_ptr, mac_len), fsa_val_int(mtu) };
+    return tcpip_stack_run_ep(sys, now_ms, 2, TCPIP_STACK_MOD_IPV6_ICMPV6, 0, FSA_IP6_EV_CFG_INIT_IF6, args, 5);
+#else
+    (void)sys; (void)now_ms; (void)ip6_ptr; (void)ip6_len; (void)plen; (void)gw6_ptr; (void)gw6_len; (void)mac_ptr; (void)mac_len; (void)mtu;
+    return -FSA_ERR_UNCOVERED;
+#endif
+}
+static inline int tcpip_stack_slaac_start(tcpip_stack_system_t *sys, int64_t now_ms, const uint8_t *mac_ptr, uint16_t mac_len) {
+#if TCPIP_STACK_ENABLE_IPV6_ICMPV6
+    fsa_val_t args[1] = { fsa_val_bytes(mac_ptr, mac_len) };
+    return tcpip_stack_run_ep(sys, now_ms, 2, TCPIP_STACK_MOD_IPV6_ICMPV6, 0, FSA_IP6_EV_CFG_SLAAC_START, args, 1);
+#else
+    (void)sys; (void)now_ms; (void)mac_ptr; (void)mac_len;
+    return -FSA_ERR_UNCOVERED;
+#endif
+}
+static inline int tcpip_stack_add_route6(tcpip_stack_system_t *sys, int64_t now_ms, const uint8_t *net_ptr, uint16_t net_len, int64_t plen, const uint8_t *gw_ptr, uint16_t gw_len) {
+#if TCPIP_STACK_ENABLE_IPV6_ICMPV6
+    fsa_val_t args[3] = { fsa_val_bytes(net_ptr, net_len), fsa_val_int(plen), fsa_val_bytes(gw_ptr, gw_len) };
+    return tcpip_stack_run_ep(sys, now_ms, 2, TCPIP_STACK_MOD_IPV6_ICMPV6, 0, FSA_IP6_EV_CFG_ADD_ROUTE6, args, 3);
+#else
+    (void)sys; (void)now_ms; (void)net_ptr; (void)net_len; (void)plen; (void)gw_ptr; (void)gw_len;
+    return -FSA_ERR_UNCOVERED;
+#endif
+}
+static inline int tcpip_stack_mcast6_set(tcpip_stack_system_t *sys, int64_t now_ms, int64_t slot, int64_t active, const uint8_t *group_ip_ptr, uint16_t group_ip_len) {
+#if TCPIP_STACK_ENABLE_IPV6_ICMPV6
+    fsa_val_t args[3] = { fsa_val_int(slot), fsa_val_int(active), fsa_val_bytes(group_ip_ptr, group_ip_len) };
+    return tcpip_stack_run_ep(sys, now_ms, 2, TCPIP_STACK_MOD_IPV6_ICMPV6, 0, FSA_IP6_EV_CFG_MCAST6_SET, args, 3);
+#else
+    (void)sys; (void)now_ms; (void)slot; (void)active; (void)group_ip_ptr; (void)group_ip_len;
+    return -FSA_ERR_UNCOVERED;
+#endif
+}
+static inline int tcpip_stack_set_dns6(tcpip_stack_system_t *sys, int64_t now_ms, const uint8_t *dns_ip_ptr, uint16_t dns_ip_len) {
+#if TCPIP_STACK_ENABLE_IPV6_ICMPV6
+    fsa_val_t args[1] = { fsa_val_bytes(dns_ip_ptr, dns_ip_len) };
+    return tcpip_stack_run_ep(sys, now_ms, 2, TCPIP_STACK_MOD_IPV6_ICMPV6, 0, FSA_IP6_EV_CFG_SET_DNS6, args, 1);
+#else
+    (void)sys; (void)now_ms; (void)dns_ip_ptr; (void)dns_ip_len;
+    return -FSA_ERR_UNCOVERED;
+#endif
+}
+static inline int tcpip_stack_tx_ip6(tcpip_stack_system_t *sys, int64_t now_ms, const uint8_t *src_ip_ptr, uint16_t src_ip_len, const uint8_t *dst_ip_ptr, uint16_t dst_ip_len, int64_t proto, const uint8_t *payload_ptr, uint16_t payload_len) {
+#if TCPIP_STACK_ENABLE_IPV6_ICMPV6
+    fsa_val_t args[4] = { fsa_val_bytes(src_ip_ptr, src_ip_len), fsa_val_bytes(dst_ip_ptr, dst_ip_len), fsa_val_int(proto), fsa_val_bytes(payload_ptr, payload_len) };
+    return tcpip_stack_run_ep(sys, now_ms, 2, TCPIP_STACK_MOD_IPV6_ICMPV6, 0, FSA_IP6_EV_L3_TX_IP6, args, 4);
+#else
+    (void)sys; (void)now_ms; (void)src_ip_ptr; (void)src_ip_len; (void)dst_ip_ptr; (void)dst_ip_len; (void)proto; (void)payload_ptr; (void)payload_len;
+    return -FSA_ERR_UNCOVERED;
+#endif
+}
 static inline int tcpip_stack_udp_bind(tcpip_stack_system_t *sys, int64_t now_ms, int slot, const uint8_t *local_ip_ptr, uint16_t local_ip_len, int64_t local_port) {
     fsa_val_t args[2] = { fsa_val_bytes(local_ip_ptr, local_ip_len), fsa_val_int(local_port) };
     return tcpip_stack_run_ep(sys, now_ms, 2, TCPIP_STACK_MOD_UDP_ENDPOINT, slot, FSA_UDP_EV_APP_BIND, args, 2);
@@ -527,12 +734,12 @@ static inline int tcpip_stack_dhcp_start(tcpip_stack_system_t *sys, int64_t now_
     return -FSA_ERR_UNCOVERED;
 #endif
 }
-static inline int tcpip_stack_dns_resolve(tcpip_stack_system_t *sys, int64_t now_ms, int slot, const uint8_t *src_ip_ptr, uint16_t src_ip_len, const uint8_t *server_ip_ptr, uint16_t server_ip_len, const uint8_t *qname_wire_ptr, uint16_t qname_wire_len, int64_t txid) {
+static inline int tcpip_stack_dns_resolve(tcpip_stack_system_t *sys, int64_t now_ms, int slot, const uint8_t *src_ip_ptr, uint16_t src_ip_len, const uint8_t *server_ip_ptr, uint16_t server_ip_len, const uint8_t *qname_wire_ptr, uint16_t qname_wire_len, int64_t txid, int64_t qtype) {
 #if TCPIP_STACK_ENABLE_DNS_RESOLVER
-    fsa_val_t args[4] = { fsa_val_bytes(src_ip_ptr, src_ip_len), fsa_val_bytes(server_ip_ptr, server_ip_len), fsa_val_bytes(qname_wire_ptr, qname_wire_len), fsa_val_int(txid) };
-    return tcpip_stack_run_ep(sys, now_ms, 2, TCPIP_STACK_MOD_DNS_RESOLVER, slot, FSA_DNS_EV_DNS_RESOLVE, args, 4);
+    fsa_val_t args[5] = { fsa_val_bytes(src_ip_ptr, src_ip_len), fsa_val_bytes(server_ip_ptr, server_ip_len), fsa_val_bytes(qname_wire_ptr, qname_wire_len), fsa_val_int(txid), fsa_val_int(qtype) };
+    return tcpip_stack_run_ep(sys, now_ms, 2, TCPIP_STACK_MOD_DNS_RESOLVER, slot, FSA_DNS_EV_DNS_RESOLVE, args, 5);
 #else
-    (void)sys; (void)now_ms; (void)slot; (void)src_ip_ptr; (void)src_ip_len; (void)server_ip_ptr; (void)server_ip_len; (void)qname_wire_ptr; (void)qname_wire_len; (void)txid;
+    (void)sys; (void)now_ms; (void)slot; (void)src_ip_ptr; (void)src_ip_len; (void)server_ip_ptr; (void)server_ip_len; (void)qname_wire_ptr; (void)qname_wire_len; (void)txid; (void)qtype;
     return -FSA_ERR_UNCOVERED;
 #endif
 }

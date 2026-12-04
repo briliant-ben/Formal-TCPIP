@@ -19,7 +19,7 @@
 #define FSA_DNS_STEP_SCRATCH_BYTES 4096U
 #endif
 #define FSA_DNS_NUM_STATES 3
-#define FSA_DNS_NUM_SCALAR_VARS 3
+#define FSA_DNS_NUM_SCALAR_VARS 4
 #define FSA_DNS_NUM_BYTE_VARS 4
 #define FSA_DNS_NUM_EVENTS 4
 #define FSA_DNS_NUM_TIMERS 2
@@ -81,8 +81,9 @@ enum {
 /* Scalar variables */
 enum {
     FSA_DNS_SVAR_TXID = 0,
-    FSA_DNS_SVAR_RETRIES = 1,
-    FSA_DNS_SVAR_TTL_S = 2,
+    FSA_DNS_SVAR_QTYPE = 1,
+    FSA_DNS_SVAR_RETRIES = 2,
+    FSA_DNS_SVAR_TTL_S = 3,
 };
 
 /* Byte variables */
@@ -94,16 +95,16 @@ enum {
 };
 
 #ifndef FSA_DNS_BVAR_SRC_IP_CAP
-#define FSA_DNS_BVAR_SRC_IP_CAP 4U
+#define FSA_DNS_BVAR_SRC_IP_CAP 16U
 #endif
 #ifndef FSA_DNS_BVAR_SERVER_IP_CAP
-#define FSA_DNS_BVAR_SERVER_IP_CAP 4U
+#define FSA_DNS_BVAR_SERVER_IP_CAP 16U
 #endif
 #ifndef FSA_DNS_BVAR_QNAME_WIRE_CAP
 #define FSA_DNS_BVAR_QNAME_WIRE_CAP 256U
 #endif
 #ifndef FSA_DNS_BVAR_RESOLVED_IP_CAP
-#define FSA_DNS_BVAR_RESOLVED_IP_CAP 4U
+#define FSA_DNS_BVAR_RESOLVED_IP_CAP 16U
 #endif
 #define FSA_DNS_BVAR_OFF_0 0U
 #define FSA_DNS_BVAR_OFF_1 (FSA_DNS_BVAR_OFF_0 + FSA_DNS_BVAR_SRC_IP_CAP)
@@ -114,7 +115,7 @@ enum {
 typedef struct fsa_dns_machine {
     int state;
     int64_t now_ms;
-    int64_t v[3];
+    int64_t v[4];
     uint16_t blen[4];
     uint8_t bpool[FSA_DNS_BYTE_POOL_BYTES];
     int64_t due[2];

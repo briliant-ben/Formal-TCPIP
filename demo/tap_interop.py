@@ -83,7 +83,8 @@ def _check_tap_available(require_tap: bool) -> str | None:
 
 
 def _test_udp_echo(target_ip: str, port: int = 7007) -> None:
-    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+    af = socket.AF_INET6 if ":" in target_ip else socket.AF_INET
+    with socket.socket(af, socket.SOCK_DGRAM) as s:
         s.settimeout(1.5)
         for i in range(4):
             msg = f"tap-udp-probe-{i}-0123456789abcdef".encode("ascii")
@@ -185,12 +186,17 @@ def run_tap_interop(out_dir: Path, ifname: str, duration_ms: int, require_tap: b
             time.sleep(0.05)
 
         _run(["ip", "addr", "add", "10.77.0.1/24", "dev", ifname])
+        _run(["ip", "-6", "addr", "add", "fd77::1/64", "dev", ifname, "nodad"])
         _run(["ip", "link", "set", "dev", ifname, "up"])
 
         ping_cmd = ["ping", "-c", "3", "-W", "2", "10.77.0.2"]
         ping_res = _run(ping_cmd, check=True, timeout=10.0)
         _test_udp_echo("10.77.0.2", 7007)
         _test_tcp_echo("10.77.0.2", 8080, 65536)
+
+        _run(["ping", "-6", "-c", "3", "-W", "2", "fd77::2"], check=True, timeout=10.0)
+        _test_udp_echo("fd77::2", 7007)
+        _test_tcp_echo("fd77::2", 8080, 65536)
 
         proc.send_signal(signal.SIGTERM)
         out, err = proc.communicate(timeout=5.0)
@@ -207,8 +213,8 @@ def run_tap_interop(out_dir: Path, ifname: str, duration_ms: int, require_tap: b
                 raise RuntimeError(f"too few captured TAP frames ({tcpdump_frames})")
 
         print(
-            f"PASS: Linux kernel TAP interop on {ifname}: "
-            f"ICMP ping ok, UDP 4x echo ok, TCP 64 KiB stream echo ok, "
+            f"PASS: Linux kernel TAP dual-stack interop on {ifname}: "
+            f"ICMPv4/v6 ping ok, UDPv4/v6 4x echo ok, TCPv4/v6 64 KiB stream echo ok, "
             f"pcap={pcap_file.stat().st_size}B frames={tcpdump_frames}"
         )
         _ = ping_res

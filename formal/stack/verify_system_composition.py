@@ -169,6 +169,14 @@ def verify_composition(system_path: Path = SYSTEM_JSON) -> dict[str, Any]:
             )
         else:
             for arg, (ef_name, ef_type) in zip(args, efields.items()):
+                if set(arg.keys()) == {"int"}:
+                    if ef_type != "int" or isinstance(arg["int"], bool) or not isinstance(arg["int"], int):
+                        errors.append(f"route {src_key}: literal int arg {ef_name} incompatible with {ef_type}")
+                    continue
+                if set(arg.keys()) == {"bool"}:
+                    if ef_type != "bool" or not isinstance(arg["bool"], bool):
+                        errors.append(f"route {src_key}: literal bool arg {ef_name} incompatible with {ef_type}")
+                    continue
                 sf = arg.get("from_field")
                 if sf not in sfields:
                     errors.append(f"route {src_key}: arg {ef_name} references missing field {sf!r}")
@@ -176,6 +184,16 @@ def verify_composition(system_path: Path = SYSTEM_JSON) -> dict[str, Any]:
                     errors.append(
                         f"route {src_key}: arg field {sf} ({sfields[sf]}) != {tname}.{ev_name}.{ef_name} ({ef_type})"
                     )
+
+        for wf in attempt.get("when_field_eq", []):
+            wf_field = wf.get("field")
+            if wf_field not in sfields:
+                errors.append(f"route {src_key}: when_field_eq field {wf_field!r} missing from {src_key}")
+            elif "bytes_len" in wf:
+                if sfields[wf_field] != "bytes":
+                    errors.append(f"route {src_key}: when_field_eq bytes_len requires bytes field {wf_field} ({sfields[wf_field]})")
+                elif isinstance(wf["bytes_len"], bool) or not isinstance(wf["bytes_len"], int) or wf["bytes_len"] < 0:
+                    errors.append(f"route {src_key}: invalid bytes_len on {wf_field}: {wf['bytes_len']!r}")
 
         tvars = tmod.get("variables", {})
         for mv in attempt.get("match_vars", []):
@@ -224,6 +242,9 @@ def verify_composition(system_path: Path = SYSTEM_JSON) -> dict[str, Any]:
                     errors.append(f"route {route_key}: lookup_chain has empty attempts")
                 for attempt in attempts:
                     _validate_target_attempt(route_key, sfields, attempt)
+                on_miss = rule.get("on_miss")
+                if on_miss is not None:
+                    _validate_target_attempt(route_key, sfields, on_miss)
             else:
                 errors.append(f"route {route_key}: unsupported kind {kind!r}")
 

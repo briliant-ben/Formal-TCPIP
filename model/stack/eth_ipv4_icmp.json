@@ -523,6 +523,11 @@
         "frame": "bytes"
       }
     },
+    "ipv6_rx": {
+      "fields": {
+        "frame": "bytes"
+      }
+    },
     "arp_learn": {
       "fields": {
         "ip": "bytes",
@@ -7307,6 +7312,95 @@
                   22,
                   6
                 ]
+              }
+            }
+          }
+        }
+      ],
+      "requirements": [
+        "L2.ETH"
+      ]
+    },
+    {
+      "id": "ETH.RX_IPV6",
+      "from": "READY",
+      "to": "READY",
+      "event": "net.rx_frame",
+      "guard": {
+        "op": "and",
+        "args": [
+          {
+            "op": "eq",
+            "args": [
+              {
+                "op": "add",
+                "args": [
+                  {
+                    "op": "mul",
+                    "args": [
+                      {
+                        "op": "bytes_at_or_zero",
+                        "args": [
+                          {
+                            "event": "frame"
+                          },
+                          12
+                        ]
+                      },
+                      256
+                    ]
+                  },
+                  {
+                    "op": "bytes_at_or_zero",
+                    "args": [
+                      {
+                        "event": "frame"
+                      },
+                      13
+                    ]
+                  }
+                ]
+              },
+              34525
+            ]
+          },
+          {
+            "op": "ge",
+            "args": [
+              {
+                "op": "bytes_len",
+                "args": [
+                  {
+                    "event": "frame"
+                  }
+                ]
+              },
+              54
+            ]
+          }
+        ]
+      },
+      "actions": [
+        {
+          "set": {
+            "var": "rx_frames",
+            "value": {
+              "op": "add",
+              "args": [
+                {
+                  "var": "rx_frames"
+                },
+                1
+              ]
+            }
+          }
+        },
+        {
+          "emit": {
+            "message": "ipv6_rx",
+            "fields": {
+              "frame": {
+                "event": "frame"
               }
             }
           }
@@ -33904,10 +33998,10 @@
         "op": "and",
         "args": [
           {
-            "op": "not",
+            "op": "and",
             "args": [
               {
-                "op": "and",
+                "op": "not",
                 "args": [
                   {
                     "op": "and",
@@ -33925,17 +34019,57 @@
                                     "op": "and",
                                     "args": [
                                       {
-                                        "op": "ge",
+                                        "op": "and",
                                         "args": [
                                           {
-                                            "op": "bytes_len",
+                                            "op": "ge",
                                             "args": [
                                               {
-                                                "event": "frame"
-                                              }
+                                                "op": "bytes_len",
+                                                "args": [
+                                                  {
+                                                    "event": "frame"
+                                                  }
+                                                ]
+                                              },
+                                              42
                                             ]
                                           },
-                                          42
+                                          {
+                                            "op": "eq",
+                                            "args": [
+                                              {
+                                                "op": "add",
+                                                "args": [
+                                                  {
+                                                    "op": "mul",
+                                                    "args": [
+                                                      {
+                                                        "op": "bytes_at_or_zero",
+                                                        "args": [
+                                                          {
+                                                            "event": "frame"
+                                                          },
+                                                          12
+                                                        ]
+                                                      },
+                                                      256
+                                                    ]
+                                                  },
+                                                  {
+                                                    "op": "bytes_at_or_zero",
+                                                    "args": [
+                                                      {
+                                                        "event": "frame"
+                                                      },
+                                                      13
+                                                    ]
+                                                  }
+                                                ]
+                                              },
+                                              2054
+                                            ]
+                                          }
                                         ]
                                       },
                                       {
@@ -33953,7 +34087,7 @@
                                                       {
                                                         "event": "frame"
                                                       },
-                                                      12
+                                                      14
                                                     ]
                                                   },
                                                   256
@@ -33965,12 +34099,12 @@
                                                   {
                                                     "event": "frame"
                                                   },
-                                                  13
+                                                  15
                                                 ]
                                               }
                                             ]
                                           },
-                                          2054
+                                          1
                                         ]
                                       }
                                     ]
@@ -33990,7 +34124,7 @@
                                                   {
                                                     "event": "frame"
                                                   },
-                                                  14
+                                                  16
                                                 ]
                                               },
                                               256
@@ -34002,12 +34136,12 @@
                                               {
                                                 "event": "frame"
                                               },
-                                              15
+                                              17
                                             ]
                                           }
                                         ]
                                       },
-                                      1
+                                      2048
                                     ]
                                   }
                                 ]
@@ -34016,35 +34150,15 @@
                                 "op": "eq",
                                 "args": [
                                   {
-                                    "op": "add",
+                                    "op": "bytes_at_or_zero",
                                     "args": [
                                       {
-                                        "op": "mul",
-                                        "args": [
-                                          {
-                                            "op": "bytes_at_or_zero",
-                                            "args": [
-                                              {
-                                                "event": "frame"
-                                              },
-                                              16
-                                            ]
-                                          },
-                                          256
-                                        ]
+                                        "event": "frame"
                                       },
-                                      {
-                                        "op": "bytes_at_or_zero",
-                                        "args": [
-                                          {
-                                            "event": "frame"
-                                          },
-                                          17
-                                        ]
-                                      }
+                                      18
                                     ]
                                   },
-                                  2048
+                                  6
                                 ]
                               }
                             ]
@@ -34058,33 +34172,98 @@
                                   {
                                     "event": "frame"
                                   },
-                                  18
+                                  19
                                 ]
                               },
-                              6
+                              4
                             ]
                           }
                         ]
                       },
                       {
-                        "op": "eq",
+                        "op": "or",
                         "args": [
                           {
-                            "op": "bytes_at_or_zero",
+                            "op": "eq",
                             "args": [
                               {
-                                "event": "frame"
+                                "op": "add",
+                                "args": [
+                                  {
+                                    "op": "mul",
+                                    "args": [
+                                      {
+                                        "op": "bytes_at_or_zero",
+                                        "args": [
+                                          {
+                                            "event": "frame"
+                                          },
+                                          20
+                                        ]
+                                      },
+                                      256
+                                    ]
+                                  },
+                                  {
+                                    "op": "bytes_at_or_zero",
+                                    "args": [
+                                      {
+                                        "event": "frame"
+                                      },
+                                      21
+                                    ]
+                                  }
+                                ]
                               },
-                              19
+                              1
                             ]
                           },
-                          4
+                          {
+                            "op": "eq",
+                            "args": [
+                              {
+                                "op": "add",
+                                "args": [
+                                  {
+                                    "op": "mul",
+                                    "args": [
+                                      {
+                                        "op": "bytes_at_or_zero",
+                                        "args": [
+                                          {
+                                            "event": "frame"
+                                          },
+                                          20
+                                        ]
+                                      },
+                                      256
+                                    ]
+                                  },
+                                  {
+                                    "op": "bytes_at_or_zero",
+                                    "args": [
+                                      {
+                                        "event": "frame"
+                                      },
+                                      21
+                                    ]
+                                  }
+                                ]
+                              },
+                              2
+                            ]
+                          }
                         ]
                       }
                     ]
-                  },
+                  }
+                ]
+              },
+              {
+                "op": "not",
+                "args": [
                   {
-                    "op": "or",
+                    "op": "and",
                     "args": [
                       {
                         "op": "eq",
@@ -34101,7 +34280,7 @@
                                       {
                                         "event": "frame"
                                       },
-                                      20
+                                      12
                                     ]
                                   },
                                   256
@@ -34113,47 +34292,26 @@
                                   {
                                     "event": "frame"
                                   },
-                                  21
+                                  13
                                 ]
                               }
                             ]
                           },
-                          1
+                          34525
                         ]
                       },
                       {
-                        "op": "eq",
+                        "op": "ge",
                         "args": [
                           {
-                            "op": "add",
+                            "op": "bytes_len",
                             "args": [
                               {
-                                "op": "mul",
-                                "args": [
-                                  {
-                                    "op": "bytes_at_or_zero",
-                                    "args": [
-                                      {
-                                        "event": "frame"
-                                      },
-                                      20
-                                    ]
-                                  },
-                                  256
-                                ]
-                              },
-                              {
-                                "op": "bytes_at_or_zero",
-                                "args": [
-                                  {
-                                    "event": "frame"
-                                  },
-                                  21
-                                ]
+                                "event": "frame"
                               }
                             ]
                           },
-                          2
+                          54
                         ]
                       }
                     ]

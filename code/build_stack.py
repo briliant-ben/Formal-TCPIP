@@ -11,11 +11,14 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 GEN_DIR = ROOT / 'code/generated/stack'
-MAX_GENERATED_TEXT_BYTES = 140 * 1024  # 143,360 B (host 64-bit Standard profile)
-MAX_SYSTEM_RAM_BYTES = 280 * 1024      # 286,720 B (280 KiB Standard profile)
-MAX_TINY_TEXT_BYTES = 110 * 1024       # 112,640 B (host 64-bit -Os; Cortex-M3 Thumb-2 <= 75 KiB)
+MAX_GENERATED_TEXT_BYTES = 220 * 1024  # 225,280 B (host 64-bit Standard Dual-Stack profile)
+MAX_SYSTEM_RAM_BYTES = 340 * 1024      # 348,160 B (340 KiB Standard Dual-Stack profile)
+MAX_TINY_TEXT_BYTES = 115 * 1024       # 117,760 B (host 64-bit -Os; Cortex-M3 Thumb-2 <= 75 KiB)
 MAX_TINY_RAM_BYTES = 56 * 1024         # 57,344 B (56 KiB Tiny profile)
-TINY_DISABLED_OPTIONAL_SOURCES = {'fsa_reass.c', 'fsa_dhcp.c', 'fsa_dns.c', 'fsa_igmp.c'}
+TINY_DISABLED_OPTIONAL_SOURCES = {
+    'fsa_reass.c', 'fsa_dhcp.c', 'fsa_dns.c', 'fsa_igmp.c',
+    'fsa_ip6.c', 'fsa_ndp.c', 'fsa_reass6.c',
+}
 
 FREERTOS_STUBS = {
     'FreeRTOS.h': """#ifndef FREERTOS_STUB_H

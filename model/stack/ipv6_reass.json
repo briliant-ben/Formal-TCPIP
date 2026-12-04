@@ -1,0 +1,4543 @@
+{
+  "ir_version": "0.6",
+  "semantics": "flat-efsm-atomic-ordered-v1",
+  "protocol": "ipv6-reass",
+  "scope": {
+    "terminal_states": [],
+    "excluded": [
+      "More than 3 fragments per datagram"
+    ]
+  },
+  "states": [
+    "IDLE",
+    "COLLECTING"
+  ],
+  "initial_state": "IDLE",
+  "requirements": {
+    "L3.REASS6": {
+      "source": "spec/stack/l3-ipv6-ndp.md",
+      "interpretation": "RFC 8200 s4.5 IPv6 fragment reassembly"
+    }
+  },
+  "variables": {
+    "src_ip": {
+      "type": "bytes",
+      "initial": []
+    },
+    "dst_ip": {
+      "type": "bytes",
+      "initial": []
+    },
+    "frag_id": {
+      "type": "int",
+      "initial": 0
+    },
+    "next_hdr": {
+      "type": "int",
+      "initial": 0
+    },
+    "hdr": {
+      "type": "bytes",
+      "initial": []
+    },
+    "f0": {
+      "type": "bytes",
+      "initial": []
+    },
+    "f1": {
+      "type": "bytes",
+      "initial": []
+    },
+    "o0": {
+      "type": "int",
+      "initial": -1
+    },
+    "o1": {
+      "type": "int",
+      "initial": -1
+    },
+    "have_last": {
+      "type": "bool",
+      "initial": false
+    }
+  },
+  "events": {
+    "reass6.frag": {
+      "origin": "network",
+      "fields": {
+        "src_ip": "bytes",
+        "dst_ip": "bytes",
+        "frag_id": "int",
+        "next_hdr": "int",
+        "frag_off": "int",
+        "mf": "bool",
+        "hdr": "bytes",
+        "payload": "bytes"
+      }
+    },
+    "tmr.reass": {
+      "origin": "timer",
+      "fields": {}
+    }
+  },
+  "messages": {
+    "reassembled": {
+      "fields": {
+        "src_ip": "bytes",
+        "dst_ip": "bytes",
+        "next_hdr": "int",
+        "payload": "bytes",
+        "orig_hdr": "bytes"
+      }
+    }
+  },
+  "timers": {
+    "reass_tmr": {
+      "event": "tmr.reass"
+    }
+  },
+  "transitions": [
+    {
+      "id": "REASS6.ATOMIC",
+      "from": "IDLE",
+      "to": "IDLE",
+      "event": "reass6.frag",
+      "guard": {
+        "op": "and",
+        "args": [
+          {
+            "op": "and",
+            "args": [
+              {
+                "op": "and",
+                "args": [
+                  {
+                    "op": "and",
+                    "args": [
+                      {
+                        "op": "and",
+                        "args": [
+                          {
+                            "op": "and",
+                            "args": [
+                              {
+                                "op": "and",
+                                "args": [
+                                  {
+                                    "op": "eq",
+                                    "args": [
+                                      {
+                                        "op": "bytes_len",
+                                        "args": [
+                                          {
+                                            "event": "src_ip"
+                                          }
+                                        ]
+                                      },
+                                      16
+                                    ]
+                                  },
+                                  {
+                                    "op": "eq",
+                                    "args": [
+                                      {
+                                        "op": "bytes_len",
+                                        "args": [
+                                          {
+                                            "event": "dst_ip"
+                                          }
+                                        ]
+                                      },
+                                      16
+                                    ]
+                                  }
+                                ]
+                              },
+                              {
+                                "op": "le",
+                                "args": [
+                                  {
+                                    "op": "bytes_len",
+                                    "args": [
+                                      {
+                                        "event": "hdr"
+                                      }
+                                    ]
+                                  },
+                                  40
+                                ]
+                              }
+                            ]
+                          },
+                          {
+                            "op": "le",
+                            "args": [
+                              {
+                                "op": "bytes_len",
+                                "args": [
+                                  {
+                                    "event": "payload"
+                                  }
+                                ]
+                              },
+                              1500
+                            ]
+                          }
+                        ]
+                      },
+                      {
+                        "op": "ge",
+                        "args": [
+                          {
+                            "event": "frag_off"
+                          },
+                          0
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "op": "le",
+                    "args": [
+                      {
+                        "event": "frag_off"
+                      },
+                      3000
+                    ]
+                  }
+                ]
+              },
+              {
+                "op": "eq",
+                "args": [
+                  {
+                    "event": "frag_off"
+                  },
+                  0
+                ]
+              }
+            ]
+          },
+          {
+            "op": "not",
+            "args": [
+              {
+                "event": "mf"
+              }
+            ]
+          }
+        ]
+      },
+      "actions": [
+        {
+          "emit": {
+            "message": "reassembled",
+            "fields": {
+              "src_ip": {
+                "op": "bytes_slice",
+                "args": [
+                  {
+                    "event": "src_ip"
+                  },
+                  0,
+                  16
+                ]
+              },
+              "dst_ip": {
+                "op": "bytes_slice",
+                "args": [
+                  {
+                    "event": "dst_ip"
+                  },
+                  0,
+                  16
+                ]
+              },
+              "next_hdr": {
+                "event": "next_hdr"
+              },
+              "payload": {
+                "event": "payload"
+              },
+              "orig_hdr": {
+                "event": "hdr"
+              }
+            }
+          }
+        }
+      ],
+      "requirements": [
+        "L3.REASS6"
+      ]
+    },
+    {
+      "id": "REASS6.START",
+      "from": "IDLE",
+      "to": "COLLECTING",
+      "event": "reass6.frag",
+      "guard": {
+        "op": "and",
+        "args": [
+          {
+            "op": "and",
+            "args": [
+              {
+                "op": "and",
+                "args": [
+                  {
+                    "op": "and",
+                    "args": [
+                      {
+                        "op": "and",
+                        "args": [
+                          {
+                            "op": "and",
+                            "args": [
+                              {
+                                "op": "eq",
+                                "args": [
+                                  {
+                                    "op": "bytes_len",
+                                    "args": [
+                                      {
+                                        "event": "src_ip"
+                                      }
+                                    ]
+                                  },
+                                  16
+                                ]
+                              },
+                              {
+                                "op": "eq",
+                                "args": [
+                                  {
+                                    "op": "bytes_len",
+                                    "args": [
+                                      {
+                                        "event": "dst_ip"
+                                      }
+                                    ]
+                                  },
+                                  16
+                                ]
+                              }
+                            ]
+                          },
+                          {
+                            "op": "le",
+                            "args": [
+                              {
+                                "op": "bytes_len",
+                                "args": [
+                                  {
+                                    "event": "hdr"
+                                  }
+                                ]
+                              },
+                              40
+                            ]
+                          }
+                        ]
+                      },
+                      {
+                        "op": "le",
+                        "args": [
+                          {
+                            "op": "bytes_len",
+                            "args": [
+                              {
+                                "event": "payload"
+                              }
+                            ]
+                          },
+                          1500
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "op": "ge",
+                    "args": [
+                      {
+                        "event": "frag_off"
+                      },
+                      0
+                    ]
+                  }
+                ]
+              },
+              {
+                "op": "le",
+                "args": [
+                  {
+                    "event": "frag_off"
+                  },
+                  3000
+                ]
+              }
+            ]
+          },
+          {
+            "op": "or",
+            "args": [
+              {
+                "op": "not",
+                "args": [
+                  {
+                    "op": "le",
+                    "args": [
+                      {
+                        "event": "frag_off"
+                      },
+                      0
+                    ]
+                  }
+                ]
+              },
+              {
+                "event": "mf"
+              }
+            ]
+          }
+        ]
+      },
+      "actions": [
+        {
+          "set": {
+            "var": "src_ip",
+            "value": {
+              "op": "bytes_slice",
+              "args": [
+                {
+                  "event": "src_ip"
+                },
+                0,
+                16
+              ]
+            }
+          }
+        },
+        {
+          "set": {
+            "var": "dst_ip",
+            "value": {
+              "op": "bytes_slice",
+              "args": [
+                {
+                  "event": "dst_ip"
+                },
+                0,
+                16
+              ]
+            }
+          }
+        },
+        {
+          "set": {
+            "var": "frag_id",
+            "value": {
+              "event": "frag_id"
+            }
+          }
+        },
+        {
+          "set": {
+            "var": "next_hdr",
+            "value": {
+              "event": "next_hdr"
+            }
+          }
+        },
+        {
+          "set": {
+            "var": "hdr",
+            "value": {
+              "op": "ite",
+              "args": [
+                {
+                  "op": "eq",
+                  "args": [
+                    {
+                      "event": "frag_off"
+                    },
+                    0
+                  ]
+                },
+                {
+                  "event": "hdr"
+                },
+                {
+                  "bytes": []
+                }
+              ]
+            }
+          }
+        },
+        {
+          "set": {
+            "var": "f0",
+            "value": {
+              "event": "payload"
+            }
+          }
+        },
+        {
+          "set": {
+            "var": "f1",
+            "value": {
+              "bytes": []
+            }
+          }
+        },
+        {
+          "set": {
+            "var": "o0",
+            "value": {
+              "event": "frag_off"
+            }
+          }
+        },
+        {
+          "set": {
+            "var": "o1",
+            "value": -1
+          }
+        },
+        {
+          "set": {
+            "var": "have_last",
+            "value": {
+              "op": "not",
+              "args": [
+                {
+                  "event": "mf"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "arm": {
+            "timer": "reass_tmr",
+            "delay_ms": 5000
+          }
+        }
+      ],
+      "requirements": [
+        "L3.REASS6"
+      ]
+    },
+    {
+      "id": "REASS6.IDLE_DROP",
+      "from": "IDLE",
+      "to": "IDLE",
+      "event": "reass6.frag",
+      "guard": {
+        "op": "not",
+        "args": [
+          {
+            "op": "and",
+            "args": [
+              {
+                "op": "and",
+                "args": [
+                  {
+                    "op": "and",
+                    "args": [
+                      {
+                        "op": "and",
+                        "args": [
+                          {
+                            "op": "and",
+                            "args": [
+                              {
+                                "op": "eq",
+                                "args": [
+                                  {
+                                    "op": "bytes_len",
+                                    "args": [
+                                      {
+                                        "event": "src_ip"
+                                      }
+                                    ]
+                                  },
+                                  16
+                                ]
+                              },
+                              {
+                                "op": "eq",
+                                "args": [
+                                  {
+                                    "op": "bytes_len",
+                                    "args": [
+                                      {
+                                        "event": "dst_ip"
+                                      }
+                                    ]
+                                  },
+                                  16
+                                ]
+                              }
+                            ]
+                          },
+                          {
+                            "op": "le",
+                            "args": [
+                              {
+                                "op": "bytes_len",
+                                "args": [
+                                  {
+                                    "event": "hdr"
+                                  }
+                                ]
+                              },
+                              40
+                            ]
+                          }
+                        ]
+                      },
+                      {
+                        "op": "le",
+                        "args": [
+                          {
+                            "op": "bytes_len",
+                            "args": [
+                              {
+                                "event": "payload"
+                              }
+                            ]
+                          },
+                          1500
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "op": "ge",
+                    "args": [
+                      {
+                        "event": "frag_off"
+                      },
+                      0
+                    ]
+                  }
+                ]
+              },
+              {
+                "op": "le",
+                "args": [
+                  {
+                    "event": "frag_off"
+                  },
+                  3000
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "actions": [],
+      "requirements": [
+        "L3.REASS6"
+      ]
+    },
+    {
+      "id": "REASS6.COMPLETE_2_FWD",
+      "from": "COLLECTING",
+      "to": "IDLE",
+      "event": "reass6.frag",
+      "guard": {
+        "op": "and",
+        "args": [
+          {
+            "op": "and",
+            "args": [
+              {
+                "op": "and",
+                "args": [
+                  {
+                    "op": "and",
+                    "args": [
+                      {
+                        "op": "and",
+                        "args": [
+                          {
+                            "op": "and",
+                            "args": [
+                              {
+                                "op": "and",
+                                "args": [
+                                  {
+                                    "op": "eq",
+                                    "args": [
+                                      {
+                                        "op": "bytes_len",
+                                        "args": [
+                                          {
+                                            "event": "src_ip"
+                                          }
+                                        ]
+                                      },
+                                      16
+                                    ]
+                                  },
+                                  {
+                                    "op": "eq",
+                                    "args": [
+                                      {
+                                        "op": "bytes_len",
+                                        "args": [
+                                          {
+                                            "event": "dst_ip"
+                                          }
+                                        ]
+                                      },
+                                      16
+                                    ]
+                                  }
+                                ]
+                              },
+                              {
+                                "op": "le",
+                                "args": [
+                                  {
+                                    "op": "bytes_len",
+                                    "args": [
+                                      {
+                                        "event": "hdr"
+                                      }
+                                    ]
+                                  },
+                                  40
+                                ]
+                              }
+                            ]
+                          },
+                          {
+                            "op": "le",
+                            "args": [
+                              {
+                                "op": "bytes_len",
+                                "args": [
+                                  {
+                                    "event": "payload"
+                                  }
+                                ]
+                              },
+                              1500
+                            ]
+                          }
+                        ]
+                      },
+                      {
+                        "op": "ge",
+                        "args": [
+                          {
+                            "event": "frag_off"
+                          },
+                          0
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "op": "le",
+                    "args": [
+                      {
+                        "event": "frag_off"
+                      },
+                      3000
+                    ]
+                  }
+                ]
+              },
+              {
+                "op": "eq",
+                "args": [
+                  {
+                    "var": "o1"
+                  },
+                  -1
+                ]
+              }
+            ]
+          },
+          {
+            "op": "and",
+            "args": [
+              {
+                "op": "and",
+                "args": [
+                  {
+                    "op": "and",
+                    "args": [
+                      {
+                        "op": "eq",
+                        "args": [
+                          {
+                            "var": "o0"
+                          },
+                          0
+                        ]
+                      },
+                      {
+                        "op": "eq",
+                        "args": [
+                          {
+                            "event": "frag_off"
+                          },
+                          {
+                            "op": "bytes_len",
+                            "args": [
+                              {
+                                "var": "f0"
+                              }
+                            ]
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "op": "not",
+                    "args": [
+                      {
+                        "event": "mf"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "op": "le",
+                "args": [
+                  {
+                    "op": "add",
+                    "args": [
+                      {
+                        "op": "bytes_len",
+                        "args": [
+                          {
+                            "var": "f0"
+                          }
+                        ]
+                      },
+                      {
+                        "op": "bytes_len",
+                        "args": [
+                          {
+                            "event": "payload"
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  4500
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "actions": [
+        {
+          "cancel": "reass_tmr"
+        },
+        {
+          "emit": {
+            "message": "reassembled",
+            "fields": {
+              "src_ip": {
+                "var": "src_ip"
+              },
+              "dst_ip": {
+                "var": "dst_ip"
+              },
+              "next_hdr": {
+                "var": "next_hdr"
+              },
+              "payload": {
+                "op": "bytes_concat",
+                "args": [
+                  {
+                    "var": "f0"
+                  },
+                  {
+                    "event": "payload"
+                  }
+                ]
+              },
+              "orig_hdr": {
+                "var": "hdr"
+              }
+            }
+          }
+        },
+        {
+          "set": {
+            "var": "src_ip",
+            "value": {
+              "bytes": []
+            }
+          }
+        },
+        {
+          "set": {
+            "var": "dst_ip",
+            "value": {
+              "bytes": []
+            }
+          }
+        },
+        {
+          "set": {
+            "var": "frag_id",
+            "value": 0
+          }
+        },
+        {
+          "set": {
+            "var": "next_hdr",
+            "value": 0
+          }
+        },
+        {
+          "set": {
+            "var": "hdr",
+            "value": {
+              "bytes": []
+            }
+          }
+        },
+        {
+          "set": {
+            "var": "f0",
+            "value": {
+              "bytes": []
+            }
+          }
+        },
+        {
+          "set": {
+            "var": "f1",
+            "value": {
+              "bytes": []
+            }
+          }
+        },
+        {
+          "set": {
+            "var": "o0",
+            "value": -1
+          }
+        },
+        {
+          "set": {
+            "var": "o1",
+            "value": -1
+          }
+        },
+        {
+          "set": {
+            "var": "have_last",
+            "value": false
+          }
+        }
+      ],
+      "requirements": [
+        "L3.REASS6"
+      ]
+    },
+    {
+      "id": "REASS6.COMPLETE_2_REV",
+      "from": "COLLECTING",
+      "to": "IDLE",
+      "event": "reass6.frag",
+      "guard": {
+        "op": "and",
+        "args": [
+          {
+            "op": "and",
+            "args": [
+              {
+                "op": "and",
+                "args": [
+                  {
+                    "op": "and",
+                    "args": [
+                      {
+                        "op": "and",
+                        "args": [
+                          {
+                            "op": "and",
+                            "args": [
+                              {
+                                "op": "and",
+                                "args": [
+                                  {
+                                    "op": "and",
+                                    "args": [
+                                      {
+                                        "op": "eq",
+                                        "args": [
+                                          {
+                                            "op": "bytes_len",
+                                            "args": [
+                                              {
+                                                "event": "src_ip"
+                                              }
+                                            ]
+                                          },
+                                          16
+                                        ]
+                                      },
+                                      {
+                                        "op": "eq",
+                                        "args": [
+                                          {
+                                            "op": "bytes_len",
+                                            "args": [
+                                              {
+                                                "event": "dst_ip"
+                                              }
+                                            ]
+                                          },
+                                          16
+                                        ]
+                                      }
+                                    ]
+                                  },
+                                  {
+                                    "op": "le",
+                                    "args": [
+                                      {
+                                        "op": "bytes_len",
+                                        "args": [
+                                          {
+                                            "event": "hdr"
+                                          }
+                                        ]
+                                      },
+                                      40
+                                    ]
+                                  }
+                                ]
+                              },
+                              {
+                                "op": "le",
+                                "args": [
+                                  {
+                                    "op": "bytes_len",
+                                    "args": [
+                                      {
+                                        "event": "payload"
+                                      }
+                                    ]
+                                  },
+                                  1500
+                                ]
+                              }
+                            ]
+                          },
+                          {
+                            "op": "ge",
+                            "args": [
+                              {
+                                "event": "frag_off"
+                              },
+                              0
+                            ]
+                          }
+                        ]
+                      },
+                      {
+                        "op": "le",
+                        "args": [
+                          {
+                            "event": "frag_off"
+                          },
+                          3000
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "op": "eq",
+                    "args": [
+                      {
+                        "var": "o1"
+                      },
+                      -1
+                    ]
+                  }
+                ]
+              },
+              {
+                "op": "not",
+                "args": [
+                  {
+                    "op": "and",
+                    "args": [
+                      {
+                        "op": "and",
+                        "args": [
+                          {
+                            "op": "and",
+                            "args": [
+                              {
+                                "op": "eq",
+                                "args": [
+                                  {
+                                    "var": "o0"
+                                  },
+                                  0
+                                ]
+                              },
+                              {
+                                "op": "eq",
+                                "args": [
+                                  {
+                                    "event": "frag_off"
+                                  },
+                                  {
+                                    "op": "bytes_len",
+                                    "args": [
+                                      {
+                                        "var": "f0"
+                                      }
+                                    ]
+                                  }
+                                ]
+                              }
+                            ]
+                          },
+                          {
+                            "op": "not",
+                            "args": [
+                              {
+                                "event": "mf"
+                              }
+                            ]
+                          }
+                        ]
+                      },
+                      {
+                        "op": "le",
+                        "args": [
+                          {
+                            "op": "add",
+                            "args": [
+                              {
+                                "op": "bytes_len",
+                                "args": [
+                                  {
+                                    "var": "f0"
+                                  }
+                                ]
+                              },
+                              {
+                                "op": "bytes_len",
+                                "args": [
+                                  {
+                                    "event": "payload"
+                                  }
+                                ]
+                              }
+                            ]
+                          },
+                          4500
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "op": "and",
+            "args": [
+              {
+                "op": "and",
+                "args": [
+                  {
+                    "op": "and",
+                    "args": [
+                      {
+                        "op": "eq",
+                        "args": [
+                          {
+                            "event": "frag_off"
+                          },
+                          0
+                        ]
+                      },
+                      {
+                        "op": "eq",
+                        "args": [
+                          {
+                            "var": "o0"
+                          },
+                          {
+                            "op": "bytes_len",
+                            "args": [
+                              {
+                                "event": "payload"
+                              }
+                            ]
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "var": "have_last"
+                  }
+                ]
+              },
+              {
+                "op": "le",
+                "args": [
+                  {
+                    "op": "add",
+                    "args": [
+                      {
+                        "op": "bytes_len",
+                        "args": [
+                          {
+                            "event": "payload"
+                          }
+                        ]
+                      },
+                      {
+                        "op": "bytes_len",
+                        "args": [
+                          {
+                            "var": "f0"
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  4500
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "actions": [
+        {
+          "cancel": "reass_tmr"
+        },
+        {
+          "emit": {
+            "message": "reassembled",
+            "fields": {
+              "src_ip": {
+                "var": "src_ip"
+              },
+              "dst_ip": {
+                "var": "dst_ip"
+              },
+              "next_hdr": {
+                "var": "next_hdr"
+              },
+              "payload": {
+                "op": "bytes_concat",
+                "args": [
+                  {
+                    "event": "payload"
+                  },
+                  {
+                    "var": "f0"
+                  }
+                ]
+              },
+              "orig_hdr": {
+                "event": "hdr"
+              }
+            }
+          }
+        },
+        {
+          "set": {
+            "var": "src_ip",
+            "value": {
+              "bytes": []
+            }
+          }
+        },
+        {
+          "set": {
+            "var": "dst_ip",
+            "value": {
+              "bytes": []
+            }
+          }
+        },
+        {
+          "set": {
+            "var": "frag_id",
+            "value": 0
+          }
+        },
+        {
+          "set": {
+            "var": "next_hdr",
+            "value": 0
+          }
+        },
+        {
+          "set": {
+            "var": "hdr",
+            "value": {
+              "bytes": []
+            }
+          }
+        },
+        {
+          "set": {
+            "var": "f0",
+            "value": {
+              "bytes": []
+            }
+          }
+        },
+        {
+          "set": {
+            "var": "f1",
+            "value": {
+              "bytes": []
+            }
+          }
+        },
+        {
+          "set": {
+            "var": "o0",
+            "value": -1
+          }
+        },
+        {
+          "set": {
+            "var": "o1",
+            "value": -1
+          }
+        },
+        {
+          "set": {
+            "var": "have_last",
+            "value": false
+          }
+        }
+      ],
+      "requirements": [
+        "L3.REASS6"
+      ]
+    },
+    {
+      "id": "REASS6.STORE_2",
+      "from": "COLLECTING",
+      "to": "COLLECTING",
+      "event": "reass6.frag",
+      "guard": {
+        "op": "and",
+        "args": [
+          {
+            "op": "and",
+            "args": [
+              {
+                "op": "and",
+                "args": [
+                  {
+                    "op": "and",
+                    "args": [
+                      {
+                        "op": "and",
+                        "args": [
+                          {
+                            "op": "and",
+                            "args": [
+                              {
+                                "op": "and",
+                                "args": [
+                                  {
+                                    "op": "and",
+                                    "args": [
+                                      {
+                                        "op": "eq",
+                                        "args": [
+                                          {
+                                            "op": "bytes_len",
+                                            "args": [
+                                              {
+                                                "event": "src_ip"
+                                              }
+                                            ]
+                                          },
+                                          16
+                                        ]
+                                      },
+                                      {
+                                        "op": "eq",
+                                        "args": [
+                                          {
+                                            "op": "bytes_len",
+                                            "args": [
+                                              {
+                                                "event": "dst_ip"
+                                              }
+                                            ]
+                                          },
+                                          16
+                                        ]
+                                      }
+                                    ]
+                                  },
+                                  {
+                                    "op": "le",
+                                    "args": [
+                                      {
+                                        "op": "bytes_len",
+                                        "args": [
+                                          {
+                                            "event": "hdr"
+                                          }
+                                        ]
+                                      },
+                                      40
+                                    ]
+                                  }
+                                ]
+                              },
+                              {
+                                "op": "le",
+                                "args": [
+                                  {
+                                    "op": "bytes_len",
+                                    "args": [
+                                      {
+                                        "event": "payload"
+                                      }
+                                    ]
+                                  },
+                                  1500
+                                ]
+                              }
+                            ]
+                          },
+                          {
+                            "op": "ge",
+                            "args": [
+                              {
+                                "event": "frag_off"
+                              },
+                              0
+                            ]
+                          }
+                        ]
+                      },
+                      {
+                        "op": "le",
+                        "args": [
+                          {
+                            "event": "frag_off"
+                          },
+                          3000
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "op": "eq",
+                    "args": [
+                      {
+                        "var": "o1"
+                      },
+                      -1
+                    ]
+                  }
+                ]
+              },
+              {
+                "op": "not",
+                "args": [
+                  {
+                    "op": "and",
+                    "args": [
+                      {
+                        "op": "and",
+                        "args": [
+                          {
+                            "op": "and",
+                            "args": [
+                              {
+                                "op": "eq",
+                                "args": [
+                                  {
+                                    "var": "o0"
+                                  },
+                                  0
+                                ]
+                              },
+                              {
+                                "op": "eq",
+                                "args": [
+                                  {
+                                    "event": "frag_off"
+                                  },
+                                  {
+                                    "op": "bytes_len",
+                                    "args": [
+                                      {
+                                        "var": "f0"
+                                      }
+                                    ]
+                                  }
+                                ]
+                              }
+                            ]
+                          },
+                          {
+                            "op": "not",
+                            "args": [
+                              {
+                                "event": "mf"
+                              }
+                            ]
+                          }
+                        ]
+                      },
+                      {
+                        "op": "le",
+                        "args": [
+                          {
+                            "op": "add",
+                            "args": [
+                              {
+                                "op": "bytes_len",
+                                "args": [
+                                  {
+                                    "var": "f0"
+                                  }
+                                ]
+                              },
+                              {
+                                "op": "bytes_len",
+                                "args": [
+                                  {
+                                    "event": "payload"
+                                  }
+                                ]
+                              }
+                            ]
+                          },
+                          4500
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "op": "not",
+            "args": [
+              {
+                "op": "and",
+                "args": [
+                  {
+                    "op": "and",
+                    "args": [
+                      {
+                        "op": "and",
+                        "args": [
+                          {
+                            "op": "eq",
+                            "args": [
+                              {
+                                "event": "frag_off"
+                              },
+                              0
+                            ]
+                          },
+                          {
+                            "op": "eq",
+                            "args": [
+                              {
+                                "var": "o0"
+                              },
+                              {
+                                "op": "bytes_len",
+                                "args": [
+                                  {
+                                    "event": "payload"
+                                  }
+                                ]
+                              }
+                            ]
+                          }
+                        ]
+                      },
+                      {
+                        "var": "have_last"
+                      }
+                    ]
+                  },
+                  {
+                    "op": "le",
+                    "args": [
+                      {
+                        "op": "add",
+                        "args": [
+                          {
+                            "op": "bytes_len",
+                            "args": [
+                              {
+                                "event": "payload"
+                              }
+                            ]
+                          },
+                          {
+                            "op": "bytes_len",
+                            "args": [
+                              {
+                                "var": "f0"
+                              }
+                            ]
+                          }
+                        ]
+                      },
+                      4500
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "actions": [
+        {
+          "set": {
+            "var": "f1",
+            "value": {
+              "event": "payload"
+            }
+          }
+        },
+        {
+          "set": {
+            "var": "o1",
+            "value": {
+              "event": "frag_off"
+            }
+          }
+        },
+        {
+          "set": {
+            "var": "hdr",
+            "value": {
+              "op": "ite",
+              "args": [
+                {
+                  "op": "eq",
+                  "args": [
+                    {
+                      "event": "frag_off"
+                    },
+                    0
+                  ]
+                },
+                {
+                  "event": "hdr"
+                },
+                {
+                  "var": "hdr"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "set": {
+            "var": "have_last",
+            "value": {
+              "op": "or",
+              "args": [
+                {
+                  "var": "have_last"
+                },
+                {
+                  "op": "not",
+                  "args": [
+                    {
+                      "event": "mf"
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        }
+      ],
+      "requirements": [
+        "L3.REASS6"
+      ]
+    },
+    {
+      "id": "REASS6.COMPLETE_3",
+      "from": "COLLECTING",
+      "to": "IDLE",
+      "event": "reass6.frag",
+      "guard": {
+        "op": "and",
+        "args": [
+          {
+            "op": "and",
+            "args": [
+              {
+                "op": "and",
+                "args": [
+                  {
+                    "op": "and",
+                    "args": [
+                      {
+                        "op": "and",
+                        "args": [
+                          {
+                            "op": "and",
+                            "args": [
+                              {
+                                "op": "and",
+                                "args": [
+                                  {
+                                    "op": "eq",
+                                    "args": [
+                                      {
+                                        "op": "bytes_len",
+                                        "args": [
+                                          {
+                                            "event": "src_ip"
+                                          }
+                                        ]
+                                      },
+                                      16
+                                    ]
+                                  },
+                                  {
+                                    "op": "eq",
+                                    "args": [
+                                      {
+                                        "op": "bytes_len",
+                                        "args": [
+                                          {
+                                            "event": "dst_ip"
+                                          }
+                                        ]
+                                      },
+                                      16
+                                    ]
+                                  }
+                                ]
+                              },
+                              {
+                                "op": "le",
+                                "args": [
+                                  {
+                                    "op": "bytes_len",
+                                    "args": [
+                                      {
+                                        "event": "hdr"
+                                      }
+                                    ]
+                                  },
+                                  40
+                                ]
+                              }
+                            ]
+                          },
+                          {
+                            "op": "le",
+                            "args": [
+                              {
+                                "op": "bytes_len",
+                                "args": [
+                                  {
+                                    "event": "payload"
+                                  }
+                                ]
+                              },
+                              1500
+                            ]
+                          }
+                        ]
+                      },
+                      {
+                        "op": "ge",
+                        "args": [
+                          {
+                            "event": "frag_off"
+                          },
+                          0
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "op": "le",
+                    "args": [
+                      {
+                        "event": "frag_off"
+                      },
+                      3000
+                    ]
+                  }
+                ]
+              },
+              {
+                "op": "ne",
+                "args": [
+                  {
+                    "var": "o1"
+                  },
+                  -1
+                ]
+              }
+            ]
+          },
+          {
+            "op": "and",
+            "args": [
+              {
+                "op": "le",
+                "args": [
+                  {
+                    "op": "add",
+                    "args": [
+                      {
+                        "op": "add",
+                        "args": [
+                          {
+                            "op": "bytes_len",
+                            "args": [
+                              {
+                                "var": "f0"
+                              }
+                            ]
+                          },
+                          {
+                            "op": "bytes_len",
+                            "args": [
+                              {
+                                "var": "f1"
+                              }
+                            ]
+                          }
+                        ]
+                      },
+                      {
+                        "op": "bytes_len",
+                        "args": [
+                          {
+                            "event": "payload"
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  4500
+                ]
+              },
+              {
+                "op": "or",
+                "args": [
+                  {
+                    "op": "or",
+                    "args": [
+                      {
+                        "op": "or",
+                        "args": [
+                          {
+                            "op": "or",
+                            "args": [
+                              {
+                                "op": "or",
+                                "args": [
+                                  {
+                                    "op": "and",
+                                    "args": [
+                                      {
+                                        "op": "and",
+                                        "args": [
+                                          {
+                                            "op": "and",
+                                            "args": [
+                                              {
+                                                "op": "eq",
+                                                "args": [
+                                                  {
+                                                    "var": "o0"
+                                                  },
+                                                  0
+                                                ]
+                                              },
+                                              {
+                                                "op": "eq",
+                                                "args": [
+                                                  {
+                                                    "var": "o1"
+                                                  },
+                                                  {
+                                                    "op": "bytes_len",
+                                                    "args": [
+                                                      {
+                                                        "var": "f0"
+                                                      }
+                                                    ]
+                                                  }
+                                                ]
+                                              }
+                                            ]
+                                          },
+                                          {
+                                            "op": "eq",
+                                            "args": [
+                                              {
+                                                "event": "frag_off"
+                                              },
+                                              {
+                                                "op": "add",
+                                                "args": [
+                                                  {
+                                                    "var": "o1"
+                                                  },
+                                                  {
+                                                    "op": "bytes_len",
+                                                    "args": [
+                                                      {
+                                                        "var": "f1"
+                                                      }
+                                                    ]
+                                                  }
+                                                ]
+                                              }
+                                            ]
+                                          }
+                                        ]
+                                      },
+                                      {
+                                        "op": "not",
+                                        "args": [
+                                          {
+                                            "event": "mf"
+                                          }
+                                        ]
+                                      }
+                                    ]
+                                  },
+                                  {
+                                    "op": "and",
+                                    "args": [
+                                      {
+                                        "op": "and",
+                                        "args": [
+                                          {
+                                            "op": "and",
+                                            "args": [
+                                              {
+                                                "op": "eq",
+                                                "args": [
+                                                  {
+                                                    "var": "o0"
+                                                  },
+                                                  0
+                                                ]
+                                              },
+                                              {
+                                                "op": "eq",
+                                                "args": [
+                                                  {
+                                                    "event": "frag_off"
+                                                  },
+                                                  {
+                                                    "op": "bytes_len",
+                                                    "args": [
+                                                      {
+                                                        "var": "f0"
+                                                      }
+                                                    ]
+                                                  }
+                                                ]
+                                              }
+                                            ]
+                                          },
+                                          {
+                                            "op": "eq",
+                                            "args": [
+                                              {
+                                                "var": "o1"
+                                              },
+                                              {
+                                                "op": "add",
+                                                "args": [
+                                                  {
+                                                    "event": "frag_off"
+                                                  },
+                                                  {
+                                                    "op": "bytes_len",
+                                                    "args": [
+                                                      {
+                                                        "event": "payload"
+                                                      }
+                                                    ]
+                                                  }
+                                                ]
+                                              }
+                                            ]
+                                          }
+                                        ]
+                                      },
+                                      {
+                                        "var": "have_last"
+                                      }
+                                    ]
+                                  }
+                                ]
+                              },
+                              {
+                                "op": "and",
+                                "args": [
+                                  {
+                                    "op": "and",
+                                    "args": [
+                                      {
+                                        "op": "and",
+                                        "args": [
+                                          {
+                                            "op": "eq",
+                                            "args": [
+                                              {
+                                                "event": "frag_off"
+                                              },
+                                              0
+                                            ]
+                                          },
+                                          {
+                                            "op": "eq",
+                                            "args": [
+                                              {
+                                                "var": "o0"
+                                              },
+                                              {
+                                                "op": "bytes_len",
+                                                "args": [
+                                                  {
+                                                    "event": "payload"
+                                                  }
+                                                ]
+                                              }
+                                            ]
+                                          }
+                                        ]
+                                      },
+                                      {
+                                        "op": "eq",
+                                        "args": [
+                                          {
+                                            "var": "o1"
+                                          },
+                                          {
+                                            "op": "add",
+                                            "args": [
+                                              {
+                                                "var": "o0"
+                                              },
+                                              {
+                                                "op": "bytes_len",
+                                                "args": [
+                                                  {
+                                                    "var": "f0"
+                                                  }
+                                                ]
+                                              }
+                                            ]
+                                          }
+                                        ]
+                                      }
+                                    ]
+                                  },
+                                  {
+                                    "var": "have_last"
+                                  }
+                                ]
+                              }
+                            ]
+                          },
+                          {
+                            "op": "and",
+                            "args": [
+                              {
+                                "op": "and",
+                                "args": [
+                                  {
+                                    "op": "and",
+                                    "args": [
+                                      {
+                                        "op": "eq",
+                                        "args": [
+                                          {
+                                            "var": "o1"
+                                          },
+                                          0
+                                        ]
+                                      },
+                                      {
+                                        "op": "eq",
+                                        "args": [
+                                          {
+                                            "var": "o0"
+                                          },
+                                          {
+                                            "op": "bytes_len",
+                                            "args": [
+                                              {
+                                                "var": "f1"
+                                              }
+                                            ]
+                                          }
+                                        ]
+                                      }
+                                    ]
+                                  },
+                                  {
+                                    "op": "eq",
+                                    "args": [
+                                      {
+                                        "event": "frag_off"
+                                      },
+                                      {
+                                        "op": "add",
+                                        "args": [
+                                          {
+                                            "var": "o0"
+                                          },
+                                          {
+                                            "op": "bytes_len",
+                                            "args": [
+                                              {
+                                                "var": "f0"
+                                              }
+                                            ]
+                                          }
+                                        ]
+                                      }
+                                    ]
+                                  }
+                                ]
+                              },
+                              {
+                                "op": "not",
+                                "args": [
+                                  {
+                                    "event": "mf"
+                                  }
+                                ]
+                              }
+                            ]
+                          }
+                        ]
+                      },
+                      {
+                        "op": "and",
+                        "args": [
+                          {
+                            "op": "and",
+                            "args": [
+                              {
+                                "op": "and",
+                                "args": [
+                                  {
+                                    "op": "eq",
+                                    "args": [
+                                      {
+                                        "var": "o1"
+                                      },
+                                      0
+                                    ]
+                                  },
+                                  {
+                                    "op": "eq",
+                                    "args": [
+                                      {
+                                        "event": "frag_off"
+                                      },
+                                      {
+                                        "op": "bytes_len",
+                                        "args": [
+                                          {
+                                            "var": "f1"
+                                          }
+                                        ]
+                                      }
+                                    ]
+                                  }
+                                ]
+                              },
+                              {
+                                "op": "eq",
+                                "args": [
+                                  {
+                                    "var": "o0"
+                                  },
+                                  {
+                                    "op": "add",
+                                    "args": [
+                                      {
+                                        "event": "frag_off"
+                                      },
+                                      {
+                                        "op": "bytes_len",
+                                        "args": [
+                                          {
+                                            "event": "payload"
+                                          }
+                                        ]
+                                      }
+                                    ]
+                                  }
+                                ]
+                              }
+                            ]
+                          },
+                          {
+                            "var": "have_last"
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "op": "and",
+                    "args": [
+                      {
+                        "op": "and",
+                        "args": [
+                          {
+                            "op": "and",
+                            "args": [
+                              {
+                                "op": "eq",
+                                "args": [
+                                  {
+                                    "event": "frag_off"
+                                  },
+                                  0
+                                ]
+                              },
+                              {
+                                "op": "eq",
+                                "args": [
+                                  {
+                                    "var": "o1"
+                                  },
+                                  {
+                                    "op": "bytes_len",
+                                    "args": [
+                                      {
+                                        "event": "payload"
+                                      }
+                                    ]
+                                  }
+                                ]
+                              }
+                            ]
+                          },
+                          {
+                            "op": "eq",
+                            "args": [
+                              {
+                                "var": "o0"
+                              },
+                              {
+                                "op": "add",
+                                "args": [
+                                  {
+                                    "var": "o1"
+                                  },
+                                  {
+                                    "op": "bytes_len",
+                                    "args": [
+                                      {
+                                        "var": "f1"
+                                      }
+                                    ]
+                                  }
+                                ]
+                              }
+                            ]
+                          }
+                        ]
+                      },
+                      {
+                        "var": "have_last"
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "actions": [
+        {
+          "cancel": "reass_tmr"
+        },
+        {
+          "emit": {
+            "message": "reassembled",
+            "fields": {
+              "src_ip": {
+                "var": "src_ip"
+              },
+              "dst_ip": {
+                "var": "dst_ip"
+              },
+              "next_hdr": {
+                "var": "next_hdr"
+              },
+              "payload": {
+                "op": "bytes_concat",
+                "args": [
+                  {
+                    "op": "bytes_concat",
+                    "args": [
+                      {
+                        "op": "ite",
+                        "args": [
+                          {
+                            "op": "or",
+                            "args": [
+                              {
+                                "op": "and",
+                                "args": [
+                                  {
+                                    "op": "and",
+                                    "args": [
+                                      {
+                                        "op": "and",
+                                        "args": [
+                                          {
+                                            "op": "eq",
+                                            "args": [
+                                              {
+                                                "var": "o0"
+                                              },
+                                              0
+                                            ]
+                                          },
+                                          {
+                                            "op": "eq",
+                                            "args": [
+                                              {
+                                                "var": "o1"
+                                              },
+                                              {
+                                                "op": "bytes_len",
+                                                "args": [
+                                                  {
+                                                    "var": "f0"
+                                                  }
+                                                ]
+                                              }
+                                            ]
+                                          }
+                                        ]
+                                      },
+                                      {
+                                        "op": "eq",
+                                        "args": [
+                                          {
+                                            "event": "frag_off"
+                                          },
+                                          {
+                                            "op": "add",
+                                            "args": [
+                                              {
+                                                "var": "o1"
+                                              },
+                                              {
+                                                "op": "bytes_len",
+                                                "args": [
+                                                  {
+                                                    "var": "f1"
+                                                  }
+                                                ]
+                                              }
+                                            ]
+                                          }
+                                        ]
+                                      }
+                                    ]
+                                  },
+                                  {
+                                    "op": "not",
+                                    "args": [
+                                      {
+                                        "event": "mf"
+                                      }
+                                    ]
+                                  }
+                                ]
+                              },
+                              {
+                                "op": "and",
+                                "args": [
+                                  {
+                                    "op": "and",
+                                    "args": [
+                                      {
+                                        "op": "and",
+                                        "args": [
+                                          {
+                                            "op": "eq",
+                                            "args": [
+                                              {
+                                                "var": "o0"
+                                              },
+                                              0
+                                            ]
+                                          },
+                                          {
+                                            "op": "eq",
+                                            "args": [
+                                              {
+                                                "event": "frag_off"
+                                              },
+                                              {
+                                                "op": "bytes_len",
+                                                "args": [
+                                                  {
+                                                    "var": "f0"
+                                                  }
+                                                ]
+                                              }
+                                            ]
+                                          }
+                                        ]
+                                      },
+                                      {
+                                        "op": "eq",
+                                        "args": [
+                                          {
+                                            "var": "o1"
+                                          },
+                                          {
+                                            "op": "add",
+                                            "args": [
+                                              {
+                                                "event": "frag_off"
+                                              },
+                                              {
+                                                "op": "bytes_len",
+                                                "args": [
+                                                  {
+                                                    "event": "payload"
+                                                  }
+                                                ]
+                                              }
+                                            ]
+                                          }
+                                        ]
+                                      }
+                                    ]
+                                  },
+                                  {
+                                    "var": "have_last"
+                                  }
+                                ]
+                              }
+                            ]
+                          },
+                          {
+                            "var": "f0"
+                          },
+                          {
+                            "op": "ite",
+                            "args": [
+                              {
+                                "op": "or",
+                                "args": [
+                                  {
+                                    "op": "and",
+                                    "args": [
+                                      {
+                                        "op": "and",
+                                        "args": [
+                                          {
+                                            "op": "and",
+                                            "args": [
+                                              {
+                                                "op": "eq",
+                                                "args": [
+                                                  {
+                                                    "var": "o1"
+                                                  },
+                                                  0
+                                                ]
+                                              },
+                                              {
+                                                "op": "eq",
+                                                "args": [
+                                                  {
+                                                    "var": "o0"
+                                                  },
+                                                  {
+                                                    "op": "bytes_len",
+                                                    "args": [
+                                                      {
+                                                        "var": "f1"
+                                                      }
+                                                    ]
+                                                  }
+                                                ]
+                                              }
+                                            ]
+                                          },
+                                          {
+                                            "op": "eq",
+                                            "args": [
+                                              {
+                                                "event": "frag_off"
+                                              },
+                                              {
+                                                "op": "add",
+                                                "args": [
+                                                  {
+                                                    "var": "o0"
+                                                  },
+                                                  {
+                                                    "op": "bytes_len",
+                                                    "args": [
+                                                      {
+                                                        "var": "f0"
+                                                      }
+                                                    ]
+                                                  }
+                                                ]
+                                              }
+                                            ]
+                                          }
+                                        ]
+                                      },
+                                      {
+                                        "op": "not",
+                                        "args": [
+                                          {
+                                            "event": "mf"
+                                          }
+                                        ]
+                                      }
+                                    ]
+                                  },
+                                  {
+                                    "op": "and",
+                                    "args": [
+                                      {
+                                        "op": "and",
+                                        "args": [
+                                          {
+                                            "op": "and",
+                                            "args": [
+                                              {
+                                                "op": "eq",
+                                                "args": [
+                                                  {
+                                                    "var": "o1"
+                                                  },
+                                                  0
+                                                ]
+                                              },
+                                              {
+                                                "op": "eq",
+                                                "args": [
+                                                  {
+                                                    "event": "frag_off"
+                                                  },
+                                                  {
+                                                    "op": "bytes_len",
+                                                    "args": [
+                                                      {
+                                                        "var": "f1"
+                                                      }
+                                                    ]
+                                                  }
+                                                ]
+                                              }
+                                            ]
+                                          },
+                                          {
+                                            "op": "eq",
+                                            "args": [
+                                              {
+                                                "var": "o0"
+                                              },
+                                              {
+                                                "op": "add",
+                                                "args": [
+                                                  {
+                                                    "event": "frag_off"
+                                                  },
+                                                  {
+                                                    "op": "bytes_len",
+                                                    "args": [
+                                                      {
+                                                        "event": "payload"
+                                                      }
+                                                    ]
+                                                  }
+                                                ]
+                                              }
+                                            ]
+                                          }
+                                        ]
+                                      },
+                                      {
+                                        "var": "have_last"
+                                      }
+                                    ]
+                                  }
+                                ]
+                              },
+                              {
+                                "var": "f1"
+                              },
+                              {
+                                "event": "payload"
+                              }
+                            ]
+                          }
+                        ]
+                      },
+                      {
+                        "op": "ite",
+                        "args": [
+                          {
+                            "op": "or",
+                            "args": [
+                              {
+                                "op": "and",
+                                "args": [
+                                  {
+                                    "op": "and",
+                                    "args": [
+                                      {
+                                        "op": "and",
+                                        "args": [
+                                          {
+                                            "op": "eq",
+                                            "args": [
+                                              {
+                                                "event": "frag_off"
+                                              },
+                                              0
+                                            ]
+                                          },
+                                          {
+                                            "op": "eq",
+                                            "args": [
+                                              {
+                                                "var": "o0"
+                                              },
+                                              {
+                                                "op": "bytes_len",
+                                                "args": [
+                                                  {
+                                                    "event": "payload"
+                                                  }
+                                                ]
+                                              }
+                                            ]
+                                          }
+                                        ]
+                                      },
+                                      {
+                                        "op": "eq",
+                                        "args": [
+                                          {
+                                            "var": "o1"
+                                          },
+                                          {
+                                            "op": "add",
+                                            "args": [
+                                              {
+                                                "var": "o0"
+                                              },
+                                              {
+                                                "op": "bytes_len",
+                                                "args": [
+                                                  {
+                                                    "var": "f0"
+                                                  }
+                                                ]
+                                              }
+                                            ]
+                                          }
+                                        ]
+                                      }
+                                    ]
+                                  },
+                                  {
+                                    "var": "have_last"
+                                  }
+                                ]
+                              },
+                              {
+                                "op": "and",
+                                "args": [
+                                  {
+                                    "op": "and",
+                                    "args": [
+                                      {
+                                        "op": "and",
+                                        "args": [
+                                          {
+                                            "op": "eq",
+                                            "args": [
+                                              {
+                                                "var": "o1"
+                                              },
+                                              0
+                                            ]
+                                          },
+                                          {
+                                            "op": "eq",
+                                            "args": [
+                                              {
+                                                "var": "o0"
+                                              },
+                                              {
+                                                "op": "bytes_len",
+                                                "args": [
+                                                  {
+                                                    "var": "f1"
+                                                  }
+                                                ]
+                                              }
+                                            ]
+                                          }
+                                        ]
+                                      },
+                                      {
+                                        "op": "eq",
+                                        "args": [
+                                          {
+                                            "event": "frag_off"
+                                          },
+                                          {
+                                            "op": "add",
+                                            "args": [
+                                              {
+                                                "var": "o0"
+                                              },
+                                              {
+                                                "op": "bytes_len",
+                                                "args": [
+                                                  {
+                                                    "var": "f0"
+                                                  }
+                                                ]
+                                              }
+                                            ]
+                                          }
+                                        ]
+                                      }
+                                    ]
+                                  },
+                                  {
+                                    "op": "not",
+                                    "args": [
+                                      {
+                                        "event": "mf"
+                                      }
+                                    ]
+                                  }
+                                ]
+                              }
+                            ]
+                          },
+                          {
+                            "var": "f0"
+                          },
+                          {
+                            "op": "ite",
+                            "args": [
+                              {
+                                "op": "or",
+                                "args": [
+                                  {
+                                    "op": "and",
+                                    "args": [
+                                      {
+                                        "op": "and",
+                                        "args": [
+                                          {
+                                            "op": "and",
+                                            "args": [
+                                              {
+                                                "op": "eq",
+                                                "args": [
+                                                  {
+                                                    "event": "frag_off"
+                                                  },
+                                                  0
+                                                ]
+                                              },
+                                              {
+                                                "op": "eq",
+                                                "args": [
+                                                  {
+                                                    "var": "o1"
+                                                  },
+                                                  {
+                                                    "op": "bytes_len",
+                                                    "args": [
+                                                      {
+                                                        "event": "payload"
+                                                      }
+                                                    ]
+                                                  }
+                                                ]
+                                              }
+                                            ]
+                                          },
+                                          {
+                                            "op": "eq",
+                                            "args": [
+                                              {
+                                                "var": "o0"
+                                              },
+                                              {
+                                                "op": "add",
+                                                "args": [
+                                                  {
+                                                    "var": "o1"
+                                                  },
+                                                  {
+                                                    "op": "bytes_len",
+                                                    "args": [
+                                                      {
+                                                        "var": "f1"
+                                                      }
+                                                    ]
+                                                  }
+                                                ]
+                                              }
+                                            ]
+                                          }
+                                        ]
+                                      },
+                                      {
+                                        "var": "have_last"
+                                      }
+                                    ]
+                                  },
+                                  {
+                                    "op": "and",
+                                    "args": [
+                                      {
+                                        "op": "and",
+                                        "args": [
+                                          {
+                                            "op": "and",
+                                            "args": [
+                                              {
+                                                "op": "eq",
+                                                "args": [
+                                                  {
+                                                    "var": "o0"
+                                                  },
+                                                  0
+                                                ]
+                                              },
+                                              {
+                                                "op": "eq",
+                                                "args": [
+                                                  {
+                                                    "var": "o1"
+                                                  },
+                                                  {
+                                                    "op": "bytes_len",
+                                                    "args": [
+                                                      {
+                                                        "var": "f0"
+                                                      }
+                                                    ]
+                                                  }
+                                                ]
+                                              }
+                                            ]
+                                          },
+                                          {
+                                            "op": "eq",
+                                            "args": [
+                                              {
+                                                "event": "frag_off"
+                                              },
+                                              {
+                                                "op": "add",
+                                                "args": [
+                                                  {
+                                                    "var": "o1"
+                                                  },
+                                                  {
+                                                    "op": "bytes_len",
+                                                    "args": [
+                                                      {
+                                                        "var": "f1"
+                                                      }
+                                                    ]
+                                                  }
+                                                ]
+                                              }
+                                            ]
+                                          }
+                                        ]
+                                      },
+                                      {
+                                        "op": "not",
+                                        "args": [
+                                          {
+                                            "event": "mf"
+                                          }
+                                        ]
+                                      }
+                                    ]
+                                  }
+                                ]
+                              },
+                              {
+                                "var": "f1"
+                              },
+                              {
+                                "event": "payload"
+                              }
+                            ]
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "op": "ite",
+                    "args": [
+                      {
+                        "op": "or",
+                        "args": [
+                          {
+                            "op": "and",
+                            "args": [
+                              {
+                                "op": "and",
+                                "args": [
+                                  {
+                                    "op": "and",
+                                    "args": [
+                                      {
+                                        "op": "eq",
+                                        "args": [
+                                          {
+                                            "var": "o1"
+                                          },
+                                          0
+                                        ]
+                                      },
+                                      {
+                                        "op": "eq",
+                                        "args": [
+                                          {
+                                            "event": "frag_off"
+                                          },
+                                          {
+                                            "op": "bytes_len",
+                                            "args": [
+                                              {
+                                                "var": "f1"
+                                              }
+                                            ]
+                                          }
+                                        ]
+                                      }
+                                    ]
+                                  },
+                                  {
+                                    "op": "eq",
+                                    "args": [
+                                      {
+                                        "var": "o0"
+                                      },
+                                      {
+                                        "op": "add",
+                                        "args": [
+                                          {
+                                            "event": "frag_off"
+                                          },
+                                          {
+                                            "op": "bytes_len",
+                                            "args": [
+                                              {
+                                                "event": "payload"
+                                              }
+                                            ]
+                                          }
+                                        ]
+                                      }
+                                    ]
+                                  }
+                                ]
+                              },
+                              {
+                                "var": "have_last"
+                              }
+                            ]
+                          },
+                          {
+                            "op": "and",
+                            "args": [
+                              {
+                                "op": "and",
+                                "args": [
+                                  {
+                                    "op": "and",
+                                    "args": [
+                                      {
+                                        "op": "eq",
+                                        "args": [
+                                          {
+                                            "event": "frag_off"
+                                          },
+                                          0
+                                        ]
+                                      },
+                                      {
+                                        "op": "eq",
+                                        "args": [
+                                          {
+                                            "var": "o1"
+                                          },
+                                          {
+                                            "op": "bytes_len",
+                                            "args": [
+                                              {
+                                                "event": "payload"
+                                              }
+                                            ]
+                                          }
+                                        ]
+                                      }
+                                    ]
+                                  },
+                                  {
+                                    "op": "eq",
+                                    "args": [
+                                      {
+                                        "var": "o0"
+                                      },
+                                      {
+                                        "op": "add",
+                                        "args": [
+                                          {
+                                            "var": "o1"
+                                          },
+                                          {
+                                            "op": "bytes_len",
+                                            "args": [
+                                              {
+                                                "var": "f1"
+                                              }
+                                            ]
+                                          }
+                                        ]
+                                      }
+                                    ]
+                                  }
+                                ]
+                              },
+                              {
+                                "var": "have_last"
+                              }
+                            ]
+                          }
+                        ]
+                      },
+                      {
+                        "var": "f0"
+                      },
+                      {
+                        "op": "ite",
+                        "args": [
+                          {
+                            "op": "or",
+                            "args": [
+                              {
+                                "op": "and",
+                                "args": [
+                                  {
+                                    "op": "and",
+                                    "args": [
+                                      {
+                                        "op": "and",
+                                        "args": [
+                                          {
+                                            "op": "eq",
+                                            "args": [
+                                              {
+                                                "var": "o0"
+                                              },
+                                              0
+                                            ]
+                                          },
+                                          {
+                                            "op": "eq",
+                                            "args": [
+                                              {
+                                                "event": "frag_off"
+                                              },
+                                              {
+                                                "op": "bytes_len",
+                                                "args": [
+                                                  {
+                                                    "var": "f0"
+                                                  }
+                                                ]
+                                              }
+                                            ]
+                                          }
+                                        ]
+                                      },
+                                      {
+                                        "op": "eq",
+                                        "args": [
+                                          {
+                                            "var": "o1"
+                                          },
+                                          {
+                                            "op": "add",
+                                            "args": [
+                                              {
+                                                "event": "frag_off"
+                                              },
+                                              {
+                                                "op": "bytes_len",
+                                                "args": [
+                                                  {
+                                                    "event": "payload"
+                                                  }
+                                                ]
+                                              }
+                                            ]
+                                          }
+                                        ]
+                                      }
+                                    ]
+                                  },
+                                  {
+                                    "var": "have_last"
+                                  }
+                                ]
+                              },
+                              {
+                                "op": "and",
+                                "args": [
+                                  {
+                                    "op": "and",
+                                    "args": [
+                                      {
+                                        "op": "and",
+                                        "args": [
+                                          {
+                                            "op": "eq",
+                                            "args": [
+                                              {
+                                                "event": "frag_off"
+                                              },
+                                              0
+                                            ]
+                                          },
+                                          {
+                                            "op": "eq",
+                                            "args": [
+                                              {
+                                                "var": "o0"
+                                              },
+                                              {
+                                                "op": "bytes_len",
+                                                "args": [
+                                                  {
+                                                    "event": "payload"
+                                                  }
+                                                ]
+                                              }
+                                            ]
+                                          }
+                                        ]
+                                      },
+                                      {
+                                        "op": "eq",
+                                        "args": [
+                                          {
+                                            "var": "o1"
+                                          },
+                                          {
+                                            "op": "add",
+                                            "args": [
+                                              {
+                                                "var": "o0"
+                                              },
+                                              {
+                                                "op": "bytes_len",
+                                                "args": [
+                                                  {
+                                                    "var": "f0"
+                                                  }
+                                                ]
+                                              }
+                                            ]
+                                          }
+                                        ]
+                                      }
+                                    ]
+                                  },
+                                  {
+                                    "var": "have_last"
+                                  }
+                                ]
+                              }
+                            ]
+                          },
+                          {
+                            "var": "f1"
+                          },
+                          {
+                            "event": "payload"
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              },
+              "orig_hdr": {
+                "op": "ite",
+                "args": [
+                  {
+                    "op": "or",
+                    "args": [
+                      {
+                        "op": "and",
+                        "args": [
+                          {
+                            "op": "and",
+                            "args": [
+                              {
+                                "op": "and",
+                                "args": [
+                                  {
+                                    "op": "eq",
+                                    "args": [
+                                      {
+                                        "event": "frag_off"
+                                      },
+                                      0
+                                    ]
+                                  },
+                                  {
+                                    "op": "eq",
+                                    "args": [
+                                      {
+                                        "var": "o0"
+                                      },
+                                      {
+                                        "op": "bytes_len",
+                                        "args": [
+                                          {
+                                            "event": "payload"
+                                          }
+                                        ]
+                                      }
+                                    ]
+                                  }
+                                ]
+                              },
+                              {
+                                "op": "eq",
+                                "args": [
+                                  {
+                                    "var": "o1"
+                                  },
+                                  {
+                                    "op": "add",
+                                    "args": [
+                                      {
+                                        "var": "o0"
+                                      },
+                                      {
+                                        "op": "bytes_len",
+                                        "args": [
+                                          {
+                                            "var": "f0"
+                                          }
+                                        ]
+                                      }
+                                    ]
+                                  }
+                                ]
+                              }
+                            ]
+                          },
+                          {
+                            "var": "have_last"
+                          }
+                        ]
+                      },
+                      {
+                        "op": "and",
+                        "args": [
+                          {
+                            "op": "and",
+                            "args": [
+                              {
+                                "op": "and",
+                                "args": [
+                                  {
+                                    "op": "eq",
+                                    "args": [
+                                      {
+                                        "event": "frag_off"
+                                      },
+                                      0
+                                    ]
+                                  },
+                                  {
+                                    "op": "eq",
+                                    "args": [
+                                      {
+                                        "var": "o1"
+                                      },
+                                      {
+                                        "op": "bytes_len",
+                                        "args": [
+                                          {
+                                            "event": "payload"
+                                          }
+                                        ]
+                                      }
+                                    ]
+                                  }
+                                ]
+                              },
+                              {
+                                "op": "eq",
+                                "args": [
+                                  {
+                                    "var": "o0"
+                                  },
+                                  {
+                                    "op": "add",
+                                    "args": [
+                                      {
+                                        "var": "o1"
+                                      },
+                                      {
+                                        "op": "bytes_len",
+                                        "args": [
+                                          {
+                                            "var": "f1"
+                                          }
+                                        ]
+                                      }
+                                    ]
+                                  }
+                                ]
+                              }
+                            ]
+                          },
+                          {
+                            "var": "have_last"
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "op": "bytes_slice",
+                    "args": [
+                      {
+                        "event": "hdr"
+                      },
+                      0,
+                      {
+                        "op": "bytes_len",
+                        "args": [
+                          {
+                            "event": "hdr"
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "var": "hdr"
+                  }
+                ]
+              }
+            }
+          }
+        },
+        {
+          "set": {
+            "var": "src_ip",
+            "value": {
+              "bytes": []
+            }
+          }
+        },
+        {
+          "set": {
+            "var": "dst_ip",
+            "value": {
+              "bytes": []
+            }
+          }
+        },
+        {
+          "set": {
+            "var": "frag_id",
+            "value": 0
+          }
+        },
+        {
+          "set": {
+            "var": "next_hdr",
+            "value": 0
+          }
+        },
+        {
+          "set": {
+            "var": "hdr",
+            "value": {
+              "bytes": []
+            }
+          }
+        },
+        {
+          "set": {
+            "var": "f0",
+            "value": {
+              "bytes": []
+            }
+          }
+        },
+        {
+          "set": {
+            "var": "f1",
+            "value": {
+              "bytes": []
+            }
+          }
+        },
+        {
+          "set": {
+            "var": "o0",
+            "value": -1
+          }
+        },
+        {
+          "set": {
+            "var": "o1",
+            "value": -1
+          }
+        },
+        {
+          "set": {
+            "var": "have_last",
+            "value": false
+          }
+        }
+      ],
+      "requirements": [
+        "L3.REASS6"
+      ]
+    },
+    {
+      "id": "REASS6.DROP_3",
+      "from": "COLLECTING",
+      "to": "IDLE",
+      "event": "reass6.frag",
+      "guard": {
+        "op": "and",
+        "args": [
+          {
+            "op": "and",
+            "args": [
+              {
+                "op": "and",
+                "args": [
+                  {
+                    "op": "and",
+                    "args": [
+                      {
+                        "op": "and",
+                        "args": [
+                          {
+                            "op": "and",
+                            "args": [
+                              {
+                                "op": "and",
+                                "args": [
+                                  {
+                                    "op": "eq",
+                                    "args": [
+                                      {
+                                        "op": "bytes_len",
+                                        "args": [
+                                          {
+                                            "event": "src_ip"
+                                          }
+                                        ]
+                                      },
+                                      16
+                                    ]
+                                  },
+                                  {
+                                    "op": "eq",
+                                    "args": [
+                                      {
+                                        "op": "bytes_len",
+                                        "args": [
+                                          {
+                                            "event": "dst_ip"
+                                          }
+                                        ]
+                                      },
+                                      16
+                                    ]
+                                  }
+                                ]
+                              },
+                              {
+                                "op": "le",
+                                "args": [
+                                  {
+                                    "op": "bytes_len",
+                                    "args": [
+                                      {
+                                        "event": "hdr"
+                                      }
+                                    ]
+                                  },
+                                  40
+                                ]
+                              }
+                            ]
+                          },
+                          {
+                            "op": "le",
+                            "args": [
+                              {
+                                "op": "bytes_len",
+                                "args": [
+                                  {
+                                    "event": "payload"
+                                  }
+                                ]
+                              },
+                              1500
+                            ]
+                          }
+                        ]
+                      },
+                      {
+                        "op": "ge",
+                        "args": [
+                          {
+                            "event": "frag_off"
+                          },
+                          0
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "op": "le",
+                    "args": [
+                      {
+                        "event": "frag_off"
+                      },
+                      3000
+                    ]
+                  }
+                ]
+              },
+              {
+                "op": "ne",
+                "args": [
+                  {
+                    "var": "o1"
+                  },
+                  -1
+                ]
+              }
+            ]
+          },
+          {
+            "op": "not",
+            "args": [
+              {
+                "op": "and",
+                "args": [
+                  {
+                    "op": "le",
+                    "args": [
+                      {
+                        "op": "add",
+                        "args": [
+                          {
+                            "op": "add",
+                            "args": [
+                              {
+                                "op": "bytes_len",
+                                "args": [
+                                  {
+                                    "var": "f0"
+                                  }
+                                ]
+                              },
+                              {
+                                "op": "bytes_len",
+                                "args": [
+                                  {
+                                    "var": "f1"
+                                  }
+                                ]
+                              }
+                            ]
+                          },
+                          {
+                            "op": "bytes_len",
+                            "args": [
+                              {
+                                "event": "payload"
+                              }
+                            ]
+                          }
+                        ]
+                      },
+                      4500
+                    ]
+                  },
+                  {
+                    "op": "or",
+                    "args": [
+                      {
+                        "op": "or",
+                        "args": [
+                          {
+                            "op": "or",
+                            "args": [
+                              {
+                                "op": "or",
+                                "args": [
+                                  {
+                                    "op": "or",
+                                    "args": [
+                                      {
+                                        "op": "and",
+                                        "args": [
+                                          {
+                                            "op": "and",
+                                            "args": [
+                                              {
+                                                "op": "and",
+                                                "args": [
+                                                  {
+                                                    "op": "eq",
+                                                    "args": [
+                                                      {
+                                                        "var": "o0"
+                                                      },
+                                                      0
+                                                    ]
+                                                  },
+                                                  {
+                                                    "op": "eq",
+                                                    "args": [
+                                                      {
+                                                        "var": "o1"
+                                                      },
+                                                      {
+                                                        "op": "bytes_len",
+                                                        "args": [
+                                                          {
+                                                            "var": "f0"
+                                                          }
+                                                        ]
+                                                      }
+                                                    ]
+                                                  }
+                                                ]
+                                              },
+                                              {
+                                                "op": "eq",
+                                                "args": [
+                                                  {
+                                                    "event": "frag_off"
+                                                  },
+                                                  {
+                                                    "op": "add",
+                                                    "args": [
+                                                      {
+                                                        "var": "o1"
+                                                      },
+                                                      {
+                                                        "op": "bytes_len",
+                                                        "args": [
+                                                          {
+                                                            "var": "f1"
+                                                          }
+                                                        ]
+                                                      }
+                                                    ]
+                                                  }
+                                                ]
+                                              }
+                                            ]
+                                          },
+                                          {
+                                            "op": "not",
+                                            "args": [
+                                              {
+                                                "event": "mf"
+                                              }
+                                            ]
+                                          }
+                                        ]
+                                      },
+                                      {
+                                        "op": "and",
+                                        "args": [
+                                          {
+                                            "op": "and",
+                                            "args": [
+                                              {
+                                                "op": "and",
+                                                "args": [
+                                                  {
+                                                    "op": "eq",
+                                                    "args": [
+                                                      {
+                                                        "var": "o0"
+                                                      },
+                                                      0
+                                                    ]
+                                                  },
+                                                  {
+                                                    "op": "eq",
+                                                    "args": [
+                                                      {
+                                                        "event": "frag_off"
+                                                      },
+                                                      {
+                                                        "op": "bytes_len",
+                                                        "args": [
+                                                          {
+                                                            "var": "f0"
+                                                          }
+                                                        ]
+                                                      }
+                                                    ]
+                                                  }
+                                                ]
+                                              },
+                                              {
+                                                "op": "eq",
+                                                "args": [
+                                                  {
+                                                    "var": "o1"
+                                                  },
+                                                  {
+                                                    "op": "add",
+                                                    "args": [
+                                                      {
+                                                        "event": "frag_off"
+                                                      },
+                                                      {
+                                                        "op": "bytes_len",
+                                                        "args": [
+                                                          {
+                                                            "event": "payload"
+                                                          }
+                                                        ]
+                                                      }
+                                                    ]
+                                                  }
+                                                ]
+                                              }
+                                            ]
+                                          },
+                                          {
+                                            "var": "have_last"
+                                          }
+                                        ]
+                                      }
+                                    ]
+                                  },
+                                  {
+                                    "op": "and",
+                                    "args": [
+                                      {
+                                        "op": "and",
+                                        "args": [
+                                          {
+                                            "op": "and",
+                                            "args": [
+                                              {
+                                                "op": "eq",
+                                                "args": [
+                                                  {
+                                                    "event": "frag_off"
+                                                  },
+                                                  0
+                                                ]
+                                              },
+                                              {
+                                                "op": "eq",
+                                                "args": [
+                                                  {
+                                                    "var": "o0"
+                                                  },
+                                                  {
+                                                    "op": "bytes_len",
+                                                    "args": [
+                                                      {
+                                                        "event": "payload"
+                                                      }
+                                                    ]
+                                                  }
+                                                ]
+                                              }
+                                            ]
+                                          },
+                                          {
+                                            "op": "eq",
+                                            "args": [
+                                              {
+                                                "var": "o1"
+                                              },
+                                              {
+                                                "op": "add",
+                                                "args": [
+                                                  {
+                                                    "var": "o0"
+                                                  },
+                                                  {
+                                                    "op": "bytes_len",
+                                                    "args": [
+                                                      {
+                                                        "var": "f0"
+                                                      }
+                                                    ]
+                                                  }
+                                                ]
+                                              }
+                                            ]
+                                          }
+                                        ]
+                                      },
+                                      {
+                                        "var": "have_last"
+                                      }
+                                    ]
+                                  }
+                                ]
+                              },
+                              {
+                                "op": "and",
+                                "args": [
+                                  {
+                                    "op": "and",
+                                    "args": [
+                                      {
+                                        "op": "and",
+                                        "args": [
+                                          {
+                                            "op": "eq",
+                                            "args": [
+                                              {
+                                                "var": "o1"
+                                              },
+                                              0
+                                            ]
+                                          },
+                                          {
+                                            "op": "eq",
+                                            "args": [
+                                              {
+                                                "var": "o0"
+                                              },
+                                              {
+                                                "op": "bytes_len",
+                                                "args": [
+                                                  {
+                                                    "var": "f1"
+                                                  }
+                                                ]
+                                              }
+                                            ]
+                                          }
+                                        ]
+                                      },
+                                      {
+                                        "op": "eq",
+                                        "args": [
+                                          {
+                                            "event": "frag_off"
+                                          },
+                                          {
+                                            "op": "add",
+                                            "args": [
+                                              {
+                                                "var": "o0"
+                                              },
+                                              {
+                                                "op": "bytes_len",
+                                                "args": [
+                                                  {
+                                                    "var": "f0"
+                                                  }
+                                                ]
+                                              }
+                                            ]
+                                          }
+                                        ]
+                                      }
+                                    ]
+                                  },
+                                  {
+                                    "op": "not",
+                                    "args": [
+                                      {
+                                        "event": "mf"
+                                      }
+                                    ]
+                                  }
+                                ]
+                              }
+                            ]
+                          },
+                          {
+                            "op": "and",
+                            "args": [
+                              {
+                                "op": "and",
+                                "args": [
+                                  {
+                                    "op": "and",
+                                    "args": [
+                                      {
+                                        "op": "eq",
+                                        "args": [
+                                          {
+                                            "var": "o1"
+                                          },
+                                          0
+                                        ]
+                                      },
+                                      {
+                                        "op": "eq",
+                                        "args": [
+                                          {
+                                            "event": "frag_off"
+                                          },
+                                          {
+                                            "op": "bytes_len",
+                                            "args": [
+                                              {
+                                                "var": "f1"
+                                              }
+                                            ]
+                                          }
+                                        ]
+                                      }
+                                    ]
+                                  },
+                                  {
+                                    "op": "eq",
+                                    "args": [
+                                      {
+                                        "var": "o0"
+                                      },
+                                      {
+                                        "op": "add",
+                                        "args": [
+                                          {
+                                            "event": "frag_off"
+                                          },
+                                          {
+                                            "op": "bytes_len",
+                                            "args": [
+                                              {
+                                                "event": "payload"
+                                              }
+                                            ]
+                                          }
+                                        ]
+                                      }
+                                    ]
+                                  }
+                                ]
+                              },
+                              {
+                                "var": "have_last"
+                              }
+                            ]
+                          }
+                        ]
+                      },
+                      {
+                        "op": "and",
+                        "args": [
+                          {
+                            "op": "and",
+                            "args": [
+                              {
+                                "op": "and",
+                                "args": [
+                                  {
+                                    "op": "eq",
+                                    "args": [
+                                      {
+                                        "event": "frag_off"
+                                      },
+                                      0
+                                    ]
+                                  },
+                                  {
+                                    "op": "eq",
+                                    "args": [
+                                      {
+                                        "var": "o1"
+                                      },
+                                      {
+                                        "op": "bytes_len",
+                                        "args": [
+                                          {
+                                            "event": "payload"
+                                          }
+                                        ]
+                                      }
+                                    ]
+                                  }
+                                ]
+                              },
+                              {
+                                "op": "eq",
+                                "args": [
+                                  {
+                                    "var": "o0"
+                                  },
+                                  {
+                                    "op": "add",
+                                    "args": [
+                                      {
+                                        "var": "o1"
+                                      },
+                                      {
+                                        "op": "bytes_len",
+                                        "args": [
+                                          {
+                                            "var": "f1"
+                                          }
+                                        ]
+                                      }
+                                    ]
+                                  }
+                                ]
+                              }
+                            ]
+                          },
+                          {
+                            "var": "have_last"
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "actions": [
+        {
+          "cancel": "reass_tmr"
+        },
+        {
+          "set": {
+            "var": "src_ip",
+            "value": {
+              "bytes": []
+            }
+          }
+        },
+        {
+          "set": {
+            "var": "dst_ip",
+            "value": {
+              "bytes": []
+            }
+          }
+        },
+        {
+          "set": {
+            "var": "frag_id",
+            "value": 0
+          }
+        },
+        {
+          "set": {
+            "var": "next_hdr",
+            "value": 0
+          }
+        },
+        {
+          "set": {
+            "var": "hdr",
+            "value": {
+              "bytes": []
+            }
+          }
+        },
+        {
+          "set": {
+            "var": "f0",
+            "value": {
+              "bytes": []
+            }
+          }
+        },
+        {
+          "set": {
+            "var": "f1",
+            "value": {
+              "bytes": []
+            }
+          }
+        },
+        {
+          "set": {
+            "var": "o0",
+            "value": -1
+          }
+        },
+        {
+          "set": {
+            "var": "o1",
+            "value": -1
+          }
+        },
+        {
+          "set": {
+            "var": "have_last",
+            "value": false
+          }
+        }
+      ],
+      "requirements": [
+        "L3.REASS6"
+      ]
+    },
+    {
+      "id": "REASS6.DROP_INVALID",
+      "from": "COLLECTING",
+      "to": "IDLE",
+      "event": "reass6.frag",
+      "guard": {
+        "op": "not",
+        "args": [
+          {
+            "op": "and",
+            "args": [
+              {
+                "op": "and",
+                "args": [
+                  {
+                    "op": "and",
+                    "args": [
+                      {
+                        "op": "and",
+                        "args": [
+                          {
+                            "op": "and",
+                            "args": [
+                              {
+                                "op": "eq",
+                                "args": [
+                                  {
+                                    "op": "bytes_len",
+                                    "args": [
+                                      {
+                                        "event": "src_ip"
+                                      }
+                                    ]
+                                  },
+                                  16
+                                ]
+                              },
+                              {
+                                "op": "eq",
+                                "args": [
+                                  {
+                                    "op": "bytes_len",
+                                    "args": [
+                                      {
+                                        "event": "dst_ip"
+                                      }
+                                    ]
+                                  },
+                                  16
+                                ]
+                              }
+                            ]
+                          },
+                          {
+                            "op": "le",
+                            "args": [
+                              {
+                                "op": "bytes_len",
+                                "args": [
+                                  {
+                                    "event": "hdr"
+                                  }
+                                ]
+                              },
+                              40
+                            ]
+                          }
+                        ]
+                      },
+                      {
+                        "op": "le",
+                        "args": [
+                          {
+                            "op": "bytes_len",
+                            "args": [
+                              {
+                                "event": "payload"
+                              }
+                            ]
+                          },
+                          1500
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "op": "ge",
+                    "args": [
+                      {
+                        "event": "frag_off"
+                      },
+                      0
+                    ]
+                  }
+                ]
+              },
+              {
+                "op": "le",
+                "args": [
+                  {
+                    "event": "frag_off"
+                  },
+                  3000
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "actions": [
+        {
+          "cancel": "reass_tmr"
+        },
+        {
+          "set": {
+            "var": "src_ip",
+            "value": {
+              "bytes": []
+            }
+          }
+        },
+        {
+          "set": {
+            "var": "dst_ip",
+            "value": {
+              "bytes": []
+            }
+          }
+        },
+        {
+          "set": {
+            "var": "frag_id",
+            "value": 0
+          }
+        },
+        {
+          "set": {
+            "var": "next_hdr",
+            "value": 0
+          }
+        },
+        {
+          "set": {
+            "var": "hdr",
+            "value": {
+              "bytes": []
+            }
+          }
+        },
+        {
+          "set": {
+            "var": "f0",
+            "value": {
+              "bytes": []
+            }
+          }
+        },
+        {
+          "set": {
+            "var": "f1",
+            "value": {
+              "bytes": []
+            }
+          }
+        },
+        {
+          "set": {
+            "var": "o0",
+            "value": -1
+          }
+        },
+        {
+          "set": {
+            "var": "o1",
+            "value": -1
+          }
+        },
+        {
+          "set": {
+            "var": "have_last",
+            "value": false
+          }
+        }
+      ],
+      "requirements": [
+        "L3.REASS6"
+      ]
+    },
+    {
+      "id": "REASS6.TIMEOUT",
+      "from": "COLLECTING",
+      "to": "IDLE",
+      "event": "tmr.reass",
+      "guard": true,
+      "actions": [
+        {
+          "set": {
+            "var": "src_ip",
+            "value": {
+              "bytes": []
+            }
+          }
+        },
+        {
+          "set": {
+            "var": "dst_ip",
+            "value": {
+              "bytes": []
+            }
+          }
+        },
+        {
+          "set": {
+            "var": "frag_id",
+            "value": 0
+          }
+        },
+        {
+          "set": {
+            "var": "next_hdr",
+            "value": 0
+          }
+        },
+        {
+          "set": {
+            "var": "hdr",
+            "value": {
+              "bytes": []
+            }
+          }
+        },
+        {
+          "set": {
+            "var": "f0",
+            "value": {
+              "bytes": []
+            }
+          }
+        },
+        {
+          "set": {
+            "var": "f1",
+            "value": {
+              "bytes": []
+            }
+          }
+        },
+        {
+          "set": {
+            "var": "o0",
+            "value": -1
+          }
+        },
+        {
+          "set": {
+            "var": "o1",
+            "value": -1
+          }
+        },
+        {
+          "set": {
+            "var": "have_last",
+            "value": false
+          }
+        }
+      ],
+      "requirements": [
+        "L3.REASS6"
+      ]
+    },
+    {
+      "id": "REASS6.TMO_IDLE",
+      "from": "IDLE",
+      "to": "IDLE",
+      "event": "tmr.reass",
+      "guard": true,
+      "actions": [],
+      "requirements": [
+        "L3.REASS6"
+      ]
+    }
+  ],
+  "invariants": [
+    {
+      "id": "REASS6.LEN",
+      "assert": {
+        "op": "and",
+        "args": [
+          {
+            "op": "and",
+            "args": [
+              {
+                "op": "and",
+                "args": [
+                  {
+                    "op": "and",
+                    "args": [
+                      {
+                        "op": "le",
+                        "args": [
+                          {
+                            "op": "bytes_len",
+                            "args": [
+                              {
+                                "var": "src_ip"
+                              }
+                            ]
+                          },
+                          16
+                        ]
+                      },
+                      {
+                        "op": "le",
+                        "args": [
+                          {
+                            "op": "bytes_len",
+                            "args": [
+                              {
+                                "var": "dst_ip"
+                              }
+                            ]
+                          },
+                          16
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "op": "le",
+                    "args": [
+                      {
+                        "op": "bytes_len",
+                        "args": [
+                          {
+                            "var": "hdr"
+                          }
+                        ]
+                      },
+                      40
+                    ]
+                  }
+                ]
+              },
+              {
+                "op": "le",
+                "args": [
+                  {
+                    "op": "bytes_len",
+                    "args": [
+                      {
+                        "var": "f0"
+                      }
+                    ]
+                  },
+                  1500
+                ]
+              }
+            ]
+          },
+          {
+            "op": "le",
+            "args": [
+              {
+                "op": "bytes_len",
+                "args": [
+                  {
+                    "var": "f1"
+                  }
+                ]
+              },
+              1500
+            ]
+          }
+        ]
+      },
+      "requirements": [
+        "L3.REASS6"
+      ]
+    }
+  ]
+}

@@ -1,6 +1,6 @@
 # Demo, Live Captures & Benchmarks
 
-## 1. 11-Module Stack Demos, Bare-Metal MCU Check & Benchmarks (`stack_demo.py`, `cortex_m_check.py`, `tap_interop.py`, `stack_bench.c`)
+## 1. 14-Module Dual-Stack Demos, Bare-Metal MCU Check & Benchmarks (`stack_demo.py`, `cortex_m_check.py`, `tap_interop.py`, `stack_bench.c`)
 
 - **Loopback PCAP & Benchmark**: Run two live instances of the generated C99 stack (`code/generated/stack/`) over `127.0.0.1` UDP sockets exercising DHCPv4 DORA, ARP, DNS A lookup, ICMP Echo, UDP echo, and two concurrent TCP streams, plus `-O2` throughput measurement:
 
@@ -16,7 +16,7 @@ make stack-bench OUT=/tmp/tcpip-stack-out
 python3 demo/cortex_m_check.py --out /tmp/tcpip-cm3 --require-qemu
 ```
 
-- **Linux Kernel TAP Interop (`stack_tap_demo.c`, `tap_interop.py`)**: Wire the generated stack + `tcpip_sock.h` directly to Linux `/dev/net/tun` (`fsa0` at `10.77.0.2/24` vs host `10.77.0.1/24`), verifying live kernel `ping`, UDP echo (`7007`), and `64 KiB` TCP stream echo (`8080`):
+- **Linux Kernel Dual-Stack TAP Interop (`stack_tap_demo.c`, `tap_interop.py`)**: Wire the generated stack + `tcpip_sock.h` directly to Linux `/dev/net/tun` (`fsa0` at `10.77.0.2/24` + `fd77::2/64` vs host `10.77.0.1/24` + `fd77::1/64`), verifying live kernel `ping`/`ping -6`, UDPv4/UDPv6 echo (`7007`), and `64 KiB` TCPv4/TCPv6 stream echo (`8080`):
 
 ```sh
 sudo python3 demo/tap_interop.py --out /tmp/tcpip-tap --require-tap
