@@ -173,7 +173,9 @@
         "remote_ip": 16,
         "snd_buf": 8192,
         "ooo_buf": 1460,
-        "ooo2_buf": 1460
+        "ooo2_buf": 1460,
+        "ooo3_buf": 1460,
+        "ooo4_buf": 1460
       }
     },
     "dhcpv4_client": {
@@ -595,6 +597,46 @@
         },
         {
           "kind": "match",
+          "target": "udp_endpoint",
+          "in_states": [
+            "BOUND"
+          ],
+          "match_vars": [
+            {
+              "var": "local_port",
+              "from_field": "dst_port"
+            },
+            {
+              "var": "v6only",
+              "int": 0
+            },
+            {
+              "var": "local_ip",
+              "from_field": "dst_ip",
+              "wildcard_zero_any_len": true
+            }
+          ],
+          "event": "udp.rx",
+          "args": [
+            {
+              "from_field": "src_ip"
+            },
+            {
+              "from_field": "dst_ip"
+            },
+            {
+              "from_field": "src_port"
+            },
+            {
+              "from_field": "dst_port"
+            },
+            {
+              "from_field": "data"
+            }
+          ]
+        },
+        {
+          "kind": "match",
           "target": "dhcpv4_client",
           "in_states": [
             "SELECTING",
@@ -806,6 +848,9 @@
               "from_field": "is_rst"
             },
             {
+              "from_field": "is_psh"
+            },
+            {
               "from_field": "is_ack"
             },
             {
@@ -824,10 +869,25 @@
               "from_field": "has_sack"
             },
             {
+              "from_field": "sack_cnt"
+            },
+            {
               "from_field": "sack_l"
             },
             {
               "from_field": "sack_r"
+            },
+            {
+              "from_field": "sack2_l"
+            },
+            {
+              "from_field": "sack2_r"
+            },
+            {
+              "from_field": "sack3_l"
+            },
+            {
+              "from_field": "sack3_r"
             },
             {
               "from_field": "has_ts"
@@ -876,9 +936,20 @@
           ],
           "copy_vars": [
             "local_ip",
-            "local_port"
+            "local_port",
+            "nodelay",
+            "v6only",
+            "listen_backlog",
+            "ka_enabled",
+            "ka_idle_ms",
+            "ka_intvl_ms",
+            "ka_probes"
           ],
           "parent_slot_var": "parent_slot",
+          "backlog_var": "listen_backlog",
+          "backlog_states": [
+            "SYN_RCVD"
+          ],
           "event": "net.listen_syn",
           "args": [
             {
@@ -909,6 +980,9 @@
               "from_field": "is_rst"
             },
             {
+              "from_field": "is_psh"
+            },
+            {
               "from_field": "is_ack"
             },
             {
@@ -927,10 +1001,161 @@
               "from_field": "has_sack"
             },
             {
+              "from_field": "sack_cnt"
+            },
+            {
               "from_field": "sack_l"
             },
             {
               "from_field": "sack_r"
+            },
+            {
+              "from_field": "sack2_l"
+            },
+            {
+              "from_field": "sack2_r"
+            },
+            {
+              "from_field": "sack3_l"
+            },
+            {
+              "from_field": "sack3_r"
+            },
+            {
+              "from_field": "has_ts"
+            },
+            {
+              "from_field": "ts_val"
+            },
+            {
+              "from_field": "ts_ecr"
+            },
+            {
+              "from_field": "data"
+            }
+          ]
+        },
+        {
+          "kind": "fork_from_match",
+          "target": "tcp_connection",
+          "in_states": [
+            "LISTEN"
+          ],
+          "when_field_eq": [
+            {
+              "field": "is_syn",
+              "bool": true
+            },
+            {
+              "field": "is_ack",
+              "bool": false
+            },
+            {
+              "field": "is_rst",
+              "bool": false
+            }
+          ],
+          "match_vars": [
+            {
+              "var": "local_port",
+              "from_field": "dst_port"
+            },
+            {
+              "var": "v6only",
+              "int": 0
+            },
+            {
+              "var": "local_ip",
+              "from_field": "dst_ip",
+              "wildcard_zero_any_len": true
+            }
+          ],
+          "copy_vars": [
+            "local_ip",
+            "local_port",
+            "nodelay",
+            "v6only",
+            "listen_backlog",
+            "ka_enabled",
+            "ka_idle_ms",
+            "ka_intvl_ms",
+            "ka_probes"
+          ],
+          "parent_slot_var": "parent_slot",
+          "backlog_var": "listen_backlog",
+          "backlog_states": [
+            "SYN_RCVD"
+          ],
+          "event": "net.listen_syn",
+          "args": [
+            {
+              "from_field": "src_ip"
+            },
+            {
+              "from_field": "dst_ip"
+            },
+            {
+              "from_field": "src_port"
+            },
+            {
+              "from_field": "dst_port"
+            },
+            {
+              "from_field": "seq"
+            },
+            {
+              "from_field": "ack"
+            },
+            {
+              "from_field": "is_fin"
+            },
+            {
+              "from_field": "is_syn"
+            },
+            {
+              "from_field": "is_rst"
+            },
+            {
+              "from_field": "is_psh"
+            },
+            {
+              "from_field": "is_ack"
+            },
+            {
+              "from_field": "wnd"
+            },
+            {
+              "from_field": "mss"
+            },
+            {
+              "from_field": "ws"
+            },
+            {
+              "from_field": "sack_ok"
+            },
+            {
+              "from_field": "has_sack"
+            },
+            {
+              "from_field": "sack_cnt"
+            },
+            {
+              "from_field": "sack_l"
+            },
+            {
+              "from_field": "sack_r"
+            },
+            {
+              "from_field": "sack2_l"
+            },
+            {
+              "from_field": "sack2_r"
+            },
+            {
+              "from_field": "sack3_l"
+            },
+            {
+              "from_field": "sack3_r"
             },
             {
               "from_field": "has_ts"
@@ -1070,6 +1295,46 @@
         },
         {
           "kind": "match",
+          "target": "udp_endpoint",
+          "in_states": [
+            "BOUND"
+          ],
+          "match_vars": [
+            {
+              "var": "local_port",
+              "from_field": "dst_port"
+            },
+            {
+              "var": "v6only",
+              "int": 0
+            },
+            {
+              "var": "local_ip",
+              "from_field": "dst_ip",
+              "wildcard_zero_any_len": true
+            }
+          ],
+          "event": "udp.rx",
+          "args": [
+            {
+              "from_field": "src_ip"
+            },
+            {
+              "from_field": "dst_ip"
+            },
+            {
+              "from_field": "src_port"
+            },
+            {
+              "from_field": "dst_port"
+            },
+            {
+              "from_field": "data"
+            }
+          ]
+        },
+        {
+          "kind": "match",
           "target": "dns_resolver",
           "in_states": [
             "QUERYING"
@@ -1165,6 +1430,9 @@
               "from_field": "is_rst"
             },
             {
+              "from_field": "is_psh"
+            },
+            {
               "from_field": "is_ack"
             },
             {
@@ -1183,10 +1451,25 @@
               "from_field": "has_sack"
             },
             {
+              "from_field": "sack_cnt"
+            },
+            {
               "from_field": "sack_l"
             },
             {
               "from_field": "sack_r"
+            },
+            {
+              "from_field": "sack2_l"
+            },
+            {
+              "from_field": "sack2_r"
+            },
+            {
+              "from_field": "sack3_l"
+            },
+            {
+              "from_field": "sack3_r"
             },
             {
               "from_field": "has_ts"
@@ -1235,9 +1518,20 @@
           ],
           "copy_vars": [
             "local_ip",
-            "local_port"
+            "local_port",
+            "nodelay",
+            "v6only",
+            "listen_backlog",
+            "ka_enabled",
+            "ka_idle_ms",
+            "ka_intvl_ms",
+            "ka_probes"
           ],
           "parent_slot_var": "parent_slot",
+          "backlog_var": "listen_backlog",
+          "backlog_states": [
+            "SYN_RCVD"
+          ],
           "event": "net.listen_syn",
           "args": [
             {
@@ -1268,6 +1562,9 @@
               "from_field": "is_rst"
             },
             {
+              "from_field": "is_psh"
+            },
+            {
               "from_field": "is_ack"
             },
             {
@@ -1286,10 +1583,25 @@
               "from_field": "has_sack"
             },
             {
+              "from_field": "sack_cnt"
+            },
+            {
               "from_field": "sack_l"
             },
             {
               "from_field": "sack_r"
+            },
+            {
+              "from_field": "sack2_l"
+            },
+            {
+              "from_field": "sack2_r"
+            },
+            {
+              "from_field": "sack3_l"
+            },
+            {
+              "from_field": "sack3_r"
             },
             {
               "from_field": "has_ts"
@@ -1877,6 +2189,23 @@
       "is_api": true
     },
     {
+      "name": "udp_setopt",
+      "target": "udp_endpoint",
+      "slot_mode": "slot_arg",
+      "event": "app.setopt",
+      "params": [
+        {
+          "name": "opt_id",
+          "type": "int"
+        },
+        {
+          "name": "opt_val",
+          "type": "int"
+        }
+      ],
+      "is_api": true
+    },
+    {
       "name": "tcp_listen",
       "target": "tcp_connection",
       "slot_mode": "slot_arg",
@@ -1970,6 +2299,23 @@
       "slot_mode": "slot_arg",
       "event": "app.abort",
       "params": [],
+      "is_api": true
+    },
+    {
+      "name": "tcp_setopt",
+      "target": "tcp_connection",
+      "slot_mode": "slot_arg",
+      "event": "app.setopt",
+      "params": [
+        {
+          "name": "opt_id",
+          "type": "int"
+        },
+        {
+          "name": "opt_val",
+          "type": "int"
+        }
+      ],
       "is_api": true
     },
     {

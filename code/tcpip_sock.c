@@ -12,6 +12,20 @@ static int is_zero_ip16(const uint8_t ip[16]) {
     return acc == 0U;
 }
 
+static int is_v4mapped_ip6(const uint8_t ip[16]) {
+    for (int i = 0; i < 10; i++) {
+        if (ip[i] != 0U) return 0;
+    }
+    return ip[10] == 0xFFU && ip[11] == 0xFFU;
+}
+
+static void encode_v4mapped_ip6(const uint8_t ip4[4], uint8_t out[16]) {
+    memset(out, 0, 10U);
+    out[10] = 0xFFU;
+    out[11] = 0xFFU;
+    memcpy(out + 12, ip4, 4U);
+}
+
 static void pick_local_ip6(tcpip_sock_ctx_t *ctx, const tcpip_sock_entry_t *e,
                            const uint8_t peer_ip[16], uint8_t out[16]) {
     uint8_t ll[16], gua[16], gw[16], dns[16];
@@ -72,6 +86,10 @@ int tcpip_socket_af(tcpip_sock_ctx_t *ctx, int family, int type) {
     fd = alloc_fd(ctx, type, slot);
     if (fd < 0) return -1;
     ctx->fds[fd].family = family;
+    ctx->fds[fd].v6only = 0;
+    ctx->fds[fd].keepidle_ms = 7200000;
+    ctx->fds[fd].keepintvl_ms = 75000;
+    ctx->fds[fd].keepcnt = 9;
     return fd;
 }
 
@@ -81,15 +99,13 @@ int tcpip_socket(tcpip_sock_ctx_t *ctx, int type) {
 
 int tcpip_bind(tcpip_sock_ctx_t *ctx, int fd, const tcpip_sockaddr_t *addr, int64_t now_ms) {
     tcpip_sock_entry_t *e = get_entry(ctx, fd);
-    const uint8_t *ip_or_null;
     if (!e || !addr) return -1;
-    ip_or_null = is_zero_ip(addr->ip) ? NULL : addr->ip;
     if (e->type == TCPIP_SOCK_STREAM) {
         e->local = *addr;
         /* TCP IR performs explicit bind at listen() or connect() time. */
         return 0;
     }
-    if (fsa_host_udp_bind(ctx->st, now_ms, e->slot, ip_or_null, addr->port) != FSA_OK) {
+    if (fsa_host_udp_bind(ctx->st, now_ms, e->slot, addr->ip, addr->port) != FSA_OK) {
         return -1;
     }
     e->local = *addr;
@@ -98,14 +114,25 @@ int tcpip_bind(tcpip_sock_ctx_t *ctx, int fd, const tcpip_sockaddr_t *addr, int6
 
 int tcpip_bind6(tcpip_sock_ctx_t *ctx, int fd, const tcpip_sockaddr6_t *addr, int64_t now_ms) {
     tcpip_sock_entry_t *e = get_entry(ctx, fd);
-    const uint8_t *ip_or_null;
     if (!e || e->family != TCPIP_AF_INET6 || !addr) return -1;
-    ip_or_null = is_zero_ip16(addr->ip) ? NULL : addr->ip;
+    if (is_v4mapped_ip6(addr->ip)) {
+        if (e->v6only) return -1;
+        e->mapped_v4_bind = 1;
+        memcpy(e->local.ip, addr->ip + 12, 4U);
+        e->local.port = addr->port;
+        e->local6 = *addr;
+        if (e->type == TCPIP_SOCK_STREAM) return 0;
+        if (fsa_host_udp_bind(ctx->st, now_ms, e->slot, addr->ip + 12, addr->port) != FSA_OK) {
+            return -1;
+        }
+        return 0;
+    }
+    e->mapped_v4_bind = 0;
     if (e->type == TCPIP_SOCK_STREAM) {
         e->local6 = *addr;
         return 0;
     }
-    if (fsa_host_udp6_bind(ctx->st, now_ms, e->slot, ip_or_null, addr->port) != FSA_OK) {
+    if (fsa_host_udp6_bind(ctx->st, now_ms, e->slot, addr->ip, addr->port) != FSA_OK) {
         return -1;
     }
     e->local6 = *addr;
@@ -114,17 +141,21 @@ int tcpip_bind6(tcpip_sock_ctx_t *ctx, int fd, const tcpip_sockaddr6_t *addr, in
 
 int tcpip_listen(tcpip_sock_ctx_t *ctx, int fd, int backlog, int64_t now_ms) {
     tcpip_sock_entry_t *e = get_entry(ctx, fd);
-    const uint8_t *ip_or_null;
-    (void)backlog;
+    int bk;
     if (!e || e->type != TCPIP_SOCK_STREAM) return -1;
-    if (e->family == TCPIP_AF_INET6) {
-        ip_or_null = is_zero_ip16(e->local6.ip) ? NULL : e->local6.ip;
-        if (fsa_host_tcp6_listen(ctx->st, now_ms, e->slot, ip_or_null, e->local6.port) != FSA_OK) {
+    bk = backlog > 0 ? backlog : 4;
+    if (bk > 16) bk = 16;
+    if (fsa_host_tcp_setopt(ctx->st, now_ms, e->slot, 3, (int64_t)bk) != FSA_OK) {
+        return -1;
+    }
+    if (e->family == TCPIP_AF_INET6 && !e->mapped_v4_bind) {
+        if (fsa_host_tcp6_listen(ctx->st, now_ms, e->slot, e->local6.ip, e->local6.port) != FSA_OK) {
             return -1;
         }
     } else {
-        ip_or_null = is_zero_ip(e->local.ip) ? NULL : e->local.ip;
-        if (fsa_host_tcp_listen(ctx->st, now_ms, e->slot, ip_or_null, e->local.port) != FSA_OK) {
+        const uint8_t *ip4 = e->mapped_v4_bind ? (e->local6.ip + 12) : e->local.ip;
+        uint16_t port = e->mapped_v4_bind ? e->local6.port : e->local.port;
+        if (fsa_host_tcp_listen(ctx->st, now_ms, e->slot, ip4, port) != FSA_OK) {
             return -1;
         }
     }
@@ -194,9 +225,21 @@ int tcpip_accept6(tcpip_sock_ctx_t *ctx, int fd, tcpip_sockaddr6_t *peer_out, ui
     child_fd = alloc_fd(ctx, TCPIP_SOCK_STREAM, item.child_slot);
     if (child_fd < 0) return -1;
     ctx->fds[child_fd].family = TCPIP_AF_INET6;
+    ctx->fds[child_fd].v6only = e->v6only;
+    ctx->fds[child_fd].nodelay = e->nodelay;
+    ctx->fds[child_fd].keepalive = e->keepalive;
+    ctx->fds[child_fd].keepidle_ms = e->keepidle_ms;
+    ctx->fds[child_fd].keepintvl_ms = e->keepintvl_ms;
+    ctx->fds[child_fd].keepcnt = e->keepcnt;
     ctx->fds[child_fd].connected = 1;
     ctx->fds[child_fd].has_peer = 1;
-    memcpy(ctx->fds[child_fd].peer6.ip, item.remote_ip6, 16U);
+    if (item.ip_len == 4U) {
+        encode_v4mapped_ip6(item.remote_ip, ctx->fds[child_fd].peer6.ip);
+        memcpy(ctx->fds[child_fd].peer.ip, item.remote_ip, 4U);
+        ctx->fds[child_fd].peer.port = item.remote_port;
+    } else {
+        memcpy(ctx->fds[child_fd].peer6.ip, item.remote_ip6, 16U);
+    }
     ctx->fds[child_fd].peer6.port = item.remote_port;
     ctx->fds[child_fd].local6 = e->local6;
     if (peer_out) *peer_out = ctx->fds[child_fd].peer6;
@@ -209,6 +252,42 @@ int tcpip_connect6(tcpip_sock_ctx_t *ctx, int fd, const tcpip_sockaddr6_t *peer,
     uint8_t local_ip[16];
     uint16_t local_port;
     if (!e || e->family != TCPIP_AF_INET6 || !peer || peer->port == 0U) return -1;
+    if (is_v4mapped_ip6(peer->ip)) {
+        const uint8_t *peer4 = peer->ip + 12;
+        uint8_t local4[4], dummy[4];
+        if (e->v6only) return -1;
+        if (e->type == TCPIP_SOCK_DGRAM) {
+            if (fsa_host_udp_connect(ctx->st, now_ms, e->slot, peer4, peer->port) != FSA_OK) {
+                return -1;
+            }
+            memcpy(e->peer.ip, peer4, 4U);
+            e->peer.port = peer->port;
+            e->peer6 = *peer;
+            e->has_peer = 1;
+            e->connected = 1;
+            return 0;
+        }
+        if (e->mapped_v4_bind && !is_zero_ip(e->local.ip)) {
+            memcpy(local4, e->local.ip, 4U);
+        } else {
+            fsa_host_get_if_config(ctx->st, local4, dummy, dummy, dummy);
+        }
+        local_port = e->local6.port ? e->local6.port : (uint16_t)(49152U + (uint16_t)(e->slot & 0xFF));
+        ctx->next_iss += UINT32_C(64000);
+        if (fsa_host_tcp_connect(ctx->st, now_ms, e->slot, local4, local_port,
+                                 peer4, peer->port, ctx->next_iss) != FSA_OK) {
+            return -1;
+        }
+        if (timeout_ms > 0U && fsa_host_tcp_wait_connected(ctx->st, e->slot, timeout_ms) != 0) {
+            return -1;
+        }
+        memcpy(e->peer.ip, peer4, 4U);
+        e->peer.port = peer->port;
+        e->peer6 = *peer;
+        e->has_peer = 1;
+        e->connected = fsa_host_tcp_is_connected(ctx->st, e->slot);
+        return 0;
+    }
     if (e->type == TCPIP_SOCK_DGRAM) {
         if (fsa_host_udp6_connect(ctx->st, now_ms, e->slot, peer->ip, peer->port) != FSA_OK) {
             return -1;
@@ -316,6 +395,22 @@ int tcpip_sendto6(tcpip_sock_ctx_t *ctx, int fd, const void *buf, size_t len,
     }
     target = dst ? dst : (e->has_peer ? &e->peer6 : NULL);
     if (!target) return -1;
+    if (is_v4mapped_ip6(target->ip)) {
+        uint8_t src4[4], dummy[4];
+        if (e->v6only) return -1;
+        if (e->mapped_v4_bind && !is_zero_ip(e->local.ip)) {
+            memcpy(src4, e->local.ip, 4U);
+        } else {
+            fsa_host_get_if_config(ctx->st, src4, dummy, dummy, dummy);
+        }
+        if (e->connected && !dst) {
+            rc = fsa_host_udp_send(ctx->st, now_ms, e->slot, src4, (const uint8_t *)buf, (uint16_t)len);
+        } else {
+            rc = fsa_host_udp_sendto(ctx->st, now_ms, e->slot, src4, target->ip + 12, target->port,
+                                     (const uint8_t *)buf, (uint16_t)len);
+        }
+        return rc == FSA_OK ? (int)len : -1;
+    }
     pick_local_ip6(ctx, e, target->ip, src_ip);
     if (e->connected && !dst) {
         rc = fsa_host_udp6_send(ctx->st, now_ms, e->slot, src_ip, (const uint8_t *)buf, (uint16_t)len);
@@ -337,7 +432,11 @@ int tcpip_recvfrom6(tcpip_sock_ctx_t *ctx, int fd, void *buf, size_t cap,
     size_t copy_n = (size_t)n < cap ? (size_t)n : cap;
     if (copy_n > 0U) memcpy(buf, dg.data, copy_n);
     if (src_out) {
-        memcpy(src_out->ip, dg.src_ip6, 16U);
+        if (dg.ip_len == 4U) {
+            encode_v4mapped_ip6(dg.src_ip, src_out->ip);
+        } else {
+            memcpy(src_out->ip, dg.src_ip6, 16U);
+        }
         src_out->port = dg.src_port;
     }
     return (int)copy_n;
@@ -354,6 +453,90 @@ int tcpip_close(tcpip_sock_ctx_t *ctx, int fd, int64_t now_ms) {
     }
     memset(e, 0, sizeof(*e));
     return rc == FSA_OK ? 0 : -1;
+}
+
+int tcpip_setsockopt(tcpip_sock_ctx_t *ctx, int fd, int level, int optname,
+                     const void *optval, size_t optlen, int64_t now_ms) {
+    tcpip_sock_entry_t *e = get_entry(ctx, fd);
+    int val = 0;
+    if (!e || !optval || optlen < sizeof(int)) return -1;
+    memcpy(&val, optval, sizeof(int));
+    if (level == TCPIP_SOL_SOCKET && optname == TCPIP_SO_KEEPALIVE) {
+        if (e->type != TCPIP_SOCK_STREAM) return -1;
+        e->keepalive = val ? 1 : 0;
+        return fsa_host_tcp_setopt(ctx->st, now_ms, e->slot, 1, (int64_t)e->keepalive) == FSA_OK ? 0 : -1;
+    }
+    if (level == TCPIP_IPPROTO_TCP) {
+        int m_opt = 0;
+        int64_t m_val = (int64_t)val;
+        if (e->type != TCPIP_SOCK_STREAM) return -1;
+        switch (optname) {
+            case TCPIP_TCP_NODELAY:
+                e->nodelay = val ? 1 : 0; m_opt = 2; m_val = (int64_t)e->nodelay; break;
+            case TCPIP_TCP_KEEPIDLE:
+                m_val = (int64_t)val * 1000;
+                if (m_val < 100) m_val = 100;
+                if (m_val > 86400000) m_val = 86400000;
+                e->keepidle_ms = (int)m_val; m_opt = 5; break;
+            case TCPIP_TCP_KEEPIDLE_MS:
+                if (m_val < 100) m_val = 100;
+                if (m_val > 86400000) m_val = 86400000;
+                e->keepidle_ms = (int)m_val; m_opt = 5; break;
+            case TCPIP_TCP_KEEPINTVL:
+                m_val = (int64_t)val * 1000;
+                if (m_val < 50) m_val = 50;
+                if (m_val > 3600000) m_val = 3600000;
+                e->keepintvl_ms = (int)m_val; m_opt = 6; break;
+            case TCPIP_TCP_KEEPINTVL_MS:
+                if (m_val < 50) m_val = 50;
+                if (m_val > 3600000) m_val = 3600000;
+                e->keepintvl_ms = (int)m_val; m_opt = 6; break;
+            case TCPIP_TCP_KEEPCNT:
+                if (m_val < 1) m_val = 1;
+                if (m_val > 20) m_val = 20;
+                e->keepcnt = (int)m_val; m_opt = 7; break;
+            default:
+                return -1;
+        }
+        return fsa_host_tcp_setopt(ctx->st, now_ms, e->slot, m_opt, m_val) == FSA_OK ? 0 : -1;
+    }
+    if (level == TCPIP_IPPROTO_IPV6 && optname == TCPIP_IPV6_V6ONLY) {
+        if (e->family != TCPIP_AF_INET6) return -1;
+        e->v6only = val ? 1 : 0;
+        if (e->type == TCPIP_SOCK_DGRAM) {
+            return fsa_host_udp_setopt(ctx->st, now_ms, e->slot, 4, (int64_t)e->v6only) == FSA_OK ? 0 : -1;
+        }
+        return fsa_host_tcp_setopt(ctx->st, now_ms, e->slot, 4, (int64_t)e->v6only) == FSA_OK ? 0 : -1;
+    }
+    return -1;
+}
+
+int tcpip_getsockopt(tcpip_sock_ctx_t *ctx, int fd, int level, int optname,
+                     void *optval, size_t *optlen) {
+    tcpip_sock_entry_t *e = get_entry(ctx, fd);
+    int out = 0;
+    if (!e || !optval || !optlen || *optlen < sizeof(int)) return -1;
+    if (level == TCPIP_SOL_SOCKET) {
+        if (optname == TCPIP_SO_KEEPALIVE) out = e->keepalive;
+        else if (optname == TCPIP_SO_TYPE) out = e->type;
+        else if (optname == TCPIP_SO_ERROR) out = 0;
+        else return -1;
+    } else if (level == TCPIP_IPPROTO_TCP && e->type == TCPIP_SOCK_STREAM) {
+        if (optname == TCPIP_TCP_NODELAY) out = e->nodelay;
+        else if (optname == TCPIP_TCP_KEEPIDLE) out = e->keepidle_ms / 1000;
+        else if (optname == TCPIP_TCP_KEEPIDLE_MS) out = e->keepidle_ms;
+        else if (optname == TCPIP_TCP_KEEPINTVL) out = e->keepintvl_ms / 1000;
+        else if (optname == TCPIP_TCP_KEEPINTVL_MS) out = e->keepintvl_ms;
+        else if (optname == TCPIP_TCP_KEEPCNT) out = e->keepcnt;
+        else return -1;
+    } else if (level == TCPIP_IPPROTO_IPV6 && optname == TCPIP_IPV6_V6ONLY && e->family == TCPIP_AF_INET6) {
+        out = e->v6only;
+    } else {
+        return -1;
+    }
+    memcpy(optval, &out, sizeof(int));
+    *optlen = sizeof(int);
+    return 0;
 }
 
 int tcpip_resolve(tcpip_sock_ctx_t *ctx, int64_t now_ms, const uint8_t server_ip[4],

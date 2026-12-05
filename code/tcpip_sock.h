@@ -16,6 +16,23 @@
 #define TCPIP_AF_INET 4
 #define TCPIP_AF_INET6 6
 
+#define TCPIP_SOL_SOCKET    1
+#define TCPIP_IPPROTO_TCP   6
+#define TCPIP_IPPROTO_IPV6 41
+
+#define TCPIP_SO_KEEPALIVE   1
+#define TCPIP_SO_TYPE        2
+#define TCPIP_SO_ERROR       3
+
+#define TCPIP_TCP_NODELAY      2
+#define TCPIP_TCP_KEEPIDLE     5
+#define TCPIP_TCP_KEEPINTVL    6
+#define TCPIP_TCP_KEEPCNT      7
+#define TCPIP_TCP_KEEPIDLE_MS  8
+#define TCPIP_TCP_KEEPINTVL_MS 9
+
+#define TCPIP_IPV6_V6ONLY      4
+
 typedef struct tcpip_sockaddr {
     uint8_t ip[4];
     uint16_t port;
@@ -36,6 +53,13 @@ typedef struct tcpip_sock_entry {
     tcpip_sockaddr_t local;
     tcpip_sockaddr_t peer;
     int family;
+    int v6only;
+    int nodelay;
+    int keepalive;
+    int keepidle_ms;
+    int keepintvl_ms;
+    int keepcnt;
+    int mapped_v4_bind;
     tcpip_sockaddr6_t local6;
     tcpip_sockaddr6_t peer6;
 } tcpip_sock_entry_t;
@@ -70,6 +94,10 @@ int tcpip_recvfrom(tcpip_sock_ctx_t *ctx, int fd, void *buf, size_t cap,
 int tcpip_recvfrom6(tcpip_sock_ctx_t *ctx, int fd, void *buf, size_t cap,
                     tcpip_sockaddr6_t *src_out, uint32_t timeout_ms);
 int tcpip_close(tcpip_sock_ctx_t *ctx, int fd, int64_t now_ms);
+int tcpip_setsockopt(tcpip_sock_ctx_t *ctx, int fd, int level, int optname,
+                     const void *optval, size_t optlen, int64_t now_ms);
+int tcpip_getsockopt(tcpip_sock_ctx_t *ctx, int fd, int level, int optname,
+                     void *optval, size_t *optlen);
 int tcpip_resolve(tcpip_sock_ctx_t *ctx, int64_t now_ms, const uint8_t server_ip[4],
                   const char *hostname, uint16_t txid, uint8_t ip_out[4]);
 int tcpip_resolve6(tcpip_sock_ctx_t *ctx, int64_t now_ms, const uint8_t server_ip[16],

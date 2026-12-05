@@ -221,6 +221,7 @@ int fsa_host_udp6_sendto(fsa_host_stack_t *st, int64_t now_ms, int slot,
 int fsa_host_udp6_send(fsa_host_stack_t *st, int64_t now_ms, int slot,
                        const uint8_t src_ip[16], const uint8_t *data, uint16_t len);
 int fsa_host_udp_recv(fsa_host_stack_t *st, int slot, fsa_host_udp_dgram_t *out, uint32_t timeout_ms);
+int fsa_host_udp_setopt(fsa_host_stack_t *st, int64_t now_ms, int slot, int opt_id, int64_t opt_val);
 int fsa_host_udp_close(fsa_host_stack_t *st, int64_t now_ms, int slot);
 
 /* TCP connection operations. */
@@ -245,6 +246,7 @@ int fsa_host_tcp_recv(fsa_host_stack_t *st, int64_t now_ms, int slot,
                       uint8_t *dst, uint32_t cap, int *eof_out, uint32_t timeout_ms);
 int fsa_host_tcp_close(fsa_host_stack_t *st, int64_t now_ms, int slot);
 int fsa_host_tcp_abort(fsa_host_stack_t *st, int64_t now_ms, int slot);
+int fsa_host_tcp_setopt(fsa_host_stack_t *st, int64_t now_ms, int slot, int opt_id, int64_t opt_val);
 
 /* DHCPv4 & DNS operations. */
 int fsa_host_dhcp_start(fsa_host_stack_t *st, int64_t now_ms, const uint8_t mac[6], uint32_t xid);

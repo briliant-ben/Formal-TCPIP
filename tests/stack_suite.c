@@ -1805,6 +1805,778 @@ static int test_ipv6_frag_and_pmtu(void) {
     return 0;
 }
 
+typedef struct {
+    fsa_host_veth_link_t *veth;
+    int side_dir;
+    int drop_all;
+    int drop_synack_once;
+    uint32_t tcp_frames;
+    uint32_t tcp_acks;
+    uint32_t tcp_data_segs;
+    uint32_t tcp_rsts;
+    uint32_t tcp_syns;
+    uint32_t tcp_synacks;
+    uint32_t sack_blocks_max;
+    uint8_t last_flags;
+    uint32_t last_seq;
+    uint32_t last_ack;
+    uint16_t last_dlen;
+} c1_tap_t;
+
+static void c1_tap_cb(void *ctx, const uint8_t *frame, uint16_t len, int64_t now_ms) {
+    c1_tap_t *t = (c1_tap_t *)ctx;
+    if (len >= 54U && frame[12] == 0x08U && frame[13] == 0x00U && frame[23] == 6U) {
+        uint8_t ihl = (uint8_t)((frame[14] & 0x0FU) * 4U);
+        uint16_t ip_tot = (uint16_t)(((uint16_t)frame[16] << 8) | frame[17]);
+        if (ihl >= 20U && (uint16_t)(14U + ihl + 20U) <= len && ip_tot >= (uint16_t)(ihl + 20U)) {
+            const uint8_t *tcp = frame + 14U + ihl;
+            uint16_t doff = (uint16_t)((tcp[12] >> 4) & 0x0FU) * 4U;
+            uint8_t flags = tcp[13];
+            uint32_t seq = ((uint32_t)tcp[4] << 24) | ((uint32_t)tcp[5] << 16) |
+                           ((uint32_t)tcp[6] << 8) | tcp[7];
+            uint32_t ack = ((uint32_t)tcp[8] << 24) | ((uint32_t)tcp[9] << 16) |
+                           ((uint32_t)tcp[10] << 8) | tcp[11];
+            uint16_t dlen = (uint16_t)(ip_tot - ihl - doff);
+            uint16_t off = 20U;
+            t->tcp_frames++;
+            t->last_flags = flags;
+            t->last_seq = seq;
+            t->last_ack = ack;
+            t->last_dlen = dlen;
+            if ((flags & 0x04U) != 0U) t->tcp_rsts++;
+            if ((flags & 0x12U) == 0x02U) t->tcp_syns++;
+            if ((flags & 0x12U) == 0x12U) {
+                t->tcp_synacks++;
+                if (t->drop_synack_once) {
+                    t->drop_synack_once = 0;
+                    return;
+                }
+            }
+            if ((flags & 0x10U) != 0U && dlen == 0U && (flags & 0x07U) == 0U) t->tcp_acks++;
+            if (dlen > 0U) t->tcp_data_segs++;
+            while (off < doff && (uint16_t)(14U + ihl + off) < len) {
+                uint8_t k = tcp[off];
+                uint8_t olen;
+                if (k == 0U) break;
+                if (k == 1U) { off++; continue; }
+                if (off + 1U >= doff) break;
+                olen = tcp[off + 1U];
+                if (olen < 2U || (uint16_t)(off + olen) > doff) break;
+                if (k == 5U && olen >= 10U) {
+                    uint32_t blks = (uint32_t)((olen - 2U) / 8U);
+                    if (blks > t->sack_blocks_max) t->sack_blocks_max = blks;
+                }
+                off = (uint16_t)(off + olen);
+            }
+        }
+    }
+    if (t->drop_all) return;
+    if (t->side_dir == 0) fsa_host_veth_tx_fn_a()(t->veth, frame, len, now_ms);
+    else fsa_host_veth_tx_fn_b()(t->veth, frame, len, now_ms);
+}
+
+static uint16_t build_eth_ip4_tcp_frame(uint8_t *out, const uint8_t dmac[6], const uint8_t smac[6],
+                                        const uint8_t sip[4], const uint8_t dip[4],
+                                        uint16_t sport, uint16_t dport,
+                                        uint32_t seq, uint32_t ack, uint8_t flags, uint16_t win,
+                                        const uint8_t *opts, uint16_t opts_len,
+                                        const uint8_t *payload, uint16_t plen) {
+    uint16_t tcp_len = (uint16_t)(20U + opts_len + plen);
+    uint16_t ip_tot = (uint16_t)(20U + tcp_len);
+    uint8_t pseudo_buf[1600];
+    uint32_t psum = 0U;
+    size_t i;
+    memcpy(out + 0, dmac, 6U);
+    memcpy(out + 6, smac, 6U);
+    out[12] = 0x08U; out[13] = 0x00U;
+    out[14] = 0x45U; out[15] = 0x00U;
+    out[16] = (uint8_t)(ip_tot >> 8); out[17] = (uint8_t)(ip_tot & 0xFFU);
+    out[18] = 0x12U; out[19] = 0x34U; out[20] = 0x40U; out[21] = 0x00U;
+    out[22] = 64U; out[23] = 6U; out[24] = 0U; out[25] = 0U;
+    memcpy(out + 26, sip, 4U); memcpy(out + 30, dip, 4U);
+    {
+        uint16_t ip_chk = inet_csum16(out + 14, 20U);
+        out[24] = (uint8_t)(ip_chk >> 8); out[25] = (uint8_t)(ip_chk & 0xFFU);
+    }
+    memset(out + 34, 0, tcp_len);
+    out[34] = (uint8_t)(sport >> 8); out[35] = (uint8_t)(sport & 0xFFU);
+    out[36] = (uint8_t)(dport >> 8); out[37] = (uint8_t)(dport & 0xFFU);
+    out[38] = (uint8_t)(seq >> 24); out[39] = (uint8_t)(seq >> 16);
+    out[40] = (uint8_t)(seq >> 8);  out[41] = (uint8_t)(seq & 0xFFU);
+    out[42] = (uint8_t)(ack >> 24); out[43] = (uint8_t)(ack >> 16);
+    out[44] = (uint8_t)(ack >> 8);  out[45] = (uint8_t)(ack & 0xFFU);
+    out[46] = (uint8_t)(((20U + opts_len) / 4U) << 4);
+    out[47] = flags;
+    out[48] = (uint8_t)(win >> 8); out[49] = (uint8_t)(win & 0xFFU);
+    if (opts_len > 0U && opts) memcpy(out + 54, opts, opts_len);
+    if (plen > 0U && payload) memcpy(out + 54U + opts_len, payload, plen);
+    (void)pseudo_buf;
+    for (i = 0U; i < 4U; i += 2U) {
+        psum += ((uint32_t)sip[i] << 8) | sip[i + 1U];
+        psum += ((uint32_t)dip[i] << 8) | dip[i + 1U];
+    }
+    psum += 6U + (uint32_t)tcp_len;
+    for (i = 0U; i + 1U < tcp_len; i += 2U) {
+        psum += ((uint32_t)out[34U + i] << 8) | out[34U + i + 1U];
+    }
+    if ((tcp_len & 1U) != 0U) psum += (uint32_t)out[34U + tcp_len - 1U] << 8;
+    while ((psum >> 16) != 0U) psum = (psum & 0xFFFFU) + (psum >> 16);
+    {
+        uint16_t tchk = (uint16_t)(~psum & 0xFFFFU);
+        out[50] = (uint8_t)(tchk >> 8); out[51] = (uint8_t)(tchk & 0xFFU);
+    }
+    return (uint16_t)(14U + ip_tot);
+}
+
+/* 15. TCP Keepalive idle/intvl/cnt probes (SEQ = snd_una - 1), live ACK reset, dead-peer timeout. */
+static int test_tcp_keepalive(void) {
+    static const uint8_t ip_a[4] = {10, 0, 20, 1};
+    static const uint8_t ip_b[4] = {10, 0, 20, 2};
+    static const uint8_t mask[4] = {255, 255, 255, 0};
+    static const uint8_t mac_a[6] = {0x02, 0, 0, 0, 20, 1};
+    static const uint8_t mac_b[6] = {0x02, 0, 0, 0, 20, 2};
+    fsa_host_veth_link_t veth;
+    c1_tap_t tap_a, tap_b;
+    fsa_host_stack_t *sa, *sb;
+    tcpip_sock_ctx_t ca, cb;
+    tcpip_sockaddr_t laddr, raddr, src;
+    int fd_l, fd_c, fd_a;
+    int v = 0, len = 0, i;
+    int64_t now = 1000;
+    uint32_t base_una;
+
+    fsa_host_veth_init(&veth, NULL);
+    memset(&tap_a, 0, sizeof(tap_a)); memset(&tap_b, 0, sizeof(tap_b));
+    tap_a.veth = &veth; tap_a.side_dir = 0;
+    tap_b.veth = &veth; tap_b.side_dir = 1;
+    sa = fsa_host_create(c1_tap_cb, &tap_a, NULL);
+    sb = fsa_host_create(c1_tap_cb, &tap_b, NULL);
+    CHECK(sa && sb, "create keepalive hosts");
+    fsa_host_veth_attach(&veth, sa, sb);
+    CHECK(fsa_host_init_if(sa, now, ip_a, mask, ip_b, mac_a, 1500U) == FSA_OK, "init_if a");
+    CHECK(fsa_host_init_if(sb, now, ip_b, mask, ip_a, mac_b, 1500U) == FSA_OK, "init_if b");
+    tcpip_sock_init(&ca, sa);
+    tcpip_sock_init(&cb, sb);
+
+    fd_l = tcpip_socket(&cb, TCPIP_SOCK_STREAM);
+    fd_c = tcpip_socket(&ca, TCPIP_SOCK_STREAM);
+    memset(&laddr, 0, sizeof(laddr)); laddr.port = 9001U;
+    CHECK(tcpip_bind(&cb, fd_l, &laddr, now) == 0 && tcpip_listen(&cb, fd_l, 2, now) == 0, "listen ka");
+    memset(&raddr, 0, sizeof(raddr));
+    memcpy(raddr.ip, ip_b, 4U); raddr.port = 9001U;
+    CHECK(tcpip_connect(&ca, fd_c, &raddr, now, 0U) == 0, "connect ka");
+    (void)fsa_host_veth_step_until_quiescent(&veth, now, 16);
+    fd_a = tcpip_accept(&cb, fd_l, &src, 0U);
+    CHECK(fd_a >= 0, "accept ka");
+
+    {
+        size_t olen = sizeof(v);
+        v = 200; CHECK(tcpip_setsockopt(&ca, fd_c, TCPIP_IPPROTO_TCP, TCPIP_TCP_KEEPIDLE_MS, &v, sizeof(v), now) == 0, "set ka idle");
+        v = 100; CHECK(tcpip_setsockopt(&ca, fd_c, TCPIP_IPPROTO_TCP, TCPIP_TCP_KEEPINTVL_MS, &v, sizeof(v), now) == 0, "set ka intvl");
+        v = 3; CHECK(tcpip_setsockopt(&ca, fd_c, TCPIP_IPPROTO_TCP, TCPIP_TCP_KEEPCNT, &v, sizeof(v), now) == 0, "set ka cnt");
+        v = 1; CHECK(tcpip_setsockopt(&ca, fd_c, TCPIP_SOL_SOCKET, TCPIP_SO_KEEPALIVE, &v, sizeof(v), now) == 0, "set ka");
+        CHECK(tcpip_getsockopt(&ca, fd_c, TCPIP_IPPROTO_TCP, TCPIP_TCP_KEEPIDLE_MS, &v, &olen) == 0 && v == 200, "get ka idle");
+        CHECK(tcpip_getsockopt(&ca, fd_c, TCPIP_SOL_SOCKET, TCPIP_SO_TYPE, &v, &olen) == 0 && v == TCPIP_SOCK_STREAM, "get so_type");
+        CHECK(tcpip_getsockopt(&ca, fd_c, TCPIP_SOL_SOCKET, TCPIP_SO_ERROR, &v, &olen) == 0 && v == 0, "get so_error");
+    }
+
+    base_una = (uint32_t)fsa_host_raw_system_unsafe(sa)->m_tcp_connection[ca.fds[fd_c].slot].v[FSA_TCP_SVAR_SND_UNA];
+    tap_a.tcp_acks = 0U;
+    now += 220;
+    (void)fsa_host_tick(sa, now);
+    CHECK(tap_a.tcp_acks == 1U && tap_a.last_seq == (base_una - 1U), "keepalive probe uses SEQ = snd_una - 1");
+    (void)fsa_host_veth_step_until_quiescent(&veth, now, 16);
+    CHECK(fsa_host_raw_system_unsafe(sa)->m_tcp_connection[ca.fds[fd_c].slot].v[FSA_TCP_SVAR_KA_SENT] == 0, "peer ACK resets ka_sent");
+
+    /* Blackhole wire -> 3 unanswered probes must drop connection to CLOSED with keepalive RST */
+    tap_a.drop_all = 1;
+    tap_a.tcp_rsts = 0U;
+    now += 220;
+    (void)fsa_host_tick(sa, now);
+    for (i = 0; i < 4; i++) {
+        now += 110;
+        (void)fsa_host_tick(sa, now);
+    }
+    CHECK(fsa_host_tcp_state(sa, ca.fds[fd_c].slot) == FSA_TCP_STATE_CLOSED, "keepalive timeout closes socket");
+    CHECK(tap_a.tcp_rsts >= 1U, "keepalive timeout emitted RST");
+    (void)len;
+
+    (void)tcpip_close(&cb, fd_a, now); (void)tcpip_close(&cb, fd_l, now);
+    fsa_host_destroy(sa, now); fsa_host_destroy(sb, now);
+    return 0;
+}
+
+/* 16. TCP Nagle coalescing, TCP_NODELAY bypass, 40ms Delayed ACK, and close() tail flush. */
+static int test_tcp_nagle_delack(void) {
+    static const uint8_t ip_a[4] = {10, 0, 20, 11};
+    static const uint8_t ip_b[4] = {10, 0, 20, 12};
+    static const uint8_t mask[4] = {255, 255, 255, 0};
+    static const uint8_t mac_a[6] = {0x02, 0, 0, 0, 20, 11};
+    static const uint8_t mac_b[6] = {0x02, 0, 0, 0, 20, 12};
+    fsa_host_veth_link_t veth;
+    c1_tap_t tap_a, tap_b;
+    fsa_host_stack_t *sa, *sb;
+    tcpip_sock_ctx_t ca, cb;
+    tcpip_sockaddr_t laddr, raddr, src;
+    int fd_l, fd_c, fd_a, nd = 0, len = 0;
+    int64_t now = 2000;
+    uint8_t frame[256], rx[64];
+
+    fsa_host_veth_init(&veth, NULL);
+    memset(&tap_a, 0, sizeof(tap_a)); memset(&tap_b, 0, sizeof(tap_b));
+    tap_a.veth = &veth; tap_a.side_dir = 0;
+    tap_b.veth = &veth; tap_b.side_dir = 1;
+    sa = fsa_host_create(c1_tap_cb, &tap_a, NULL);
+    sb = fsa_host_create(c1_tap_cb, &tap_b, NULL);
+    CHECK(sa && sb, "create nagle hosts");
+    fsa_host_veth_attach(&veth, sa, sb);
+    CHECK(fsa_host_init_if(sa, now, ip_a, mask, ip_b, mac_a, 1500U) == FSA_OK, "init_if a");
+    CHECK(fsa_host_init_if(sb, now, ip_b, mask, ip_a, mac_b, 1500U) == FSA_OK, "init_if b");
+    tcpip_sock_init(&ca, sa);
+    tcpip_sock_init(&cb, sb);
+
+    fd_l = tcpip_socket(&cb, TCPIP_SOCK_STREAM);
+    fd_c = tcpip_socket(&ca, TCPIP_SOCK_STREAM);
+    memset(&laddr, 0, sizeof(laddr)); laddr.port = 9002U;
+    CHECK(tcpip_bind(&cb, fd_l, &laddr, now) == 0 && tcpip_listen(&cb, fd_l, 2, now) == 0, "listen nagle");
+    memset(&raddr, 0, sizeof(raddr));
+    memcpy(raddr.ip, ip_b, 4U); raddr.port = 9002U;
+    CHECK(tcpip_connect(&ca, fd_c, &raddr, now, 0U) == 0, "connect nagle");
+    (void)fsa_host_veth_step_until_quiescent(&veth, now, 16);
+    fd_a = tcpip_accept(&cb, fd_l, &src, 0U);
+    CHECK(fd_a >= 0, "accept nagle");
+
+    /* Part A: Delayed ACK on sb for non-PSH segments vs 40ms timer vs 2nd segment vs PSH */
+    {
+        const fsa_tcp_machine_t *bs = &fsa_host_raw_system_unsafe(sb)->m_tcp_connection[cb.fds[fd_a].slot];
+        uint32_t seq = (uint32_t)bs->v[FSA_TCP_SVAR_RCV_NXT];
+        uint32_t ack = (uint32_t)bs->v[FSA_TCP_SVAR_SND_NXT];
+        uint16_t sp = (uint16_t)bs->v[FSA_TCP_SVAR_REMOTE_PORT];
+        uint16_t dp = (uint16_t)bs->v[FSA_TCP_SVAR_LOCAL_PORT];
+        uint16_t flen;
+        tap_b.tcp_acks = 0U;
+        flen = build_eth_ip4_tcp_frame(frame, mac_b, mac_a, ip_a, ip_b, sp, dp,
+                                       seq, ack, 0x10U /* ACK only, no PSH */, 8192U,
+                                       NULL, 0U, (const uint8_t *)"HELLO", 5U);
+        CHECK(fsa_host_input_frame(sb, now, frame, flen) == FSA_OK, "non-psh 1");
+        CHECK(tap_b.tcp_acks == 0U && bs->v[FSA_TCP_SVAR_ACK_PENDING] != 0, "1st non-PSH seg holds Delayed ACK");
+        now += 20; (void)fsa_host_tick(sb, now);
+        CHECK(tap_b.tcp_acks == 0U, "delack held at 20ms");
+        now += 30; (void)fsa_host_tick(sb, now);
+        CHECK(tap_b.tcp_acks == 1U && bs->v[FSA_TCP_SVAR_ACK_PENDING] == 0, "delack fires after 40ms");
+
+        /* 2nd non-PSH seg triggers immediate ACK */
+        flen = build_eth_ip4_tcp_frame(frame, mac_b, mac_a, ip_a, ip_b, sp, dp,
+                                       seq + 5U, ack, 0x10U, 8192U, NULL, 0U, (const uint8_t *)"WRLD", 4U);
+        CHECK(fsa_host_input_frame(sb, now, frame, flen) == FSA_OK && tap_b.tcp_acks == 1U, "2nd batch 1 held");
+        flen = build_eth_ip4_tcp_frame(frame, mac_b, mac_a, ip_a, ip_b, sp, dp,
+                                       seq + 9U, ack, 0x10U, 8192U, NULL, 0U, (const uint8_t *)"!!", 2U);
+        CHECK(fsa_host_input_frame(sb, now + 1, frame, flen) == FSA_OK && tap_b.tcp_acks == 2U, "2nd non-PSH flushes ACK");
+
+        /* PSH triggers immediate ACK without waiting 40ms */
+        flen = build_eth_ip4_tcp_frame(frame, mac_b, mac_a, ip_a, ip_b, sp, dp,
+                                       seq + 11U, ack, 0x18U /* PSH|ACK */, 8192U, NULL, 0U, (const uint8_t *)"!", 1U);
+        CHECK(fsa_host_input_frame(sb, now + 2, frame, flen) == FSA_OK && tap_b.tcp_acks == 3U, "PSH triggers immediate ACK");
+        CHECK(tcpip_recv(&cb, fd_a, rx, sizeof(rx), now + 2, 0U) == 12 && memcmp(rx, "HELLOWRLD!!!", 12U) == 0,
+              "delack rx matches");
+    }
+
+    /* Part B: Nagle coalescing + TCP_NODELAY bypass + close() tail flush */
+    tap_a.drop_all = 1; /* Prevent immediate peer ACK so in-flight data stays unacked */
+    tap_a.tcp_data_segs = 0U;
+    CHECK(tcpip_send(&ca, fd_c, "AAA", 3U, now + 10) == 3, "nagle write 1");
+    CHECK(tap_a.tcp_data_segs == 1U, "1st write sent immediately (pipe empty)");
+    CHECK(tcpip_send(&ca, fd_c, "BBB", 3U, now + 10) == 3, "nagle write 2");
+    CHECK(tap_a.tcp_data_segs == 1U, "Nagle coalesced 2nd small write");
+
+    {
+        size_t olen = sizeof(nd);
+        nd = 1;
+        CHECK(tcpip_setsockopt(&ca, fd_c, TCPIP_IPPROTO_TCP, TCPIP_TCP_NODELAY, &nd, sizeof(nd), now + 11) == 0, "nodelay=1");
+        CHECK(tcpip_getsockopt(&ca, fd_c, TCPIP_IPPROTO_TCP, TCPIP_TCP_NODELAY, &nd, &olen) == 0 && nd == 1, "get nodelay");
+    }
+    CHECK(tcpip_send(&ca, fd_c, "CCC", 3U, now + 12) == 3, "nodelay write 3");
+    CHECK(tap_a.tcp_data_segs == 2U, "TCP_NODELAY sends immediately while unacked in flight");
+    (void)len;
+
+    tap_a.drop_all = 0;
+    (void)tcpip_close(&ca, fd_c, now + 20);
+    (void)tcpip_close(&cb, fd_a, now + 20);
+    (void)tcpip_close(&cb, fd_l, now + 20);
+
+    /* Fresh pair verifying Nagle holds 2nd write AND close() flushes tail ahead of FIN */
+    {
+        int fl2 = tcpip_socket(&cb, TCPIP_SOCK_STREAM);
+        int fc2 = tcpip_socket(&ca, TCPIP_SOCK_STREAM);
+        int fa2;
+        uint8_t tail_rx[32];
+        int total_rx = 0, eof_seen = 0;
+        memset(&laddr, 0, sizeof(laddr)); laddr.port = 9003U;
+        CHECK(tcpip_bind(&cb, fl2, &laddr, now + 30) == 0 && tcpip_listen(&cb, fl2, 2, now + 30) == 0, "listen2");
+        raddr.port = 9003U;
+        CHECK(tcpip_connect(&ca, fc2, &raddr, now + 30, 0U) == 0, "connect2");
+        (void)fsa_host_veth_step_until_quiescent(&veth, now + 30, 16);
+        fa2 = tcpip_accept(&cb, fl2, &src, 0U);
+        CHECK(fa2 >= 0, "accept2");
+        tap_a.drop_all = 1;
+        CHECK(tcpip_send(&ca, fc2, "HEAD-", 5U, now + 35) == 5, "head");
+        CHECK(tcpip_send(&ca, fc2, "TAIL!", 5U, now + 35) == 5, "nagle held tail");
+        tap_a.drop_all = 0;
+        CHECK(tcpip_close(&ca, fc2, now + 36) == 0, "close flushes Nagle tail + FIN");
+        for (int s = 0; s < 6; s++) {
+            now += 250;
+            (void)fsa_host_veth_step_until_quiescent(&veth, now, 16);
+        }
+        while (total_rx < (int)sizeof(tail_rx)) {
+            int eof_step = 0;
+            int r = fsa_host_tcp_recv(sb, now, cb.fds[fa2].slot, tail_rx + total_rx,
+                                      (uint32_t)(sizeof(tail_rx) - (size_t)total_rx), &eof_step, 0U);
+            if (eof_step) eof_seen = 1;
+            if (r <= 0) break;
+            total_rx += r;
+        }
+        CHECK(total_rx == 10 && memcmp(tail_rx, "HEAD-TAIL!", 10U) == 0, "close() delivered Nagle tail before FIN");
+        CHECK(eof_seen == 1, "peer saw EOF after full payload");
+        (void)tcpip_close(&cb, fa2, now); (void)tcpip_close(&cb, fl2, now);
+    }
+    fsa_host_destroy(sa, now + 10); fsa_host_destroy(sb, now + 10);
+    return 0;
+}
+
+/* 17. 4-slot sorted OOO coalescing, 3-block SACK wire emission, and sender selective hole recovery. */
+static int test_tcp_4ooo_3sack(void) {
+    static const uint8_t ip_a[4] = {10, 0, 20, 21};
+    static const uint8_t ip_b[4] = {10, 0, 20, 22};
+    static const uint8_t mask[4] = {255, 255, 255, 0};
+    static const uint8_t mac_a[6] = {0x02, 0, 0, 0, 20, 21};
+    static const uint8_t mac_b[6] = {0x02, 0, 0, 0, 20, 22};
+    fsa_host_veth_link_t veth;
+    c1_tap_t tap_a, tap_b;
+    fsa_host_stack_t *sa, *sb;
+    tcpip_sock_ctx_t ca, cb;
+    tcpip_sockaddr_t laddr, raddr, src;
+    int fd_l, fd_c, fd_a, nd = 1;
+    int64_t now = 3000;
+
+    fsa_host_veth_init(&veth, NULL);
+    memset(&tap_a, 0, sizeof(tap_a)); memset(&tap_b, 0, sizeof(tap_b));
+    tap_a.veth = &veth; tap_a.side_dir = 0;
+    tap_b.veth = &veth; tap_b.side_dir = 1;
+    sa = fsa_host_create(c1_tap_cb, &tap_a, NULL);
+    sb = fsa_host_create(c1_tap_cb, &tap_b, NULL);
+    CHECK(sa && sb, "create 4ooo hosts");
+    fsa_host_veth_attach(&veth, sa, sb);
+    CHECK(fsa_host_init_if(sa, now, ip_a, mask, ip_b, mac_a, 1500U) == FSA_OK, "init_if a");
+    CHECK(fsa_host_init_if(sb, now, ip_b, mask, ip_a, mac_b, 1500U) == FSA_OK, "init_if b");
+    tcpip_sock_init(&ca, sa);
+    tcpip_sock_init(&cb, sb);
+
+    /* Part A: Receiver 4-slot OOO out-of-order insertion + 3-block SACK wire + full coalesce */
+    fd_l = tcpip_socket(&cb, TCPIP_SOCK_STREAM);
+    fd_c = tcpip_socket(&ca, TCPIP_SOCK_STREAM);
+    memset(&laddr, 0, sizeof(laddr)); laddr.port = 9101U;
+    CHECK(tcpip_bind(&cb, fd_l, &laddr, now) == 0 && tcpip_listen(&cb, fd_l, 2, now) == 0, "listen 4ooo");
+    memset(&raddr, 0, sizeof(raddr));
+    memcpy(raddr.ip, ip_b, 4U); raddr.port = 9101U;
+    CHECK(tcpip_connect(&ca, fd_c, &raddr, now, 0U) == 0, "connect 4ooo");
+    (void)fsa_host_veth_step_until_quiescent(&veth, now, 16);
+    fd_a = tcpip_accept(&cb, fd_l, &src, 0U);
+    CHECK(fd_a >= 0, "accept 4ooo");
+
+    {
+        const fsa_tcp_machine_t *bs = &fsa_host_raw_system_unsafe(sb)->m_tcp_connection[cb.fds[fd_a].slot];
+        uint32_t base = (uint32_t)bs->v[FSA_TCP_SVAR_RCV_NXT];
+        uint32_t ack = (uint32_t)bs->v[FSA_TCP_SVAR_SND_NXT];
+        uint16_t sp = (uint16_t)bs->v[FSA_TCP_SVAR_REMOTE_PORT];
+        uint16_t dp = (uint16_t)bs->v[FSA_TCP_SVAR_LOCAL_PORT];
+        static const int ooo_offs[4] = {600, 200, 800, 400};
+        static const uint8_t ooo_ch[4] = {'G', 'C', 'I', 'E'};
+        static const int fill_offs[5] = {0, 100, 300, 500, 700};
+        static const uint8_t fill_ch[5] = {'A', 'B', 'D', 'F', 'H'};
+        uint8_t blk[100], frame[256], rx[1024];
+        int k, got = 0;
+
+        for (k = 0; k < 4; k++) {
+            memset(blk, ooo_ch[k], 100U);
+            uint16_t flen = build_eth_ip4_tcp_frame(frame, mac_b, mac_a, ip_a, ip_b, sp, dp,
+                                                    base + (uint32_t)ooo_offs[k], ack, 0x18U, 8192U,
+                                                    NULL, 0U, blk, 100U);
+            CHECK(fsa_host_input_frame(sb, now + k, frame, flen) == FSA_OK, "inject ooo");
+        }
+        CHECK(bs->v[FSA_TCP_SVAR_OOO_VALID] && bs->v[FSA_TCP_SVAR_OOO2_VALID] &&
+              bs->v[FSA_TCP_SVAR_OOO3_VALID] && bs->v[FSA_TCP_SVAR_OOO4_VALID], "all 4 OOO slots populated");
+        CHECK(bs->v[FSA_TCP_SVAR_OOO_SEQ] == (int64_t)(base + 200U) &&
+              bs->v[FSA_TCP_SVAR_OOO4_SEQ] == (int64_t)(base + 800U), "4 OOO slots sorted");
+        CHECK(tap_b.sack_blocks_max == 3U, "receiver emitted 3-block SACK option on wire");
+
+        for (k = 0; k < 5; k++) {
+            memset(blk, fill_ch[k], 100U);
+            uint16_t flen = build_eth_ip4_tcp_frame(frame, mac_b, mac_a, ip_a, ip_b, sp, dp,
+                                                    base + (uint32_t)fill_offs[k], ack, 0x18U, 8192U,
+                                                    NULL, 0U, blk, 100U);
+            CHECK(fsa_host_input_frame(sb, now + 10 + k, frame, flen) == FSA_OK, "fill hole");
+        }
+        CHECK(!bs->v[FSA_TCP_SVAR_OOO_VALID] && !bs->v[FSA_TCP_SVAR_OOO2_VALID] &&
+              !bs->v[FSA_TCP_SVAR_OOO3_VALID] && !bs->v[FSA_TCP_SVAR_OOO4_VALID], "4 OOO slots drained");
+        while (got < 900) {
+            int r = tcpip_recv(&cb, fd_a, rx + got, (size_t)(900 - got), now + 20, 0U);
+            if (r <= 0) break;
+            got += r;
+        }
+        CHECK(got == 900, "900B coalesced from 4 OOO slots");
+        for (k = 0; k < 9; k++) {
+            uint8_t expect = (uint8_t)('A' + k);
+            for (int j = 0; j < 100; j++) {
+                CHECK(rx[k * 100 + j] == expect, "coalesced OOO payload matches A..I");
+            }
+        }
+    }
+    (void)tcpip_close(&ca, fd_c, now + 30); (void)tcpip_close(&cb, fd_a, now + 30); (void)tcpip_close(&cb, fd_l, now + 30);
+
+    /* Part B: Sender 3-hole selective SACK recovery under multi-drop veth */
+    {
+        int fl2 = tcpip_socket(&cb, TCPIP_SOCK_STREAM);
+        int fc2 = tcpip_socket(&ca, TCPIP_SOCK_STREAM);
+        int fa2, k, got = 0;
+        uint8_t tx[600], rx[600];
+        laddr.port = 9102U; raddr.port = 9102U;
+        CHECK(tcpip_bind(&cb, fl2, &laddr, now + 40) == 0 && tcpip_listen(&cb, fl2, 2, now + 40) == 0, "listen sacktx");
+        CHECK(tcpip_connect(&ca, fc2, &raddr, now + 40, 0U) == 0, "connect sacktx");
+        (void)fsa_host_veth_step_until_quiescent(&veth, now + 40, 16);
+        fa2 = tcpip_accept(&cb, fl2, &src, 0U);
+        CHECK(fa2 >= 0, "accept sacktx");
+        CHECK(tcpip_setsockopt(&ca, fc2, TCPIP_IPPROTO_TCP, TCPIP_TCP_NODELAY, &nd, sizeof(nd), now + 41) == 0, "nodelay");
+        for (k = 0; k < 600; k++) tx[k] = (uint8_t)((k * 13U + 5U) & 0xFFU);
+        tap_b.sack_blocks_max = 0U;
+        veth.tx_seq[0] = 0ULL;
+        veth.dir_cfg[0].drop_seq_mask = (1ULL << 0) | (1ULL << 2) | (1ULL << 4);
+        for (k = 0; k < 6; k++) {
+            CHECK(tcpip_send(&ca, fc2, tx + k * 100, 100U, now + 42) == 100, "send 100B seg");
+        }
+        (void)fsa_host_veth_step_until_quiescent(&veth, now + 45, 32);
+        CHECK(tap_b.sack_blocks_max == 3U, "receiver emitted 3 SACK blocks during multi-drop recovery");
+        veth.dir_cfg[0].drop_seq_mask = 0ULL;
+        /* SACK fast-retransmit / partial-ACK recovery completes without waiting for RTO (now only +5ms). */
+        while (got < 600) {
+            int r = tcpip_recv(&cb, fa2, rx + got, (size_t)(600 - got), now, 0U);
+            if (r <= 0) break;
+            got += r;
+        }
+        CHECK(got == 600 && memcmp(tx, rx, 600U) == 0, "SACK multi-hole recovery delivered 600B intact");
+        (void)tcpip_close(&ca, fc2, now); (void)tcpip_close(&cb, fa2, now); (void)tcpip_close(&cb, fl2, now);
+    }
+    fsa_host_destroy(sa, now + 10); fsa_host_destroy(sb, now + 10);
+    return 0;
+}
+
+/* 18. RFC 5961 strict blind RST / blind SYN Challenge ACK defense + exact RST accept. */
+static int test_tcp_rfc5961_challenge(void) {
+    static const uint8_t ip_a[4] = {10, 0, 20, 31};
+    static const uint8_t ip_b[4] = {10, 0, 20, 32};
+    static const uint8_t mask[4] = {255, 255, 255, 0};
+    static const uint8_t mac_a[6] = {0x02, 0, 0, 0, 20, 31};
+    static const uint8_t mac_b[6] = {0x02, 0, 0, 0, 20, 32};
+    fsa_host_veth_link_t veth;
+    c1_tap_t tap_a, tap_b;
+    fsa_host_stack_t *sa, *sb;
+    tcpip_sock_ctx_t ca, cb;
+    tcpip_sockaddr_t laddr, raddr, src;
+    int fd_l, fd_c, fd_a;
+    int64_t now = 4000;
+    uint8_t frame[128];
+    uint16_t flen;
+
+    fsa_host_veth_init(&veth, NULL);
+    memset(&tap_a, 0, sizeof(tap_a)); memset(&tap_b, 0, sizeof(tap_b));
+    tap_a.veth = &veth; tap_a.side_dir = 0;
+    tap_b.veth = &veth; tap_b.side_dir = 1;
+    sa = fsa_host_create(c1_tap_cb, &tap_a, NULL);
+    sb = fsa_host_create(c1_tap_cb, &tap_b, NULL);
+    CHECK(sa && sb, "create rfc5961 hosts");
+    fsa_host_veth_attach(&veth, sa, sb);
+    CHECK(fsa_host_init_if(sa, now, ip_a, mask, ip_b, mac_a, 1500U) == FSA_OK, "init_if a");
+    CHECK(fsa_host_init_if(sb, now, ip_b, mask, ip_a, mac_b, 1500U) == FSA_OK, "init_if b");
+    tcpip_sock_init(&ca, sa);
+    tcpip_sock_init(&cb, sb);
+
+    fd_l = tcpip_socket(&cb, TCPIP_SOCK_STREAM);
+    fd_c = tcpip_socket(&ca, TCPIP_SOCK_STREAM);
+    memset(&laddr, 0, sizeof(laddr)); laddr.port = 9201U;
+    CHECK(tcpip_bind(&cb, fd_l, &laddr, now) == 0 && tcpip_listen(&cb, fd_l, 2, now) == 0, "listen 5961");
+    memset(&raddr, 0, sizeof(raddr));
+    memcpy(raddr.ip, ip_b, 4U); raddr.port = 9201U;
+    CHECK(tcpip_connect(&ca, fd_c, &raddr, now, 0U) == 0, "connect 5961");
+    (void)fsa_host_veth_step_until_quiescent(&veth, now, 16);
+    fd_a = tcpip_accept(&cb, fd_l, &src, 0U);
+    CHECK(fd_a >= 0, "accept 5961");
+
+    {
+        const fsa_tcp_machine_t *bs = &fsa_host_raw_system_unsafe(sb)->m_tcp_connection[cb.fds[fd_a].slot];
+        uint32_t rnxt = (uint32_t)bs->v[FSA_TCP_SVAR_RCV_NXT];
+        uint32_t snxt = (uint32_t)bs->v[FSA_TCP_SVAR_SND_NXT];
+        uint16_t sp = (uint16_t)bs->v[FSA_TCP_SVAR_REMOTE_PORT];
+        uint16_t dp = (uint16_t)bs->v[FSA_TCP_SVAR_LOCAL_PORT];
+
+        tap_b.tcp_acks = 0U;
+        /* Out-of-window RST: silent drop */
+        flen = build_eth_ip4_tcp_frame(frame, mac_b, mac_a, ip_a, ip_b, sp, dp,
+                                       rnxt + 20000U, snxt, 0x04U, 0U, NULL, 0U, NULL, 0U);
+        CHECK(fsa_host_input_frame(sb, now + 1, frame, flen) == FSA_OK, "oow rst");
+        CHECK(bs->state == FSA_TCP_STATE_ESTABLISHED && bs->v[FSA_TCP_SVAR_CHALLENGE_ACKS] == 0 && tap_b.tcp_acks == 0U,
+              "OOW RST dropped without Challenge ACK");
+
+        /* In-window non-exact RST: Challenge ACK + stays ESTABLISHED */
+        flen = build_eth_ip4_tcp_frame(frame, mac_b, mac_a, ip_a, ip_b, sp, dp,
+                                       rnxt + 100U, snxt, 0x04U, 0U, NULL, 0U, NULL, 0U);
+        CHECK(fsa_host_input_frame(sb, now + 2, frame, flen) == FSA_OK, "in-win rst");
+        CHECK(bs->state == FSA_TCP_STATE_ESTABLISHED && bs->v[FSA_TCP_SVAR_CHALLENGE_ACKS] == 1 && tap_b.tcp_acks == 1U,
+              "in-window blind RST triggers Challenge ACK");
+
+        /* Blind SYN in ESTABLISHED: Challenge ACK + stays ESTABLISHED */
+        flen = build_eth_ip4_tcp_frame(frame, mac_b, mac_a, ip_a, ip_b, sp, dp,
+                                       rnxt + 50U, 0U, 0x02U, 8192U, NULL, 0U, NULL, 0U);
+        CHECK(fsa_host_input_frame(sb, now + 3, frame, flen) == FSA_OK, "blind syn");
+        CHECK(bs->state == FSA_TCP_STATE_ESTABLISHED && bs->v[FSA_TCP_SVAR_CHALLENGE_ACKS] == 2 && tap_b.tcp_acks == 2U,
+              "blind SYN triggers Challenge ACK");
+
+        /* Exact-sequence RST: resets to CLOSED cleanly */
+        flen = build_eth_ip4_tcp_frame(frame, mac_b, mac_a, ip_a, ip_b, sp, dp,
+                                       rnxt, snxt, 0x04U, 0U, NULL, 0U, NULL, 0U);
+        CHECK(fsa_host_input_frame(sb, now + 4, frame, flen) == FSA_OK, "exact rst");
+        CHECK(bs->state == FSA_TCP_STATE_CLOSED, "exact-seq RST closes connection cleanly");
+    }
+    (void)tcpip_close(&ca, fd_c, now + 10); (void)tcpip_close(&cb, fd_l, now + 10);
+    fsa_host_destroy(sa, now + 15); fsa_host_destroy(sb, now + 15);
+    return 0;
+}
+
+/* 19. RFC 9293 TCP Simultaneous Open (SYN_SENT <-> SYN_SENT -> SYN_RCVD -> ESTABLISHED). */
+static int test_tcp_simultaneous_open(void) {
+    static const uint8_t ip_a[4] = {10, 0, 20, 41};
+    static const uint8_t ip_b[4] = {10, 0, 20, 42};
+    static const uint8_t mask[4] = {255, 255, 255, 0};
+    static const uint8_t mac_a[6] = {0x02, 0, 0, 0, 20, 41};
+    static const uint8_t mac_b[6] = {0x02, 0, 0, 0, 20, 42};
+    fsa_host_veth_link_t veth;
+    fsa_host_stack_t *sa, *sb;
+    int sa_slot, sb_slot, ua, ub;
+    int64_t now = 5000;
+    uint8_t rx_a[16], rx_b[16];
+    int ra, rb;
+
+    fsa_host_veth_init(&veth, NULL);
+    sa = fsa_host_create(fsa_host_veth_tx_fn_a(), &veth, NULL);
+    sb = fsa_host_create(fsa_host_veth_tx_fn_b(), &veth, NULL);
+    CHECK(sa && sb, "create simopen hosts");
+    fsa_host_veth_attach(&veth, sa, sb);
+    CHECK(fsa_host_init_if(sa, now, ip_a, mask, ip_b, mac_a, 1500U) == FSA_OK, "init_if a");
+    CHECK(fsa_host_init_if(sb, now, ip_b, mask, ip_a, mac_b, 1500U) == FSA_OK, "init_if b");
+
+    /* Prime ARP first so simultaneous SYNs hit the wire cleanly */
+    ua = fsa_host_udp_open(sa); ub = fsa_host_udp_open(sb);
+    CHECK(fsa_host_udp_bind(sa, now, ua, ip_a, 6000U) == FSA_OK &&
+          fsa_host_udp_bind(sb, now, ub, ip_b, 6000U) == FSA_OK, "bind prime");
+    CHECK(fsa_host_udp_sendto(sa, now, ua, ip_a, ip_b, 6000U, (const uint8_t *)"P", 1U) == FSA_OK, "prime");
+    (void)fsa_host_veth_step_until_quiescent(&veth, now, 16);
+
+    sa_slot = fsa_host_tcp_open(sa);
+    sb_slot = fsa_host_tcp_open(sb);
+    CHECK(sa_slot >= 0 && sb_slot >= 0, "alloc simopen slots");
+    CHECK(fsa_host_tcp_connect(sa, now + 5, sa_slot, ip_a, 45000U, ip_b, 45000U, 10000U) == FSA_OK, "connect a->b");
+    CHECK(fsa_host_tcp_connect(sb, now + 5, sb_slot, ip_b, 45000U, ip_a, 45000U, 20000U) == FSA_OK, "connect b->a");
+    CHECK(fsa_host_tcp_state(sa, sa_slot) == FSA_TCP_STATE_SYN_SENT &&
+          fsa_host_tcp_state(sb, sb_slot) == FSA_TCP_STATE_SYN_SENT, "both in SYN_SENT");
+
+    (void)fsa_host_veth_step_until_quiescent(&veth, now + 10, 16);
+    CHECK(fsa_host_tcp_state(sa, sa_slot) == FSA_TCP_STATE_ESTABLISHED &&
+          fsa_host_tcp_state(sb, sb_slot) == FSA_TCP_STATE_ESTABLISHED, "both reached ESTABLISHED");
+    CHECK(fsa_host_tcp_is_connected(sa, sa_slot) == 1 &&
+          fsa_host_tcp_is_connected(sb, sb_slot) == 1, "both emitted connected");
+
+    CHECK(fsa_host_tcp_write(sa, now + 20, sa_slot, (const uint8_t *)"SIM-AB", 6U) == 6, "tx a->b");
+    CHECK(fsa_host_tcp_write(sb, now + 20, sb_slot, (const uint8_t *)"SIM-BA", 6U) == 6, "tx b->a");
+    (void)fsa_host_veth_step_until_quiescent(&veth, now + 25, 16);
+    {
+        int eof_a = 0, eof_b = 0;
+        rb = fsa_host_tcp_recv(sb, now + 25, sb_slot, rx_b, sizeof(rx_b), &eof_b, 0U);
+        ra = fsa_host_tcp_recv(sa, now + 25, sa_slot, rx_a, sizeof(rx_a), &eof_a, 0U);
+    }
+    CHECK(rb == 6 && memcmp(rx_b, "SIM-AB", 6U) == 0 && ra == 6 && memcmp(rx_a, "SIM-BA", 6U) == 0,
+          "simultaneous open bidirectional data intact");
+
+    fsa_host_destroy(sa, now + 40); fsa_host_destroy(sb, now + 40);
+    return 0;
+}
+
+/* 20. LISTEN SYN backlog enforcement (no RST on overflow) + accepted emitted only at ESTABLISHED. */
+static int test_tcp_listen_backlog(void) {
+    static const uint8_t ip_a[4] = {10, 0, 21, 1};
+    static const uint8_t ip_b[4] = {10, 0, 21, 2};
+    static const uint8_t mask[4] = {255, 255, 255, 0};
+    static const uint8_t mac_a[6] = {0x02, 0, 0, 0, 21, 1};
+    static const uint8_t mac_b[6] = {0x02, 0, 0, 0, 21, 2};
+    fsa_host_veth_link_t veth;
+    c1_tap_t tap_a, tap_b;
+    fsa_host_stack_t *sa, *sb;
+    tcpip_sock_ctx_t ca, cb;
+    tcpip_sockaddr_t laddr, raddr, src;
+    int fd_l, fd_c1, fd_c2, fd_a1, fd_a2, i;
+    int64_t now = 6000;
+    uint8_t syn_frame[128];
+    uint16_t flen;
+
+    fsa_host_veth_init(&veth, NULL);
+    memset(&tap_a, 0, sizeof(tap_a)); memset(&tap_b, 0, sizeof(tap_b));
+    tap_a.veth = &veth; tap_a.side_dir = 0;
+    tap_b.veth = &veth; tap_b.side_dir = 1;
+    sa = fsa_host_create(c1_tap_cb, &tap_a, NULL);
+    sb = fsa_host_create(c1_tap_cb, &tap_b, NULL);
+    CHECK(sa && sb, "create backlog hosts");
+    fsa_host_veth_attach(&veth, sa, sb);
+    CHECK(fsa_host_init_if(sa, now, ip_a, mask, ip_b, mac_a, 1500U) == FSA_OK, "init_if a");
+    CHECK(fsa_host_init_if(sb, now, ip_b, mask, ip_a, mac_b, 1500U) == FSA_OK, "init_if b");
+    tcpip_sock_init(&ca, sa);
+    tcpip_sock_init(&cb, sb);
+
+    fd_l = tcpip_socket(&cb, TCPIP_SOCK_STREAM);
+    memset(&laddr, 0, sizeof(laddr)); laddr.port = 9301U;
+    CHECK(tcpip_bind(&cb, fd_l, &laddr, now) == 0 && tcpip_listen(&cb, fd_l, 1, now) == 0, "listen backlog=1");
+
+    /* Drop 1st SYN+ACK so 1st child pauses in SYN_RCVD */
+    tap_b.drop_synack_once = 1;
+    fd_c1 = tcpip_socket(&ca, TCPIP_SOCK_STREAM);
+    memset(&raddr, 0, sizeof(raddr));
+    memcpy(raddr.ip, ip_b, 4U); raddr.port = 9301U;
+    CHECK(tcpip_connect(&ca, fd_c1, &raddr, now + 5, 0U) == 0, "connect c1");
+    (void)fsa_host_veth_step_until_quiescent(&veth, now + 5, 16);
+    CHECK(tcpip_accept(&cb, fd_l, &src, 0U) < 0, "accepted NOT emitted while child is still SYN_RCVD");
+
+    /* Send 2nd SYN from another port while 1 child is in SYN_RCVD (backlog=1 full) -> must drop silently with no RST */
+    tap_b.tcp_rsts = 0U;
+    flen = build_eth_ip4_tcp_frame(syn_frame, mac_b, mac_a, ip_a, ip_b, 49999U, 9301U,
+                                   777000U, 0U, 0x02U, 8192U, NULL, 0U, NULL, 0U);
+    CHECK(fsa_host_input_frame(sb, now + 10, syn_frame, flen) == FSA_OK, "inject excess syn");
+    CHECK(tap_b.tcp_rsts == 0U && tap_b.tcp_synacks == 1U, "backlog overflow SYN dropped silently without RST");
+
+    /* Advance past SYN RTX so c1 completes 3-way handshake -> ESTABLISHED -> accepted emitted! */
+    for (i = 0; i < 3; i++) {
+        now += 1100;
+        (void)fsa_host_veth_step_until_quiescent(&veth, now, 16);
+    }
+    fd_a1 = tcpip_accept(&cb, fd_l, &src, 0U);
+    CHECK(fd_a1 >= 0, "accepted emitted once 3rd ACK reaches ESTABLISHED");
+
+    /* Now backlog slot freed -> new connection c2 succeeds */
+    fd_c2 = tcpip_socket(&ca, TCPIP_SOCK_STREAM);
+    CHECK(tcpip_connect(&ca, fd_c2, &raddr, now + 10, 0U) == 0, "connect c2");
+    (void)fsa_host_veth_step_until_quiescent(&veth, now + 10, 16);
+    fd_a2 = tcpip_accept(&cb, fd_l, &src, 0U);
+    CHECK(fd_a2 >= 0, "subsequent SYN succeeds once SYN_RCVD backlog drained");
+
+    (void)tcpip_close(&ca, fd_c1, now); (void)tcpip_close(&ca, fd_c2, now);
+    (void)tcpip_close(&cb, fd_a1, now); (void)tcpip_close(&cb, fd_a2, now);
+    (void)tcpip_close(&cb, fd_l, now);
+    fsa_host_destroy(sa, now + 20); fsa_host_destroy(sb, now + 20);
+    return 0;
+}
+
+/* 21. Dual-stack AF_INET6 '::' listener, IPV6_V6ONLY=0/1, ::ffff:a.b.c.d connect/accept & sockopts. */
+static int test_dual_stack_v6only_sockopt(void) {
+    static const uint8_t ip4_a[4] = {10, 0, 22, 1};
+    static const uint8_t ip4_b[4] = {10, 0, 22, 2};
+    static const uint8_t mask4[4] = {255, 255, 255, 0};
+    static const uint8_t ip6_a[16] = {0xFD, 0x88, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1};
+    static const uint8_t ip6_b[16] = {0xFD, 0x88, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2};
+    static const uint8_t mapped_b[16] = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0xFF, 0xFF, 10, 0, 22, 2};
+    static const uint8_t mapped_a[16] = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0xFF, 0xFF, 10, 0, 22, 1};
+    static const uint8_t mac_a[6] = {0x02, 0, 0, 0, 22, 1};
+    static const uint8_t mac_b[6] = {0x02, 0, 0, 0, 22, 2};
+    fsa_host_veth_link_t veth;
+    fsa_host_stack_t *sa, *sb;
+    tcpip_sock_ctx_t ca, cb;
+    tcpip_sockaddr6_t laddr6, raddr6, src6;
+    tcpip_sockaddr_t raddr4;
+    int fd_l, fd_c4, fd_c4_rej, fd_cm, fd_c6, fd_a4, fd_am, fd_a6;
+    int v = 0;
+    size_t olen = sizeof(v);
+    int64_t now = 7000;
+    uint8_t rx[16];
+
+    fsa_host_veth_init(&veth, NULL);
+    sa = fsa_host_create(fsa_host_veth_tx_fn_a(), &veth, NULL);
+    sb = fsa_host_create(fsa_host_veth_tx_fn_b(), &veth, NULL);
+    CHECK(sa && sb, "create dualstack hosts");
+    fsa_host_veth_attach(&veth, sa, sb);
+    CHECK(fsa_host_init_if(sa, now, ip4_a, mask4, ip4_b, mac_a, 1500U) == FSA_OK, "init4 a");
+    CHECK(fsa_host_init_if(sb, now, ip4_b, mask4, ip4_a, mac_b, 1500U) == FSA_OK, "init4 b");
+    CHECK(fsa_host_init_if6(sa, now, ip6_a, 64U, ip6_b, mac_a, 1500U) == FSA_OK, "init6 a");
+    CHECK(fsa_host_init_if6(sb, now, ip6_b, 64U, ip6_a, mac_b, 1500U) == FSA_OK, "init6 b");
+    tcpip_sock_init(&ca, sa);
+    tcpip_sock_init(&cb, sb);
+
+    /* IPV6_V6ONLY = 1 listener must reject IPv4 client */
+    fd_l = tcpip_socket_af(&cb, TCPIP_AF_INET6, TCPIP_SOCK_STREAM);
+    CHECK(fd_l >= 0, "sock6");
+    CHECK(tcpip_getsockopt(&cb, fd_l, TCPIP_IPPROTO_IPV6, TCPIP_IPV6_V6ONLY, &v, &olen) == 0 && v == 0,
+          "default v6only == 0");
+    v = 1;
+    CHECK(tcpip_setsockopt(&cb, fd_l, TCPIP_IPPROTO_IPV6, TCPIP_IPV6_V6ONLY, &v, sizeof(v), now) == 0, "set v6only=1");
+    memset(&laddr6, 0, sizeof(laddr6)); laddr6.port = 9443U;
+    CHECK(tcpip_bind6(&cb, fd_l, &laddr6, now) == 0 && tcpip_listen(&cb, fd_l, 4, now) == 0, "listen :: v6only=1");
+
+    fd_c4_rej = tcpip_socket(&ca, TCPIP_SOCK_STREAM);
+    memset(&raddr4, 0, sizeof(raddr4)); memcpy(raddr4.ip, ip4_b, 4U); raddr4.port = 9443U;
+    CHECK(tcpip_connect(&ca, fd_c4_rej, &raddr4, now + 5, 0U) == 0, "connect4 to v6only=1");
+    (void)fsa_host_veth_step_until_quiescent(&veth, now + 5, 16);
+    CHECK(tcpip_accept6(&cb, fd_l, &src6, 0U) < 0 &&
+          fsa_host_tcp_state(sa, ca.fds[fd_c4_rej].slot) == FSA_TCP_STATE_CLOSED, "v6only=1 rejected IPv4 with RST");
+    (void)tcpip_close(&ca, fd_c4_rej, now + 10);
+
+    /* Switch IPV6_V6ONLY = 0: accepts native IPv4 (as ::ffff:...), mapped ::ffff connect, and native IPv6 */
+    v = 0;
+    CHECK(tcpip_setsockopt(&cb, fd_l, TCPIP_IPPROTO_IPV6, TCPIP_IPV6_V6ONLY, &v, sizeof(v), now + 15) == 0, "set v6only=0");
+    CHECK(tcpip_getsockopt(&cb, fd_l, TCPIP_IPPROTO_IPV6, TCPIP_IPV6_V6ONLY, &v, &olen) == 0 && v == 0, "get v6only=0");
+
+    /* 1) Native IPv4 -> dual-stack :: listener reports ::ffff:10.0.22.1 */
+    fd_c4 = tcpip_socket(&ca, TCPIP_SOCK_STREAM);
+    CHECK(tcpip_connect(&ca, fd_c4, &raddr4, now + 20, 0U) == 0, "connect4 dual");
+    (void)fsa_host_veth_step_until_quiescent(&veth, now + 20, 16);
+    fd_a4 = tcpip_accept6(&cb, fd_l, &src6, 0U);
+    CHECK(fd_a4 >= 0 && memcmp(src6.ip, mapped_a, 16U) == 0,
+          "dual-stack accept mapped ::ffff:a.b.c.d");
+    CHECK(tcpip_send(&ca, fd_c4, "DUAL4", 5U, now + 22) == 5, "send dual4");
+    (void)fsa_host_veth_step_until_quiescent(&veth, now + 22, 16);
+    CHECK(tcpip_recv(&cb, fd_a4, rx, sizeof(rx), now + 22, 0U) == 5 && memcmp(rx, "DUAL4", 5U) == 0, "recv dual4");
+
+    /* 2) AF_INET6 connect(::ffff:10.0.22.2) routes over IPv4 cleanly */
+    fd_cm = tcpip_socket_af(&ca, TCPIP_AF_INET6, TCPIP_SOCK_STREAM);
+    memset(&raddr6, 0, sizeof(raddr6)); memcpy(raddr6.ip, mapped_b, 16U); raddr6.port = 9443U;
+    CHECK(tcpip_connect6(&ca, fd_cm, &raddr6, now + 30, 0U) == 0, "connect ::ffff:");
+    (void)fsa_host_veth_step_until_quiescent(&veth, now + 30, 16);
+    fd_am = tcpip_accept6(&cb, fd_l, &src6, 0U);
+    CHECK(fd_am >= 0, "accept mapped");
+    CHECK(tcpip_send(&ca, fd_cm, "MAP4!", 5U, now + 32) == 5, "send map4");
+    (void)fsa_host_veth_step_until_quiescent(&veth, now + 32, 16);
+    CHECK(tcpip_recv(&cb, fd_am, rx, sizeof(rx), now + 32, 0U) == 5 && memcmp(rx, "MAP4!", 5U) == 0, "recv map4");
+
+    /* 3) Native IPv6 client connects to the same :: listener */
+    fd_c6 = tcpip_socket_af(&ca, TCPIP_AF_INET6, TCPIP_SOCK_STREAM);
+    memcpy(raddr6.ip, ip6_b, 16U);
+    CHECK(tcpip_connect6(&ca, fd_c6, &raddr6, now + 40, 0U) == 0, "connect6 dual");
+    (void)fsa_host_veth_step_until_quiescent(&veth, now + 40, 16);
+    fd_a6 = tcpip_accept6(&cb, fd_l, &src6, 0U);
+    CHECK(fd_a6 >= 0 && memcmp(src6.ip, ip6_a, 16U) == 0, "accept native v6");
+    CHECK(tcpip_send(&ca, fd_c6, "NATV6", 5U, now + 42) == 5, "send natv6");
+    (void)fsa_host_veth_step_until_quiescent(&veth, now + 42, 16);
+    CHECK(tcpip_recv(&cb, fd_a6, rx, sizeof(rx), now + 42, 0U) == 5 && memcmp(rx, "NATV6", 5U) == 0, "recv natv6");
+
+    (void)tcpip_close(&ca, fd_c4, now + 50); (void)tcpip_close(&ca, fd_cm, now + 50); (void)tcpip_close(&ca, fd_c6, now + 50);
+    (void)tcpip_close(&cb, fd_a4, now + 50); (void)tcpip_close(&cb, fd_am, now + 50); (void)tcpip_close(&cb, fd_a6, now + 50);
+    (void)tcpip_close(&cb, fd_l, now + 50);
+    fsa_host_destroy(sa, now + 60); fsa_host_destroy(sb, now + 60);
+    return 0;
+}
+
 int main(void) {
     struct {
         const char *name;
@@ -1824,6 +2596,13 @@ int main(void) {
         {"ipv6_ndp_slaac_dad_and_icmpv6", test_ipv6_ndp_slaac_dad_and_icmpv6},
         {"ipv6_udp_tcp_newreno_and_dns_aaaa", test_ipv6_udp_tcp_newreno_and_dns_aaaa},
         {"ipv6_frag_and_pmtu", test_ipv6_frag_and_pmtu},
+        {"tcp_keepalive", test_tcp_keepalive},
+        {"tcp_nagle_delack", test_tcp_nagle_delack},
+        {"tcp_4ooo_3sack", test_tcp_4ooo_3sack},
+        {"tcp_rfc5961_challenge", test_tcp_rfc5961_challenge},
+        {"tcp_simultaneous_open", test_tcp_simultaneous_open},
+        {"tcp_listen_backlog", test_tcp_listen_backlog},
+        {"dual_stack_v6only_sockopt", test_dual_stack_v6only_sockopt},
 #if !FSA_HOST_NO_SYS
         {"posix_multithreaded_actor", test_posix_multithreaded_actor},
 #endif

@@ -19,7 +19,7 @@
 #define FSA_ETH_IP_STEP_SCRATCH_BYTES 24576U
 #endif
 #define FSA_ETH_IP_NUM_STATES 1
-#define FSA_ETH_IP_NUM_SCALAR_VARS 50
+#define FSA_ETH_IP_NUM_SCALAR_VARS 55
 #define FSA_ETH_IP_NUM_BYTE_VARS 23
 #define FSA_ETH_IP_NUM_EVENTS 9
 #define FSA_ETH_IP_NUM_TIMERS 0
@@ -125,13 +125,18 @@ enum {
     FSA_ETH_IP_SVAR_TO_WS = 40,
     FSA_ETH_IP_SVAR_TO_SACK_OK = 41,
     FSA_ETH_IP_SVAR_TO_HAS_SACK = 42,
-    FSA_ETH_IP_SVAR_TO_SACK_L = 43,
-    FSA_ETH_IP_SVAR_TO_SACK_R = 44,
-    FSA_ETH_IP_SVAR_TO_HAS_TS = 45,
-    FSA_ETH_IP_SVAR_TO_TSVAL = 46,
-    FSA_ETH_IP_SVAR_TO_TSECR = 47,
-    FSA_ETH_IP_SVAR_NH_BEST_P = 48,
-    FSA_ETH_IP_SVAR_NH_HIT = 49,
+    FSA_ETH_IP_SVAR_TO_SACK_CNT = 43,
+    FSA_ETH_IP_SVAR_TO_SACK_L = 44,
+    FSA_ETH_IP_SVAR_TO_SACK_R = 45,
+    FSA_ETH_IP_SVAR_TO_SACK2_L = 46,
+    FSA_ETH_IP_SVAR_TO_SACK2_R = 47,
+    FSA_ETH_IP_SVAR_TO_SACK3_L = 48,
+    FSA_ETH_IP_SVAR_TO_SACK3_R = 49,
+    FSA_ETH_IP_SVAR_TO_HAS_TS = 50,
+    FSA_ETH_IP_SVAR_TO_TSVAL = 51,
+    FSA_ETH_IP_SVAR_TO_TSECR = 52,
+    FSA_ETH_IP_SVAR_NH_BEST_P = 53,
+    FSA_ETH_IP_SVAR_NH_HIT = 54,
 };
 
 /* Byte variables */
@@ -258,7 +263,7 @@ enum {
 typedef struct fsa_eth_ip_machine {
     int state;
     int64_t now_ms;
-    int64_t v[50];
+    int64_t v[55];
     uint16_t blen[23];
     uint8_t bpool[FSA_ETH_IP_BYTE_POOL_BYTES];
 } fsa_eth_ip_machine_t;

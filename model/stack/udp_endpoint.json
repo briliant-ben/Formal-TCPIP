@@ -36,6 +36,10 @@
     "remote_port": {
       "type": "int",
       "initial": 0
+    },
+    "v6only": {
+      "type": "int",
+      "initial": 0
     }
   },
   "events": {
@@ -67,6 +71,13 @@
       "fields": {
         "src_ip": "bytes",
         "data": "bytes"
+      }
+    },
+    "app.setopt": {
+      "origin": "application",
+      "fields": {
+        "opt_id": "int",
+        "opt_val": "int"
       }
     },
     "app.close": {
@@ -3070,6 +3081,12 @@
             "var": "remote_port",
             "value": 0
           }
+        },
+        {
+          "set": {
+            "var": "v6only",
+            "value": 0
+          }
         }
       ],
       "requirements": [
@@ -3109,6 +3126,162 @@
           "set": {
             "var": "remote_port",
             "value": 0
+          }
+        },
+        {
+          "set": {
+            "var": "v6only",
+            "value": 0
+          }
+        }
+      ],
+      "requirements": [
+        "L4.UDP"
+      ]
+    },
+    {
+      "id": "UDP.SETOPT_UNBOUND",
+      "from": "UNBOUND",
+      "to": "UNBOUND",
+      "event": "app.setopt",
+      "guard": true,
+      "actions": [
+        {
+          "set": {
+            "var": "v6only",
+            "value": {
+              "op": "ite",
+              "args": [
+                {
+                  "op": "eq",
+                  "args": [
+                    {
+                      "event": "opt_id"
+                    },
+                    4
+                  ]
+                },
+                {
+                  "op": "ite",
+                  "args": [
+                    {
+                      "op": "ne",
+                      "args": [
+                        {
+                          "event": "opt_val"
+                        },
+                        0
+                      ]
+                    },
+                    1,
+                    0
+                  ]
+                },
+                {
+                  "var": "v6only"
+                }
+              ]
+            }
+          }
+        }
+      ],
+      "requirements": [
+        "L4.UDP"
+      ]
+    },
+    {
+      "id": "UDP.SETOPT_BOUND",
+      "from": "BOUND",
+      "to": "BOUND",
+      "event": "app.setopt",
+      "guard": true,
+      "actions": [
+        {
+          "set": {
+            "var": "v6only",
+            "value": {
+              "op": "ite",
+              "args": [
+                {
+                  "op": "eq",
+                  "args": [
+                    {
+                      "event": "opt_id"
+                    },
+                    4
+                  ]
+                },
+                {
+                  "op": "ite",
+                  "args": [
+                    {
+                      "op": "ne",
+                      "args": [
+                        {
+                          "event": "opt_val"
+                        },
+                        0
+                      ]
+                    },
+                    1,
+                    0
+                  ]
+                },
+                {
+                  "var": "v6only"
+                }
+              ]
+            }
+          }
+        }
+      ],
+      "requirements": [
+        "L4.UDP"
+      ]
+    },
+    {
+      "id": "UDP.SETOPT_CONNECTED",
+      "from": "CONNECTED",
+      "to": "CONNECTED",
+      "event": "app.setopt",
+      "guard": true,
+      "actions": [
+        {
+          "set": {
+            "var": "v6only",
+            "value": {
+              "op": "ite",
+              "args": [
+                {
+                  "op": "eq",
+                  "args": [
+                    {
+                      "event": "opt_id"
+                    },
+                    4
+                  ]
+                },
+                {
+                  "op": "ite",
+                  "args": [
+                    {
+                      "op": "ne",
+                      "args": [
+                        {
+                          "event": "opt_val"
+                        },
+                        0
+                      ]
+                    },
+                    1,
+                    0
+                  ]
+                },
+                {
+                  "var": "v6only"
+                }
+              ]
+            }
           }
         }
       ],
@@ -3169,19 +3342,47 @@
                 "op": "and",
                 "args": [
                   {
-                    "op": "ge",
+                    "op": "and",
                     "args": [
                       {
-                        "var": "local_port"
+                        "op": "and",
+                        "args": [
+                          {
+                            "op": "ge",
+                            "args": [
+                              {
+                                "var": "local_port"
+                              },
+                              0
+                            ]
+                          },
+                          {
+                            "op": "le",
+                            "args": [
+                              {
+                                "var": "local_port"
+                              },
+                              65535
+                            ]
+                          }
+                        ]
                       },
-                      0
+                      {
+                        "op": "ge",
+                        "args": [
+                          {
+                            "var": "remote_port"
+                          },
+                          0
+                        ]
+                      }
                     ]
                   },
                   {
                     "op": "le",
                     "args": [
                       {
-                        "var": "local_port"
+                        "var": "remote_port"
                       },
                       65535
                     ]
@@ -3192,7 +3393,7 @@
                 "op": "ge",
                 "args": [
                   {
-                    "var": "remote_port"
+                    "var": "v6only"
                   },
                   0
                 ]
@@ -3203,9 +3404,9 @@
             "op": "le",
             "args": [
               {
-                "var": "remote_port"
+                "var": "v6only"
               },
-              65535
+              1
             ]
           }
         ]

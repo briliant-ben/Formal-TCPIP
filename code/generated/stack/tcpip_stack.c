@@ -76,6 +76,13 @@ static void tcpip_stack_on_mod_emit(void *raw_ctx, int msg_id, const fsa_val_t *
 
 static int tcpip_stack_bytes_match(const uint8_t *a, uint16_t alen, fsa_slice_t b, int wild) {
     if (wild && alen == 0U) return 1;
+    if (wild) {
+        int all_zero = 1;
+        for (uint16_t k = 0U; k < alen; k++) {
+            if (a[k] != 0U) { all_zero = 0; break; }
+        }
+        if (all_zero && (wild == 2 || alen == b.len)) return 1;
+    }
     return alen == b.len && (alen == 0U || memcmp(a, b.ptr, alen) == 0);
 }
 
@@ -446,6 +453,24 @@ static void tcpip_stack_drain_bus(tcpip_stack_system_t *sys, int64_t now_ms) {
                                 }
                             }
                         }
+                        if (!matched) {
+                            {
+                                int target_slot = -1;
+                                for (int i = 0; i < TCPIP_STACK_CAP_UDP_ENDPOINT; i++) {
+                                    const fsa_udp_machine_t *cand = &sys->m_udp_endpoint[i];
+                                    if (!(cand->state == FSA_UDP_STATE_BOUND)) continue;
+                                    if (cand->v[0] != it->fields[3].i64) continue;
+                                    if (cand->v[2] != INT64_C(0)) continue;
+                                    if (!tcpip_stack_bytes_match(fsa_udp_bvar_cptr(cand, 0), cand->blen[0], it->fields[1].bytes, 2)) continue;
+                                    target_slot = i; break;
+                                }
+                                if (target_slot >= 0) {
+                                    fsa_val_t rargs[5] = { it->fields[0], it->fields[1], it->fields[2], it->fields[3], it->fields[4] };
+                                    (void)tcpip_stack_step_mod(sys, TCPIP_STACK_MOD_UDP_ENDPOINT, target_slot, now_ms, FSA_UDP_EV_UDP_RX, rargs, 5);
+                                    matched = 1;
+                                }
+                            }
+                        }
     #if TCPIP_STACK_ENABLE_DHCPV4_CLIENT
                         if (!matched) {
                             {
@@ -553,15 +578,15 @@ static void tcpip_stack_drain_bus(tcpip_stack_system_t *sys, int64_t now_ms) {
                                     target_slot = i; break;
                                 }
                                 if (target_slot >= 0) {
-                                    fsa_val_t rargs[21] = { it->fields[0], it->fields[1], it->fields[2], it->fields[3], it->fields[4], it->fields[5], it->fields[6], it->fields[7], it->fields[8], it->fields[9], it->fields[10], it->fields[11], it->fields[12], it->fields[13], it->fields[14], it->fields[15], it->fields[16], it->fields[17], it->fields[18], it->fields[19], it->fields[20] };
-                                    (void)tcpip_stack_step_mod(sys, TCPIP_STACK_MOD_TCP_CONNECTION, target_slot, now_ms, FSA_TCP_EV_NET_SEG, rargs, 21);
+                                    fsa_val_t rargs[27] = { it->fields[0], it->fields[1], it->fields[2], it->fields[3], it->fields[4], it->fields[5], it->fields[6], it->fields[7], it->fields[8], it->fields[9], it->fields[10], it->fields[11], it->fields[12], it->fields[13], it->fields[14], it->fields[15], it->fields[16], it->fields[17], it->fields[18], it->fields[19], it->fields[20], it->fields[21], it->fields[22], it->fields[23], it->fields[24], it->fields[25], it->fields[26] };
+                                    (void)tcpip_stack_step_mod(sys, TCPIP_STACK_MOD_TCP_CONNECTION, target_slot, now_ms, FSA_TCP_EV_NET_SEG, rargs, 27);
                                     matched = 1;
                                 }
                             }
                         }
                         if (!matched) {
                             {
-                                if (!((it->fields[7].i64 == 1) && (it->fields[9].i64 == 0) && (it->fields[8].i64 == 0))) goto rb6_L0;
+                                if (!((it->fields[7].i64 == 1) && (it->fields[10].i64 == 0) && (it->fields[8].i64 == 0))) goto rb6_L0;
                                 int target_slot = -1;
                                 for (int i = 0; i < TCPIP_STACK_CAP_TCP_CONNECTION; i++) {
                                     const fsa_tcp_machine_t *cand = &sys->m_tcp_connection[i];
@@ -572,8 +597,16 @@ static void tcpip_stack_drain_bus(tcpip_stack_system_t *sys, int64_t now_ms) {
                                 }
                                 if (target_slot >= 0) {
                                     int child = -1;
+                                    int64_t bk_max = sys->m_tcp_connection[target_slot].v[44];
+                                    int64_t bk_cur = 0;
                                     for (int i = 0; i < TCPIP_STACK_CAP_TCP_CONNECTION; i++) {
-                                        if (sys->m_tcp_connection[i].state == FSA_TCP_STATE_CLOSED) { child = i; break; }
+                                        const fsa_tcp_machine_t *bkc = &sys->m_tcp_connection[i];
+                                        if ((bkc->state == FSA_TCP_STATE_SYN_RCVD) && bkc->v[2] == (int64_t)target_slot) bk_cur++;
+                                    }
+                                    if (bk_cur < bk_max) {
+                                        for (int i = 0; i < TCPIP_STACK_CAP_TCP_CONNECTION; i++) {
+                                            if (sys->m_tcp_connection[i].state == FSA_TCP_STATE_CLOSED) { child = i; break; }
+                                        }
                                     }
                                     if (child >= 0) {
                                         fsa_tcp_init(&sys->m_tcp_connection[child]);
@@ -582,6 +615,13 @@ static void tcpip_stack_drain_bus(tcpip_stack_system_t *sys, int64_t now_ms) {
                                             memcpy(fsa_tcp_bvar_ptr(&sys->m_tcp_connection[child], 0), fsa_tcp_bvar_cptr(&sys->m_tcp_connection[target_slot], 0), sys->m_tcp_connection[child].blen[0]);
                                         }
                                         sys->m_tcp_connection[child].v[0] = sys->m_tcp_connection[target_slot].v[0];
+                                        sys->m_tcp_connection[child].v[42] = sys->m_tcp_connection[target_slot].v[42];
+                                        sys->m_tcp_connection[child].v[45] = sys->m_tcp_connection[target_slot].v[45];
+                                        sys->m_tcp_connection[child].v[44] = sys->m_tcp_connection[target_slot].v[44];
+                                        sys->m_tcp_connection[child].v[37] = sys->m_tcp_connection[target_slot].v[37];
+                                        sys->m_tcp_connection[child].v[38] = sys->m_tcp_connection[target_slot].v[38];
+                                        sys->m_tcp_connection[child].v[39] = sys->m_tcp_connection[target_slot].v[39];
+                                        sys->m_tcp_connection[child].v[40] = sys->m_tcp_connection[target_slot].v[40];
                                         sys->m_tcp_connection[child].v[2] = (int64_t)target_slot;
                                         target_slot = child;
                                     } else {
@@ -590,8 +630,8 @@ static void tcpip_stack_drain_bus(tcpip_stack_system_t *sys, int64_t now_ms) {
                                     }
                                 }
                                 if (target_slot >= 0) {
-                                    fsa_val_t rargs[21] = { it->fields[0], it->fields[1], it->fields[2], it->fields[3], it->fields[4], it->fields[5], it->fields[6], it->fields[7], it->fields[8], it->fields[9], it->fields[10], it->fields[11], it->fields[12], it->fields[13], it->fields[14], it->fields[15], it->fields[16], it->fields[17], it->fields[18], it->fields[19], it->fields[20] };
-                                    (void)tcpip_stack_step_mod(sys, TCPIP_STACK_MOD_TCP_CONNECTION, target_slot, now_ms, FSA_TCP_EV_NET_LISTEN_SYN, rargs, 21);
+                                    fsa_val_t rargs[27] = { it->fields[0], it->fields[1], it->fields[2], it->fields[3], it->fields[4], it->fields[5], it->fields[6], it->fields[7], it->fields[8], it->fields[9], it->fields[10], it->fields[11], it->fields[12], it->fields[13], it->fields[14], it->fields[15], it->fields[16], it->fields[17], it->fields[18], it->fields[19], it->fields[20], it->fields[21], it->fields[22], it->fields[23], it->fields[24], it->fields[25], it->fields[26] };
+                                    (void)tcpip_stack_step_mod(sys, TCPIP_STACK_MOD_TCP_CONNECTION, target_slot, now_ms, FSA_TCP_EV_NET_LISTEN_SYN, rargs, 27);
                                     matched = 1;
                                 }
                             rb6_L0: (void)0;
@@ -599,10 +639,64 @@ static void tcpip_stack_drain_bus(tcpip_stack_system_t *sys, int64_t now_ms) {
                         }
                         if (!matched) {
                             {
-                                if (!((it->fields[8].i64 == 0))) goto rb6_L1;
-                                fsa_val_t rargs[8] = { it->fields[0], it->fields[1], it->fields[2], it->fields[3], it->fields[4], it->fields[5], it->fields[9], fsa_val_int(INT64_C(1)) };
-                                (void)tcpip_stack_step_mod(sys, TCPIP_STACK_MOD_ETH_IPV4_ICMP, (int)(0), now_ms, FSA_ETH_IP_EV_L3_SEND_TCP_RST, rargs, 8);
+                                if (!((it->fields[7].i64 == 1) && (it->fields[10].i64 == 0) && (it->fields[8].i64 == 0))) goto rb6_L1;
+                                int target_slot = -1;
+                                for (int i = 0; i < TCPIP_STACK_CAP_TCP_CONNECTION; i++) {
+                                    const fsa_tcp_machine_t *cand = &sys->m_tcp_connection[i];
+                                    if (!(cand->state == FSA_TCP_STATE_LISTEN)) continue;
+                                    if (cand->v[0] != it->fields[3].i64) continue;
+                                    if (cand->v[45] != INT64_C(0)) continue;
+                                    if (!tcpip_stack_bytes_match(fsa_tcp_bvar_cptr(cand, 0), cand->blen[0], it->fields[1].bytes, 2)) continue;
+                                    target_slot = i; break;
+                                }
+                                if (target_slot >= 0) {
+                                    int child = -1;
+                                    int64_t bk_max = sys->m_tcp_connection[target_slot].v[44];
+                                    int64_t bk_cur = 0;
+                                    for (int i = 0; i < TCPIP_STACK_CAP_TCP_CONNECTION; i++) {
+                                        const fsa_tcp_machine_t *bkc = &sys->m_tcp_connection[i];
+                                        if ((bkc->state == FSA_TCP_STATE_SYN_RCVD) && bkc->v[2] == (int64_t)target_slot) bk_cur++;
+                                    }
+                                    if (bk_cur < bk_max) {
+                                        for (int i = 0; i < TCPIP_STACK_CAP_TCP_CONNECTION; i++) {
+                                            if (sys->m_tcp_connection[i].state == FSA_TCP_STATE_CLOSED) { child = i; break; }
+                                        }
+                                    }
+                                    if (child >= 0) {
+                                        fsa_tcp_init(&sys->m_tcp_connection[child]);
+                                        sys->m_tcp_connection[child].blen[0] = sys->m_tcp_connection[target_slot].blen[0];
+                                        if (sys->m_tcp_connection[child].blen[0] > 0U) {
+                                            memcpy(fsa_tcp_bvar_ptr(&sys->m_tcp_connection[child], 0), fsa_tcp_bvar_cptr(&sys->m_tcp_connection[target_slot], 0), sys->m_tcp_connection[child].blen[0]);
+                                        }
+                                        sys->m_tcp_connection[child].v[0] = sys->m_tcp_connection[target_slot].v[0];
+                                        sys->m_tcp_connection[child].v[42] = sys->m_tcp_connection[target_slot].v[42];
+                                        sys->m_tcp_connection[child].v[45] = sys->m_tcp_connection[target_slot].v[45];
+                                        sys->m_tcp_connection[child].v[44] = sys->m_tcp_connection[target_slot].v[44];
+                                        sys->m_tcp_connection[child].v[37] = sys->m_tcp_connection[target_slot].v[37];
+                                        sys->m_tcp_connection[child].v[38] = sys->m_tcp_connection[target_slot].v[38];
+                                        sys->m_tcp_connection[child].v[39] = sys->m_tcp_connection[target_slot].v[39];
+                                        sys->m_tcp_connection[child].v[40] = sys->m_tcp_connection[target_slot].v[40];
+                                        sys->m_tcp_connection[child].v[2] = (int64_t)target_slot;
+                                        target_slot = child;
+                                    } else {
+                                        target_slot = -1;
+                                        matched = 1;
+                                    }
+                                }
+                                if (target_slot >= 0) {
+                                    fsa_val_t rargs[27] = { it->fields[0], it->fields[1], it->fields[2], it->fields[3], it->fields[4], it->fields[5], it->fields[6], it->fields[7], it->fields[8], it->fields[9], it->fields[10], it->fields[11], it->fields[12], it->fields[13], it->fields[14], it->fields[15], it->fields[16], it->fields[17], it->fields[18], it->fields[19], it->fields[20], it->fields[21], it->fields[22], it->fields[23], it->fields[24], it->fields[25], it->fields[26] };
+                                    (void)tcpip_stack_step_mod(sys, TCPIP_STACK_MOD_TCP_CONNECTION, target_slot, now_ms, FSA_TCP_EV_NET_LISTEN_SYN, rargs, 27);
+                                    matched = 1;
+                                }
                             rb6_L1: (void)0;
+                            }
+                        }
+                        if (!matched) {
+                            {
+                                if (!((it->fields[8].i64 == 0))) goto rb6_L2;
+                                fsa_val_t rargs[8] = { it->fields[0], it->fields[1], it->fields[2], it->fields[3], it->fields[4], it->fields[5], it->fields[10], fsa_val_int(INT64_C(1)) };
+                                (void)tcpip_stack_step_mod(sys, TCPIP_STACK_MOD_ETH_IPV4_ICMP, (int)(0), now_ms, FSA_ETH_IP_EV_L3_SEND_TCP_RST, rargs, 8);
+                            rb6_L2: (void)0;
                             }
                         }
                     }
@@ -729,6 +823,24 @@ static void tcpip_stack_drain_bus(tcpip_stack_system_t *sys, int64_t now_ms) {
                                 }
                             }
                         }
+                        if (!matched) {
+                            {
+                                int target_slot = -1;
+                                for (int i = 0; i < TCPIP_STACK_CAP_UDP_ENDPOINT; i++) {
+                                    const fsa_udp_machine_t *cand = &sys->m_udp_endpoint[i];
+                                    if (!(cand->state == FSA_UDP_STATE_BOUND)) continue;
+                                    if (cand->v[0] != it->fields[3].i64) continue;
+                                    if (cand->v[2] != INT64_C(0)) continue;
+                                    if (!tcpip_stack_bytes_match(fsa_udp_bvar_cptr(cand, 0), cand->blen[0], it->fields[1].bytes, 2)) continue;
+                                    target_slot = i; break;
+                                }
+                                if (target_slot >= 0) {
+                                    fsa_val_t rargs[5] = { it->fields[0], it->fields[1], it->fields[2], it->fields[3], it->fields[4] };
+                                    (void)tcpip_stack_step_mod(sys, TCPIP_STACK_MOD_UDP_ENDPOINT, target_slot, now_ms, FSA_UDP_EV_UDP_RX, rargs, 5);
+                                    matched = 1;
+                                }
+                            }
+                        }
     #if TCPIP_STACK_ENABLE_DNS_RESOLVER
                         if (!matched) {
                             {
@@ -775,15 +887,15 @@ static void tcpip_stack_drain_bus(tcpip_stack_system_t *sys, int64_t now_ms) {
                                     target_slot = i; break;
                                 }
                                 if (target_slot >= 0) {
-                                    fsa_val_t rargs[21] = { it->fields[0], it->fields[1], it->fields[2], it->fields[3], it->fields[4], it->fields[5], it->fields[6], it->fields[7], it->fields[8], it->fields[9], it->fields[10], it->fields[11], it->fields[12], it->fields[13], it->fields[14], it->fields[15], it->fields[16], it->fields[17], it->fields[18], it->fields[19], it->fields[20] };
-                                    (void)tcpip_stack_step_mod(sys, TCPIP_STACK_MOD_TCP_CONNECTION, target_slot, now_ms, FSA_TCP_EV_NET_SEG, rargs, 21);
+                                    fsa_val_t rargs[27] = { it->fields[0], it->fields[1], it->fields[2], it->fields[3], it->fields[4], it->fields[5], it->fields[6], it->fields[7], it->fields[8], it->fields[9], it->fields[10], it->fields[11], it->fields[12], it->fields[13], it->fields[14], it->fields[15], it->fields[16], it->fields[17], it->fields[18], it->fields[19], it->fields[20], it->fields[21], it->fields[22], it->fields[23], it->fields[24], it->fields[25], it->fields[26] };
+                                    (void)tcpip_stack_step_mod(sys, TCPIP_STACK_MOD_TCP_CONNECTION, target_slot, now_ms, FSA_TCP_EV_NET_SEG, rargs, 27);
                                     matched = 1;
                                 }
                             }
                         }
                         if (!matched) {
                             {
-                                if (!((it->fields[7].i64 == 1) && (it->fields[9].i64 == 0) && (it->fields[8].i64 == 0))) goto rb12_L0;
+                                if (!((it->fields[7].i64 == 1) && (it->fields[10].i64 == 0) && (it->fields[8].i64 == 0))) goto rb12_L0;
                                 int target_slot = -1;
                                 for (int i = 0; i < TCPIP_STACK_CAP_TCP_CONNECTION; i++) {
                                     const fsa_tcp_machine_t *cand = &sys->m_tcp_connection[i];
@@ -794,8 +906,16 @@ static void tcpip_stack_drain_bus(tcpip_stack_system_t *sys, int64_t now_ms) {
                                 }
                                 if (target_slot >= 0) {
                                     int child = -1;
+                                    int64_t bk_max = sys->m_tcp_connection[target_slot].v[44];
+                                    int64_t bk_cur = 0;
                                     for (int i = 0; i < TCPIP_STACK_CAP_TCP_CONNECTION; i++) {
-                                        if (sys->m_tcp_connection[i].state == FSA_TCP_STATE_CLOSED) { child = i; break; }
+                                        const fsa_tcp_machine_t *bkc = &sys->m_tcp_connection[i];
+                                        if ((bkc->state == FSA_TCP_STATE_SYN_RCVD) && bkc->v[2] == (int64_t)target_slot) bk_cur++;
+                                    }
+                                    if (bk_cur < bk_max) {
+                                        for (int i = 0; i < TCPIP_STACK_CAP_TCP_CONNECTION; i++) {
+                                            if (sys->m_tcp_connection[i].state == FSA_TCP_STATE_CLOSED) { child = i; break; }
+                                        }
                                     }
                                     if (child >= 0) {
                                         fsa_tcp_init(&sys->m_tcp_connection[child]);
@@ -804,6 +924,13 @@ static void tcpip_stack_drain_bus(tcpip_stack_system_t *sys, int64_t now_ms) {
                                             memcpy(fsa_tcp_bvar_ptr(&sys->m_tcp_connection[child], 0), fsa_tcp_bvar_cptr(&sys->m_tcp_connection[target_slot], 0), sys->m_tcp_connection[child].blen[0]);
                                         }
                                         sys->m_tcp_connection[child].v[0] = sys->m_tcp_connection[target_slot].v[0];
+                                        sys->m_tcp_connection[child].v[42] = sys->m_tcp_connection[target_slot].v[42];
+                                        sys->m_tcp_connection[child].v[45] = sys->m_tcp_connection[target_slot].v[45];
+                                        sys->m_tcp_connection[child].v[44] = sys->m_tcp_connection[target_slot].v[44];
+                                        sys->m_tcp_connection[child].v[37] = sys->m_tcp_connection[target_slot].v[37];
+                                        sys->m_tcp_connection[child].v[38] = sys->m_tcp_connection[target_slot].v[38];
+                                        sys->m_tcp_connection[child].v[39] = sys->m_tcp_connection[target_slot].v[39];
+                                        sys->m_tcp_connection[child].v[40] = sys->m_tcp_connection[target_slot].v[40];
                                         sys->m_tcp_connection[child].v[2] = (int64_t)target_slot;
                                         target_slot = child;
                                     } else {
@@ -812,8 +939,8 @@ static void tcpip_stack_drain_bus(tcpip_stack_system_t *sys, int64_t now_ms) {
                                     }
                                 }
                                 if (target_slot >= 0) {
-                                    fsa_val_t rargs[21] = { it->fields[0], it->fields[1], it->fields[2], it->fields[3], it->fields[4], it->fields[5], it->fields[6], it->fields[7], it->fields[8], it->fields[9], it->fields[10], it->fields[11], it->fields[12], it->fields[13], it->fields[14], it->fields[15], it->fields[16], it->fields[17], it->fields[18], it->fields[19], it->fields[20] };
-                                    (void)tcpip_stack_step_mod(sys, TCPIP_STACK_MOD_TCP_CONNECTION, target_slot, now_ms, FSA_TCP_EV_NET_LISTEN_SYN, rargs, 21);
+                                    fsa_val_t rargs[27] = { it->fields[0], it->fields[1], it->fields[2], it->fields[3], it->fields[4], it->fields[5], it->fields[6], it->fields[7], it->fields[8], it->fields[9], it->fields[10], it->fields[11], it->fields[12], it->fields[13], it->fields[14], it->fields[15], it->fields[16], it->fields[17], it->fields[18], it->fields[19], it->fields[20], it->fields[21], it->fields[22], it->fields[23], it->fields[24], it->fields[25], it->fields[26] };
+                                    (void)tcpip_stack_step_mod(sys, TCPIP_STACK_MOD_TCP_CONNECTION, target_slot, now_ms, FSA_TCP_EV_NET_LISTEN_SYN, rargs, 27);
                                     matched = 1;
                                 }
                             rb12_L0: (void)0;
@@ -823,7 +950,7 @@ static void tcpip_stack_drain_bus(tcpip_stack_system_t *sys, int64_t now_ms) {
     #if TCPIP_STACK_ENABLE_IPV6_ICMPV6
                             {
                                 if (!((it->fields[8].i64 == 0))) goto rb12_L1;
-                                fsa_val_t rargs[8] = { it->fields[0], it->fields[1], it->fields[2], it->fields[3], it->fields[4], it->fields[5], it->fields[9], fsa_val_int(INT64_C(1)) };
+                                fsa_val_t rargs[8] = { it->fields[0], it->fields[1], it->fields[2], it->fields[3], it->fields[4], it->fields[5], it->fields[10], fsa_val_int(INT64_C(1)) };
                                 (void)tcpip_stack_step_mod(sys, TCPIP_STACK_MOD_IPV6_ICMPV6, (int)(0), now_ms, FSA_IP6_EV_L3_SEND_TCP6_RST, rargs, 8);
                             rb12_L1: (void)0;
                             }

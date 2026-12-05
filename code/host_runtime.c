@@ -1119,6 +1119,17 @@ int fsa_host_udp_recv(fsa_host_stack_t *st, int slot, fsa_host_udp_dgram_t *out,
     return rc;
 }
 
+int fsa_host_udp_setopt(fsa_host_stack_t *st, int64_t now_ms, int slot, int opt_id, int64_t opt_val) {
+    int rc;
+    if (!st || slot < 0 || slot >= TCPIP_STACK_CAP_UDP_ENDPOINT) return -1;
+    host_lock(st);
+    now_ms = resolve_now_ms(st, now_ms);
+    rc = tcpip_stack_udp_setopt(&st->sys, now_ms, slot, (int64_t)opt_id, opt_val);
+    flush_tx_locked(st, now_ms);
+    host_unlock(st);
+    return rc;
+}
+
 int fsa_host_udp_close(fsa_host_stack_t *st, int64_t now_ms, int slot) {
     int rc;
     if (!st || slot < 0 || slot >= TCPIP_STACK_CAP_UDP_ENDPOINT) return -1;
@@ -1389,6 +1400,17 @@ int fsa_host_tcp_abort(fsa_host_stack_t *st, int64_t now_ms, int slot) {
     rc = tcpip_stack_tcp_abort(&st->sys, now_ms, slot);
     st->tcp_slots[slot].closed = 1;
     st->tcp_slots[slot].connected = 0;
+    flush_tx_locked(st, now_ms);
+    host_unlock(st);
+    return rc;
+}
+
+int fsa_host_tcp_setopt(fsa_host_stack_t *st, int64_t now_ms, int slot, int opt_id, int64_t opt_val) {
+    int rc;
+    if (!st || slot < 0 || slot >= TCPIP_STACK_CAP_TCP_CONNECTION) return -1;
+    host_lock(st);
+    now_ms = resolve_now_ms(st, now_ms);
+    rc = tcpip_stack_tcp_setopt(&st->sys, now_ms, slot, (int64_t)opt_id, opt_val);
     flush_tx_locked(st, now_ms);
     host_unlock(st);
     return rc;

@@ -198,10 +198,21 @@ def verify_composition(system_path: Path = SYSTEM_JSON) -> dict[str, Any]:
         tvars = tmod.get("variables", {})
         for mv in attempt.get("match_vars", []):
             vn = mv.get("var")
-            sf = mv.get("from_field")
             if vn not in tvars:
                 errors.append(f"route {src_key}: match_var {vn!r} missing from {tname}.variables")
                 continue
+            if "from_field" not in mv:
+                vt = tvars[vn].get("type")
+                if "int" in mv:
+                    if vt != "int" or isinstance(mv["int"], bool) or not isinstance(mv["int"], int):
+                        errors.append(f"route {src_key}: const int match_var {vn} incompatible with {vt}")
+                elif "bool" in mv:
+                    if vt != "bool" or not isinstance(mv["bool"], bool):
+                        errors.append(f"route {src_key}: const bool match_var {vn} incompatible with {vt}")
+                else:
+                    errors.append(f"route {src_key}: match_var {vn} missing from_field or int/bool")
+                continue
+            sf = mv.get("from_field")
             if sf not in sfields:
                 errors.append(f"route {src_key}: match_var {vn} references missing field {sf!r}")
                 continue
@@ -209,6 +220,20 @@ def verify_composition(system_path: Path = SYSTEM_JSON) -> dict[str, Any]:
                 errors.append(
                     f"route {src_key}: match_var {vn} type {tvars[vn].get('type')} != {sf} type {sfields[sf]}"
                 )
+
+        bk_var = attempt.get("backlog_var")
+        if bk_var is not None:
+            if bk_var not in tvars or tvars[bk_var].get("type") != "int":
+                errors.append(f"route {src_key}: backlog_var {bk_var!r} missing or non-int in {tname}")
+            pv = attempt.get("parent_slot_var")
+            if not pv or pv not in tvars:
+                errors.append(f"route {src_key}: backlog_var requires valid parent_slot_var in {tname}")
+            bk_states = attempt.get("backlog_states", [])
+            if not bk_states:
+                errors.append(f"route {src_key}: backlog_var requires non-empty backlog_states")
+            for bst in bk_states:
+                if bst not in tmod.get("states", []):
+                    errors.append(f"route {src_key}: unknown backlog_states entry {bst!r} in {tname}")
 
         adj.setdefault(f"msg:{src_key}", set()).add(f"ev:{tname}.{ev_name}")
 

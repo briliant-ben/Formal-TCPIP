@@ -19,13 +19,13 @@
 #define FSA_UDP_STEP_SCRATCH_BYTES 8192U
 #endif
 #define FSA_UDP_NUM_STATES 3
-#define FSA_UDP_NUM_SCALAR_VARS 2
+#define FSA_UDP_NUM_SCALAR_VARS 3
 #define FSA_UDP_NUM_BYTE_VARS 2
-#define FSA_UDP_NUM_EVENTS 6
+#define FSA_UDP_NUM_EVENTS 7
 #define FSA_UDP_NUM_TIMERS 0
 #define FSA_UDP_NUM_MESSAGES 2
 #define FSA_UDP_NUM_STRINGS 0
-#define FSA_UDP_NUM_RULES 10
+#define FSA_UDP_NUM_RULES 13
 
 #ifndef FSA_UDP_CHECK_CONFLICTS
 #ifdef FSA_STRICT
@@ -63,8 +63,9 @@ enum {
     FSA_UDP_EV_APP_CONNECT = 1,
     FSA_UDP_EV_APP_SENDTO = 2,
     FSA_UDP_EV_APP_SEND = 3,
-    FSA_UDP_EV_APP_CLOSE = 4,
-    FSA_UDP_EV_UDP_RX = 5,
+    FSA_UDP_EV_APP_SETOPT = 4,
+    FSA_UDP_EV_APP_CLOSE = 5,
+    FSA_UDP_EV_UDP_RX = 6,
 };
 
 /* Messages */
@@ -77,6 +78,7 @@ enum {
 enum {
     FSA_UDP_SVAR_LOCAL_PORT = 0,
     FSA_UDP_SVAR_REMOTE_PORT = 1,
+    FSA_UDP_SVAR_V6ONLY = 2,
 };
 
 /* Byte variables */
@@ -98,7 +100,7 @@ enum {
 typedef struct fsa_udp_machine {
     int state;
     int64_t now_ms;
-    int64_t v[2];
+    int64_t v[3];
     uint16_t blen[2];
     uint8_t bpool[FSA_UDP_BYTE_POOL_BYTES];
 } fsa_udp_machine_t;

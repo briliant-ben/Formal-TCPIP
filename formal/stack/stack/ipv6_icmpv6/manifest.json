@@ -1,7 +1,7 @@
 {
   "schema": "fsa-lean-timed-proof-manifest-v1",
   "model": {
-    "ipv6_icmpv6.json": "9d60a41c4088786164f404c3245cd45641c1959162d8781914c80422b4e9fe83"
+    "ipv6_icmpv6.json": "4f006df2e062a014dd5d92d33b5c9d05b7b0de712ddcb2004b5bb0b70193515a"
   },
   "modules": [
     {

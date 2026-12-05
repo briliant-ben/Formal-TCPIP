@@ -12,7 +12,7 @@
 #ifndef TCPIP_STACK_BUS_QUEUE_CAP
 #define TCPIP_STACK_BUS_QUEUE_CAP 32
 #endif
-#define TCPIP_STACK_BUS_MAX_FIELDS 21
+#define TCPIP_STACK_BUS_MAX_FIELDS 27
 #ifndef TCPIP_STACK_SHARED_ARENA_CAP
 #define TCPIP_STACK_SHARED_ARENA_CAP 40960U
 #endif
@@ -700,6 +700,10 @@ static inline int tcpip_stack_udp_send(tcpip_stack_system_t *sys, int64_t now_ms
 static inline int tcpip_stack_udp_close(tcpip_stack_system_t *sys, int64_t now_ms, int slot) {
     return tcpip_stack_run_ep(sys, now_ms, 2, TCPIP_STACK_MOD_UDP_ENDPOINT, slot, FSA_UDP_EV_APP_CLOSE, NULL, 0);
 }
+static inline int tcpip_stack_udp_setopt(tcpip_stack_system_t *sys, int64_t now_ms, int slot, int64_t opt_id, int64_t opt_val) {
+    fsa_val_t args[2] = { fsa_val_int(opt_id), fsa_val_int(opt_val) };
+    return tcpip_stack_run_ep(sys, now_ms, 2, TCPIP_STACK_MOD_UDP_ENDPOINT, slot, FSA_UDP_EV_APP_SETOPT, args, 2);
+}
 static inline int tcpip_stack_tcp_listen(tcpip_stack_system_t *sys, int64_t now_ms, int slot, const uint8_t *local_ip_ptr, uint16_t local_ip_len, int64_t local_port) {
     fsa_val_t args[2] = { fsa_val_bytes(local_ip_ptr, local_ip_len), fsa_val_int(local_port) };
     return tcpip_stack_run_ep(sys, now_ms, 2, TCPIP_STACK_MOD_TCP_CONNECTION, slot, FSA_TCP_EV_APP_LISTEN, args, 2);
@@ -724,6 +728,10 @@ static inline int tcpip_stack_tcp_close(tcpip_stack_system_t *sys, int64_t now_m
 }
 static inline int tcpip_stack_tcp_abort(tcpip_stack_system_t *sys, int64_t now_ms, int slot) {
     return tcpip_stack_run_ep(sys, now_ms, 2, TCPIP_STACK_MOD_TCP_CONNECTION, slot, FSA_TCP_EV_APP_ABORT, NULL, 0);
+}
+static inline int tcpip_stack_tcp_setopt(tcpip_stack_system_t *sys, int64_t now_ms, int slot, int64_t opt_id, int64_t opt_val) {
+    fsa_val_t args[2] = { fsa_val_int(opt_id), fsa_val_int(opt_val) };
+    return tcpip_stack_run_ep(sys, now_ms, 2, TCPIP_STACK_MOD_TCP_CONNECTION, slot, FSA_TCP_EV_APP_SETOPT, args, 2);
 }
 static inline int tcpip_stack_dhcp_start(tcpip_stack_system_t *sys, int64_t now_ms, const uint8_t *mac_ptr, uint16_t mac_len, int64_t xid) {
 #if TCPIP_STACK_ENABLE_DHCPV4_CLIENT

@@ -205,14 +205,15 @@ int main(void) {
     uint32_t peer_seq = UINT32_C(0x20001000);
     fill_tcp_rx(pkt, peer_ip, dut_ip, peer_seq, 0U, 0x02U, NULL, 0U);
     CHECK(tcpip_stack_rx_frame(&g_sys, 160, pkt, 54U) == FSA_OK, 14U);
-    CHECK(g_tcp_accepted == 1 && g_tcp_child >= 0 && g_tx_count == 4U && (g_last_tx[34 + 13] & 0x12U) == 0x12U,
+    CHECK(g_tcp_accepted == 0 && g_tx_count == 4U && (g_last_tx[34 + 13] & 0x12U) == 0x12U,
           15U);
     uint32_t dut_iss = rd_be32(g_last_tx + 38);
     peer_seq += 1U;
 
-    /* Peer completes 3-way handshake with pure ACK (SYN_RCVD -> ESTABLISHED). */
+    /* Peer completes 3-way handshake with pure ACK (SYN_RCVD -> ESTABLISHED), emitting accepted. */
     fill_tcp_rx(pkt, peer_ip, dut_ip, peer_seq, dut_iss + 1U, 0x10U, NULL, 0U);
     CHECK(tcpip_stack_rx_frame(&g_sys, 165, pkt, 54U) == FSA_OK, 16U);
+    CHECK(g_tcp_accepted == 1 && g_tcp_child >= 0, 16U);
 
     /* Peer sends PSH+ACK + "tcpCM3!" */
     static const uint8_t tcp_rx_msg[7] = {'t', 'c', 'p', 'C', 'M', '3', '!'};

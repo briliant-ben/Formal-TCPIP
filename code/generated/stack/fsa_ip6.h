@@ -19,7 +19,7 @@
 #define FSA_IP6_STEP_SCRATCH_BYTES 24576U
 #endif
 #define FSA_IP6_NUM_STATES 1
-#define FSA_IP6_NUM_SCALAR_VARS 29
+#define FSA_IP6_NUM_SCALAR_VARS 34
 #define FSA_IP6_NUM_BYTE_VARS 16
 #define FSA_IP6_NUM_EVENTS 12
 #define FSA_IP6_NUM_TIMERS 2
@@ -112,13 +112,18 @@ enum {
     FSA_IP6_SVAR_TO_WS = 19,
     FSA_IP6_SVAR_TO_SACK_OK = 20,
     FSA_IP6_SVAR_TO_HAS_SACK = 21,
-    FSA_IP6_SVAR_TO_SACK_L = 22,
-    FSA_IP6_SVAR_TO_SACK_R = 23,
-    FSA_IP6_SVAR_TO_HAS_TS = 24,
-    FSA_IP6_SVAR_TO_TSVAL = 25,
-    FSA_IP6_SVAR_TO_TSECR = 26,
-    FSA_IP6_SVAR_TO_K = 27,
-    FSA_IP6_SVAR_TO_L = 28,
+    FSA_IP6_SVAR_TO_SACK_CNT = 22,
+    FSA_IP6_SVAR_TO_SACK_L = 23,
+    FSA_IP6_SVAR_TO_SACK_R = 24,
+    FSA_IP6_SVAR_TO_SACK2_L = 25,
+    FSA_IP6_SVAR_TO_SACK2_R = 26,
+    FSA_IP6_SVAR_TO_SACK3_L = 27,
+    FSA_IP6_SVAR_TO_SACK3_R = 28,
+    FSA_IP6_SVAR_TO_HAS_TS = 29,
+    FSA_IP6_SVAR_TO_TSVAL = 30,
+    FSA_IP6_SVAR_TO_TSECR = 31,
+    FSA_IP6_SVAR_TO_K = 32,
+    FSA_IP6_SVAR_TO_L = 33,
 };
 
 /* Byte variables */
@@ -210,7 +215,7 @@ enum {
 typedef struct fsa_ip6_machine {
     int state;
     int64_t now_ms;
-    int64_t v[29];
+    int64_t v[34];
     uint16_t blen[16];
     uint8_t bpool[FSA_IP6_BYTE_POOL_BYTES];
     int64_t due[2];

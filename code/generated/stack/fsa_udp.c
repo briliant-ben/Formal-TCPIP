@@ -10,13 +10,14 @@ const char *fsa_udp_string_literal(int64_t str_id) {
 }
 #endif
 
-static const uint8_t fsa_udp_event_origin[6] = { 0U, 0U, 0U, 0U, 0U, 0U };
-static const int fsa_udp_event_nfields[6] = { 2, 2, 4, 2, 0, 5 };
-static const uint8_t fsa_udp_event_kinds[6][5] = {
+static const uint8_t fsa_udp_event_origin[7] = { 0U, 0U, 0U, 0U, 0U, 0U, 0U };
+static const int fsa_udp_event_nfields[7] = { 2, 2, 4, 2, 2, 0, 5 };
+static const uint8_t fsa_udp_event_kinds[7][5] = {
     { 3, 0 },
     { 3, 0 },
     { 3, 3, 0, 3 },
     { 3, 3 },
+    { 0, 0 },
     { 0 },
     { 3, 3, 0, 0, 3 },
 };
@@ -35,7 +36,7 @@ static fsa_slice_t fsa_udp_expr_2(const fsa_udp_machine_t *m, const fsa_val_t *e
     (void)m; (void)ev; (void)rt;
     return fsa_rt_slice(rt, ev[0].bytes, INT64_C(0), INT64_C(16));
 }
-static int64_t fsa_udp_expr_11(const fsa_udp_machine_t *m, const fsa_val_t *ev, const fsa_rt_ctx_t *rt) {
+static int64_t fsa_udp_expr_12(const fsa_udp_machine_t *m, const fsa_val_t *ev, const fsa_rt_ctx_t *rt) {
     (void)m; (void)ev; (void)rt;
     return ((((int64_t)(ev[0].bytes).len) == INT64_C(4)) || (((int64_t)(ev[0].bytes).len) == INT64_C(16)));
 }
@@ -46,7 +47,7 @@ static int fsa_udp_check_inv_err(const fsa_udp_machine_t *m, const fsa_rt_ctx_t 
     (void)m; (void)ev; (void)rt;
     if (!(((((int64_t)(fsa_udp_bvar(m, 0)).len) <= INT64_C(16)) && (((int64_t)(fsa_udp_bvar(m, 1)).len) <= INT64_C(16))))) { if (!*rt->err) *rt->err = FSA_ERR_INVARIANT; return 0; }
     if (*rt->err) return 0;
-    if (!(((((m->v[0] >= INT64_C(0)) && (m->v[0] <= INT64_C(65535))) && (m->v[1] >= INT64_C(0))) && (m->v[1] <= INT64_C(65535))))) { if (!*rt->err) *rt->err = FSA_ERR_INVARIANT; return 0; }
+    if (!(((((((m->v[0] >= INT64_C(0)) && (m->v[0] <= INT64_C(65535))) && (m->v[1] >= INT64_C(0))) && (m->v[1] <= INT64_C(65535))) && (m->v[2] >= INT64_C(0))) && (m->v[2] <= INT64_C(1))))) { if (!*rt->err) *rt->err = FSA_ERR_INVARIANT; return 0; }
     if (*rt->err) return 0;
     return *rt->err == FSA_OK;
 }
@@ -73,6 +74,7 @@ int fsa_udp_init(fsa_udp_machine_t *m) {
     m->state = 0;
     m->v[0] = INT64_C(0);
     m->v[1] = INT64_C(0);
+    m->v[2] = INT64_C(0);
     if (err) return -err;
 #if FSA_UDP_CHECK_INVARIANTS || !defined(FSA_SYSTEM_MODULE)
     return fsa_udp_check_invariants(m);
@@ -140,10 +142,10 @@ static void fsa_udp_etmpl_0(const fsa_udp_machine_t *m, const fsa_val_t *ev, fsa
 static int fsa_udp_eval_guard(const fsa_udp_machine_t *m, const fsa_val_t *ev, int gidx, const fsa_rt_ctx_t *rt) {
     (void)m; (void)ev; (void)rt;
     switch (gidx) {
-        case 0: return (((((((int64_t)(ev[0].bytes).len) == INT64_C(0)) || fsa_udp_expr_11(m, ev, rt)) && (ev[1].i64 >= INT64_C(1))) && (ev[1].i64 <= INT64_C(65535)))) != 0;
-        case 1: return (((fsa_udp_expr_11(m, ev, rt) && (ev[1].i64 >= INT64_C(1))) && (ev[1].i64 <= INT64_C(65535)))) != 0;
-        case 2: return (((fsa_udp_expr_11(m, ev, rt) && (((int64_t)(ev[0].bytes).len) == ((int64_t)(ev[1].bytes).len))) && (ev[2].i64 >= INT64_C(1)))) != 0;
-        case 3: return ((fsa_udp_expr_11(m, ev, rt) && (((int64_t)(ev[0].bytes).len) == ((int64_t)(fsa_udp_bvar(m, 1)).len)))) != 0;
+        case 0: return (((((((int64_t)(ev[0].bytes).len) == INT64_C(0)) || fsa_udp_expr_12(m, ev, rt)) && (ev[1].i64 >= INT64_C(1))) && (ev[1].i64 <= INT64_C(65535)))) != 0;
+        case 1: return (((fsa_udp_expr_12(m, ev, rt) && (ev[1].i64 >= INT64_C(1))) && (ev[1].i64 <= INT64_C(65535)))) != 0;
+        case 2: return (((fsa_udp_expr_12(m, ev, rt) && (((int64_t)(ev[0].bytes).len) == ((int64_t)(ev[1].bytes).len))) && (ev[2].i64 >= INT64_C(1)))) != 0;
+        case 3: return ((fsa_udp_expr_12(m, ev, rt) && (((int64_t)(ev[0].bytes).len) == ((int64_t)(fsa_udp_bvar(m, 1)).len)))) != 0;
         case 4: return (1) != 0;
         default: return 0;
     }
@@ -215,6 +217,12 @@ static int fsa_udp_run_action(fsa_udp_machine_t *m, const fsa_val_t *ev, int aid
             if (*rt->err) return 0;
             m->v[0] = INT64_C(0);
             m->v[1] = INT64_C(0);
+            m->v[2] = INT64_C(0);
+            break;
+        }
+        case 7: {
+            m->v[2] = ((ev[0].i64 == INT64_C(4)) ? ((ev[1].i64 != INT64_C(0)) ? INT64_C(1) : INT64_C(0)) : m->v[2]);
+            if (*rt->err) return 0;
             break;
         }
         default: *rt->err = FSA_ERR_INVALID_ARG; return 0;
@@ -228,16 +236,16 @@ static int fsa_udp_run_action(fsa_udp_machine_t *m, const fsa_val_t *ev, int aid
     return *rt->err == FSA_OK;
 }
 
-static const uint16_t fsa_udp_rule_gidx[] = { 0U, 1U, 1U, 2U, 2U, 3U, 4U, 4U, 4U, 4U };
-static const uint16_t fsa_udp_rule_aidx[] = { 0U, 1U, 2U, 3U, 3U, 4U, 5U, 5U, 6U, 6U };
-static const uint16_t fsa_udp_rule_to_state[] = { 1U, 2U, 2U, 1U, 2U, 2U, 1U, 2U, 0U, 0U };
-static const uint16_t fsa_udp_bkt_rules[] = { 0U, 1U, 2U, 3U, 8U, 6U, 4U, 5U, 9U, 7U };
-static const uint16_t fsa_udp_bkt_off[] = { 0U, 1U, 2U, 3U, 4U, 5U, 6U, 7U, 8U, 9U };
-static const uint16_t fsa_udp_bkt_len[] = { 1U, 1U, 1U, 1U, 1U, 1U, 1U, 1U, 1U, 1U };
-static const int16_t fsa_udp_se_bkt[3][6] = {
-    { 0, 1, -1, -1, -1, -1 },
-    { -1, 2, 3, -1, 4, 5 },
-    { -1, -1, 6, 7, 8, 9 },
+static const uint16_t fsa_udp_rule_gidx[] = { 0U, 1U, 1U, 2U, 2U, 3U, 4U, 4U, 4U, 4U, 4U, 4U, 4U };
+static const uint16_t fsa_udp_rule_aidx[] = { 0U, 1U, 2U, 3U, 3U, 4U, 5U, 5U, 6U, 6U, 7U, 7U, 7U };
+static const uint16_t fsa_udp_rule_to_state[] = { 1U, 2U, 2U, 1U, 2U, 2U, 1U, 2U, 0U, 0U, 0U, 1U, 2U };
+static const uint16_t fsa_udp_bkt_rules[] = { 0U, 1U, 10U, 2U, 3U, 11U, 8U, 6U, 4U, 5U, 12U, 9U, 7U };
+static const uint16_t fsa_udp_bkt_off[] = { 0U, 1U, 2U, 3U, 4U, 5U, 6U, 7U, 8U, 9U, 10U, 11U, 12U };
+static const uint16_t fsa_udp_bkt_len[] = { 1U, 1U, 1U, 1U, 1U, 1U, 1U, 1U, 1U, 1U, 1U, 1U, 1U };
+static const int16_t fsa_udp_se_bkt[3][7] = {
+    { 0, 1, -1, -1, 2, -1, -1 },
+    { -1, 3, 4, -1, 5, 6, 7 },
+    { -1, -1, 8, 9, 10, 11, 12 },
 };
 static void fsa_udp_eval_bucket(const fsa_udp_machine_t *m, const fsa_val_t *ev, uint32_t saved_used, const uint16_t *rlist, int n, int *match, int *count, const fsa_rt_ctx_t *rt) {
     (void)count;
@@ -263,7 +271,7 @@ static int fsa_udp_fire(fsa_udp_machine_t *m, int event, const fsa_val_t *ev, in
     int handled = 0;
     (void)count;
     uint32_t saved_used = rt->arena->used;
-    if (!handled && m->state >= 0 && m->state < 3 && event >= 0 && event < 6) {
+    if (!handled && m->state >= 0 && m->state < 3 && event >= 0 && event < 7) {
         int16_t bid = fsa_udp_se_bkt[m->state][event];
         if (bid >= 0) {
             fsa_udp_eval_bucket(m, ev, saved_used, &fsa_udp_bkt_rules[fsa_udp_bkt_off[bid]], (int)fsa_udp_bkt_len[bid], &match, &count, rt);
