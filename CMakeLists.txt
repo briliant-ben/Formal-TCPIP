@@ -30,6 +30,8 @@ if(NOT TCPIP_PROFILE_TINY)
         code/generated/stack/fsa_dhcp.c
         code/generated/stack/fsa_dns.c
         code/generated/stack/fsa_igmp.c
+        code/generated/stack/fsa_mldv2.c
+        code/generated/stack/fsa_dhcp6.c
     )
 endif()
 
