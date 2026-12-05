@@ -39,7 +39,7 @@
       "capacity": 1,
       "byte_pool_bytes": 94,
       "rules": 29,
-      "shared_helpers": 260
+      "shared_helpers": 109
     },
     "arp_neighbor": {
       "model": "stack/arp_neighbor.json",
@@ -48,7 +48,7 @@
       "capacity": 16,
       "byte_pool_bytes": 1520,
       "rules": 19,
-      "shared_helpers": 9
+      "shared_helpers": 7
     },
     "ipv4_reass": {
       "model": "stack/ipv4_reass.json",
@@ -57,7 +57,7 @@
       "capacity": 4,
       "byte_pool_bytes": 4568,
       "rules": 5,
-      "shared_helpers": 35
+      "shared_helpers": 26
     },
     "ipv6_icmpv6": {
       "model": "stack/ipv6_icmpv6.json",
@@ -66,7 +66,7 @@
       "capacity": 1,
       "byte_pool_bytes": 236,
       "rules": 42,
-      "shared_helpers": 412
+      "shared_helpers": 165
     },
     "ndp_neighbor": {
       "model": "stack/ndp_neighbor.json",
@@ -75,7 +75,7 @@
       "capacity": 8,
       "byte_pool_bytes": 1544,
       "rules": 39,
-      "shared_helpers": 14
+      "shared_helpers": 16
     },
     "ipv6_reass": {
       "model": "stack/ipv6_reass.json",
@@ -84,7 +84,7 @@
       "capacity": 2,
       "byte_pool_bytes": 3072,
       "rules": 11,
-      "shared_helpers": 34
+      "shared_helpers": 18
     },
     "udp_endpoint": {
       "model": "stack/udp_endpoint.json",
@@ -93,7 +93,7 @@
       "capacity": 16,
       "byte_pool_bytes": 32,
       "rules": 10,
-      "shared_helpers": 7
+      "shared_helpers": 2
     },
     "tcp_connection": {
       "model": "stack/tcp_connection.json",
@@ -102,7 +102,7 @@
       "capacity": 12,
       "byte_pool_bytes": 11144,
       "rules": 144,
-      "shared_helpers": 242
+      "shared_helpers": 102
     },
     "dhcpv4_client": {
       "model": "stack/dhcpv4_client.json",
@@ -111,7 +111,7 @@
       "capacity": 1,
       "byte_pool_bytes": 26,
       "rules": 12,
-      "shared_helpers": 34
+      "shared_helpers": 12
     },
     "dns_resolver": {
       "model": "stack/dns_resolver.json",
@@ -120,7 +120,7 @@
       "capacity": 4,
       "byte_pool_bytes": 304,
       "rules": 10,
-      "shared_helpers": 26
+      "shared_helpers": 11
     },
     "igmpv2_host": {
       "model": "stack/igmpv2_host.json",
@@ -133,7 +133,7 @@
     }
   },
   "outputs": {
-    "fsa_lib_runtime.h": "679e968862b2759506404860de36a4429a5f7587c2d182547c7bb1ebfcf18487",
+    "fsa_lib_runtime.h": "9784a0d1041c28a010bc74dda1c9727a81bbc71307ca8fb82f6cbfa5d931983e",
     "fsa_sys_port.h": "c2cd7644cda30808afdee0b2ad0057cc116ab18281cddc749fb6d6af4a204052",
     "fsa_sys_port.c": "df9dfb0fcc22c1494c4310dfa0fa74d7e0def07d9d62ffa4781f09286a276791",
     "fsa_frame_pool.h": "543599c9ffd210bfaaab754a0d3389c417eef0153734a77b860099e5525c5164",
@@ -141,27 +141,27 @@
     "fsa_stack_actor.h": "823482b81c7e55a2660d6334d67bd78489cf4b15ac0bf34d0b48b8edb7a9a07b",
     "fsa_stack_actor.c": "719a10930b94bebe5419c1bc39efecec9b18ccbbb2f2926bfcab2975c32c1679",
     "fsa_eth_ip.h": "eca5cae3324dc7ffedf4d0174090238c05bcce70aebaca7dd5f81ecc21c6587d",
-    "fsa_eth_ip.c": "69d734847f4bc6e5a6cffbd359f2893bfed468696ec56b16aad214cc4f1b5bfa",
+    "fsa_eth_ip.c": "8985df89ba9895c7a54605de7ab3e77933011aaa78862af750d2ce041e726dd2",
     "fsa_arp.h": "808364d5a7a50ee0ae0df9a9bee4c6ff57fc8879803844d7383ab15efb4d1fe4",
-    "fsa_arp.c": "059c78088a62d6d3674284fc955e2f783956b75fd241e1d17aa59261f88220a5",
+    "fsa_arp.c": "1ce8c597e1196b2c3deab02c8d58934fab6aac645f1fa8a6b1e8d9c6260c7d52",
     "fsa_reass.h": "eaa9467a166b980b3f202ad0171f97613e6fe04f57af1a4add3cdac52192e9e3",
-    "fsa_reass.c": "6e03093728621e52e3185a79f9b3f6b66d7a1136bcf81a6737dc6211f69b4459",
+    "fsa_reass.c": "f01db78e5e8354f4712a2cbd04a33b9ed8dbc0849b13a5da1d34d964d680b875",
     "fsa_ip6.h": "a0327e4330501cb9119176cd6460be3c32dff8f784be20ba7e4eab48735b524a",
-    "fsa_ip6.c": "19387fde92d7974ca06dd909df6bea17eadc244dacf53c0857e81472881ae759",
+    "fsa_ip6.c": "1bc76ba21c54c96d670478ff0e2f1d4bed6d175bc0d7ecb40de63fea646ea63b",
     "fsa_ndp.h": "2b995361eb8201d677a0b5082c482daabbc342d9c6a01e9fc5e3b8d9aee0d002",
-    "fsa_ndp.c": "a28f4a65fa95bbdb35d1d289e76c64f25b984603186e52c995e8b8fc6c10b2a7",
+    "fsa_ndp.c": "3ac67d585a0c2026c16d3763e81ad957b6371a4f3fff4bcb8f7302233e55f707",
     "fsa_reass6.h": "880c305e30fcdab3ffabbd6be555b467e9f012a33ccc8d6d2c8eb4ff56b88021",
-    "fsa_reass6.c": "6ad61ebbf5f7c349034f17a236b9642199edca77f85ed925e6c4b0070fc4c7e3",
+    "fsa_reass6.c": "85bce603afcaec7b97d7de41d51b84223cd3c64e52aca3e2b2efecb792e56d7c",
     "fsa_udp.h": "d6797236337835305f8039ed67c69e08191417b1f17a03934e747f193bfaf98f",
-    "fsa_udp.c": "a2abbb6324aa72df3716b618a9465f2f5833bd38d3e36ffd7b65f66250f87cd9",
+    "fsa_udp.c": "6793a148e43f6dedcb8bab329df0bc9118b6591d07cc27cbca8be366a98c0566",
     "fsa_tcp.h": "7da07ad0d8640ac2568bac052b057a008deaf2f78481fe5dde095d74d0fe03e8",
-    "fsa_tcp.c": "6bdcd3bbc0fd527489ae6826de5f9f6d800eaf66f9f32ed7d2d56e578c9cb408",
+    "fsa_tcp.c": "859de211d880f1287e08b67b099e63f1b731fa1e1f81cb5d7ebe2171acc0c404",
     "fsa_dhcp.h": "db988b8525f01c61ea213cb6cc54f125c661c6b0f1ffe292cd72adfe9c2fa749",
-    "fsa_dhcp.c": "f75d18b7b6772be11b922a9da420d8ea8f4aa7c96f254aa89cc5ed6bbbf88a01",
+    "fsa_dhcp.c": "f6fd16f1d4d6a6c43d73cbead8224c4ab1f0f9028a2632fc16bd312ae87218d5",
     "fsa_dns.h": "4439c2fefb8e409ca29a50f0159ae819a80173557ff74e03bf40db5aea83f27d",
-    "fsa_dns.c": "7a4e409d9abc2334c832027b28f6abb63220ce8daf254b5724aff25936e5194b",
+    "fsa_dns.c": "0d85bed017b9abf95df3032881051571093017bee33c09075bff94b4564a334e",
     "fsa_igmp.h": "93f918b82f8b39b025432a7282a6cb000843d7102813870d2ff46134d45c9471",
-    "fsa_igmp.c": "b9f5d2da67507dbd6b0c780f3a70662f59b21c5030e9409863a1d796fa63a66d",
+    "fsa_igmp.c": "bfad0979b06f1caca04123c5e1aee2db809ca38906fe2cceda72ace16443e0c9",
     "tcpip_stack.h": "212b18a128c28d3997a3039801663d0fc76d9384a35d47afdbf18487ac6386e1",
     "tcpip_stack.c": "166bd1d8cb391004b43193bd1e122c05d614f7a14e6168b0cdfc7181f008e173"
   }
