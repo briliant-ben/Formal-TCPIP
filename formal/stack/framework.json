@@ -1,7 +1,7 @@
 {
   "schema": "tcpip-stack-formal-framework-v1",
   "repository": "https://github.com/briliant-ben/Formal-Spec-Agent",
-  "commit": "34bac4b522b8518d52e1401c7b1689cc580d0504",
+  "commit": "b9353c0a75d32c2846191f53a5d7e6d8e0752fbf",
   "lean_toolchain": "leanprover/lean4:v4.35.0",
   "modules": [
     {
