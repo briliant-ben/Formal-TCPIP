@@ -68,6 +68,9 @@ struct fsa_host_stack {
 #if TCPIP_STACK_ENABLE_IPV6_ICMPV6
     fsa_host_ipv6_info_t ipv6;
 #endif
+#if TCPIP_STACK_ENABLE_DHCPV6_CLIENT
+    fsa_host_dhcp6_info_t dhcp6;
+#endif
     fsa_host_stats_t stats;
 
     int actor_running;
@@ -393,6 +396,17 @@ static void on_stack_output(void *raw_ctx, int out_id, uint16_t src_slot,
             copy_ip16(st->ipv6.ll_ip, &fields[0]);
             copy_ip16(st->ipv6.gua_ip, &fields[1]);
             copy_ip16(st->ipv6.gw_ip, &fields[2]);
+            host_notify_app(st);
+#endif
+            break;
+        }
+        case TCPIP_STACK_OUT_DHCP6_BOUND: {
+#if TCPIP_STACK_ENABLE_DHCPV6_CLIENT
+            if (nfields < 5) break;
+            st->dhcp6.bound = 1;
+            st->dhcp6.stateful = (fields[4].i64 != 0) ? 1 : 0;
+            copy_ipn(st->dhcp6.gua_ip, 16U, &fields[0]);
+            copy_ipn(st->dhcp6.dns_ip, 16U, &fields[1]);
             host_notify_app(st);
 #endif
             break;
@@ -858,6 +872,119 @@ void fsa_host_get_if6_config(fsa_host_stack_t *st,
     if (dns_out) memset(dns_out, 0, 16);
     if (dad_state_out) *dad_state_out = 0;
     if (mtu6_out) *mtu6_out = 0;
+#endif
+}
+
+void fsa_host_get_if6_gua2(fsa_host_stack_t *st, uint8_t gua2_out[16], int *gua_state_out, int *gua2_state_out) {
+#if TCPIP_STACK_ENABLE_IPV6_ICMPV6
+    if (!st) return;
+    host_lock(st);
+    if (gua2_out) {
+        memset(gua2_out, 0, 16);
+        (void)tcpip_stack_get_ipv6_icmpv6_var_bytes(&st->sys, 0, FSA_IP6_BVAR_GUA2_IP, gua2_out, 16);
+    }
+    if (gua_state_out) {
+        *gua_state_out = (int)tcpip_stack_get_ipv6_icmpv6_var_int(&st->sys, 0, FSA_IP6_SVAR_GUA_STATE);
+    }
+    if (gua2_state_out) {
+        *gua2_state_out = (int)tcpip_stack_get_ipv6_icmpv6_var_int(&st->sys, 0, FSA_IP6_SVAR_GUA2_STATE);
+    }
+    host_unlock(st);
+#else
+    (void)st;
+    if (gua2_out) memset(gua2_out, 0, 16);
+    if (gua_state_out) *gua_state_out = 0;
+    if (gua2_state_out) *gua2_state_out = 0;
+#endif
+}
+
+int fsa_host_mcast6_join(fsa_host_stack_t *st, int64_t now_ms, const uint8_t group_ip[16]) {
+    if (!st || !group_ip) return -1;
+#if TCPIP_STACK_ENABLE_MLDV2_HOST && TCPIP_STACK_ENABLE_IPV6_ICMPV6
+    int slot, rc;
+    uint8_t local_ip[16] = {0};
+    host_lock(st);
+    now_ms = resolve_now_ms(st, now_ms);
+    (void)tcpip_stack_get_ipv6_icmpv6_var_bytes(&st->sys, 0, FSA_IP6_BVAR_LL_IP, local_ip, 16U);
+    slot = tcpip_stack_alloc_mldv2_host(&st->sys);
+    if (slot < 0) {
+        host_unlock(st);
+        return -1;
+    }
+    rc = tcpip_stack_mcast6_join(&st->sys, now_ms, slot, (int64_t)slot, local_ip, 16U, group_ip, 16U);
+    flush_tx_locked(st, now_ms);
+    host_unlock(st);
+    return (rc == FSA_OK) ? slot : (rc < 0 ? rc : -1);
+#else
+    (void)now_ms;
+    return -FSA_ERR_UNCOVERED;
+#endif
+}
+
+int fsa_host_mcast6_leave(fsa_host_stack_t *st, int64_t now_ms, int slot) {
+    if (!st || slot < 0) return -1;
+#if TCPIP_STACK_ENABLE_MLDV2_HOST
+    int rc;
+    host_lock(st);
+    now_ms = resolve_now_ms(st, now_ms);
+    rc = tcpip_stack_mcast6_leave(&st->sys, now_ms, slot);
+    flush_tx_locked(st, now_ms);
+    host_unlock(st);
+    return rc;
+#else
+    (void)now_ms;
+    return -FSA_ERR_UNCOVERED;
+#endif
+}
+
+int fsa_host_dhcp6_start(fsa_host_stack_t *st, int64_t now_ms, const uint8_t mac[6],
+                         const uint8_t ll_ip[16], int stateful, uint32_t xid) {
+    if (!st || !mac || !ll_ip) return -1;
+#if TCPIP_STACK_ENABLE_DHCPV6_CLIENT
+    int rc;
+    host_lock(st);
+    now_ms = resolve_now_ms(st, now_ms);
+    memset(&st->dhcp6, 0, sizeof(st->dhcp6));
+    rc = tcpip_stack_dhcp6_start(&st->sys, now_ms, mac, 6U, ll_ip, 16U, stateful ? 1 : 0, (int64_t)xid);
+    flush_tx_locked(st, now_ms);
+    host_unlock(st);
+    return rc;
+#else
+    (void)now_ms; (void)stateful; (void)xid;
+    return -FSA_ERR_UNCOVERED;
+#endif
+}
+
+int fsa_host_dhcp6_release(fsa_host_stack_t *st, int64_t now_ms) {
+    if (!st) return -1;
+#if TCPIP_STACK_ENABLE_DHCPV6_CLIENT
+    int rc;
+    host_lock(st);
+    now_ms = resolve_now_ms(st, now_ms);
+    rc = tcpip_stack_dhcp6_release(&st->sys, now_ms);
+    memset(&st->dhcp6, 0, sizeof(st->dhcp6));
+    flush_tx_locked(st, now_ms);
+    host_unlock(st);
+    return rc;
+#else
+    (void)now_ms;
+    return -FSA_ERR_UNCOVERED;
+#endif
+}
+
+int fsa_host_dhcp6_poll(fsa_host_stack_t *st, fsa_host_dhcp6_info_t *out) {
+#if TCPIP_STACK_ENABLE_DHCPV6_CLIENT
+    int bound;
+    if (!st) return 0;
+    host_lock(st);
+    bound = st->dhcp6.bound;
+    if (out) *out = st->dhcp6;
+    host_unlock(st);
+    return bound;
+#else
+    (void)st;
+    if (out) memset(out, 0, sizeof(*out));
+    return 0;
 #endif
 }
 

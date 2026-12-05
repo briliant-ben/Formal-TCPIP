@@ -103,6 +103,8 @@
         "ll_ip": 16,
         "gua_ip": 16,
         "gua_prefix": 16,
+        "gua2_ip": 16,
+        "gua2_prefix": 16,
         "gateway6": 16,
         "dns_ip6": 16,
         "mcast6_0": 16,
@@ -111,10 +113,44 @@
         "rt0_gw": 16,
         "rt1_net": 16,
         "rt1_gw": 16,
+        "pmtu0_dst": 16,
+        "pmtu1_dst": 16,
+        "pmtu2_dst": 16,
+        "pmtu3_dst": 16,
         "_dad_tgt": 16,
         "_ra_sllao": 6,
         "_ra_pio": 16,
-        "_nh_dst": 16
+        "_ra_rdnss": 16,
+        "_nh_dst": 16,
+        "_tx_src": 16
+      }
+    },
+    "mldv2_host": {
+      "model": "stack/mldv2_host.json",
+      "prefix": "fsa_mldv2",
+      "capacity": 2,
+      "optional": true,
+      "byte_cap": 64,
+      "arena_cap": 2048,
+      "free_state": "NON_MEMBER",
+      "byte_var_caps": {
+        "group_ip": 16,
+        "local_ip": 16
+      }
+    },
+    "dhcpv6_client": {
+      "model": "stack/dhcpv6_client.json",
+      "prefix": "fsa_dhcp6",
+      "capacity": 1,
+      "optional": true,
+      "byte_cap": 512,
+      "arena_cap": 4096,
+      "byte_var_caps": {
+        "client_mac": 6,
+        "ll_ip": 16,
+        "server_duid": 32,
+        "ia_ip": 16,
+        "dns_ip": 16
       }
     },
     "ndp_neighbor": {
@@ -246,7 +282,8 @@
     "DHCP_BOUND",
     "DNS_RESOLVED",
     "DNS_FAILED",
-    "IPV6_SLAAC_BOUND"
+    "IPV6_SLAAC_BOUND",
+    "DHCP6_BOUND"
   ],
   "routes": {
     "eth_ipv4_icmp.wire_tx": {
@@ -396,6 +433,218 @@
           "from_field": "orig_hdr"
         }
       ]
+    },
+    "ipv6_reass.reass6_tmo": {
+      "kind": "singleton",
+      "target": "ipv6_icmpv6",
+      "event": "l3.send_icmp6_tmo",
+      "args": [
+        {
+          "from_field": "src_ip"
+        },
+        {
+          "from_field": "dst_ip"
+        },
+        {
+          "from_field": "orig_prefix"
+        }
+      ]
+    },
+    "ipv6_icmpv6.ext_parsed": {
+      "kind": "singleton",
+      "target": "ipv6_icmpv6",
+      "event": "l3.rx_ext_done",
+      "args": [
+        {
+          "from_field": "frame"
+        },
+        {
+          "from_field": "l4_off"
+        },
+        {
+          "from_field": "eff_nh"
+        },
+        {
+          "from_field": "err_kind"
+        },
+        {
+          "from_field": "err_ptr"
+        }
+      ]
+    },
+    "ipv6_icmpv6.ra_parsed": {
+      "kind": "singleton",
+      "target": "ipv6_icmpv6",
+      "event": "l3.rx_ra_done",
+      "args": [
+        {
+          "from_field": "m_flag"
+        },
+        {
+          "from_field": "o_flag"
+        }
+      ]
+    },
+    "ipv6_icmpv6.mld_query_rx": {
+      "kind": "lookup_chain",
+      "attempts": [
+        {
+          "kind": "match",
+          "target": "mldv2_host",
+          "in_states": [
+            "IDLE_MEMBER",
+            "DELAYING_MEMBER"
+          ],
+          "when_field_eq": [
+            {
+              "field": "is_general",
+              "bool": false
+            }
+          ],
+          "match_vars": [
+            {
+              "var": "group_ip",
+              "from_field": "group_ip"
+            }
+          ],
+          "event": "mld.rx_query",
+          "args": [
+            {
+              "from_field": "max_resp_ms"
+            },
+            {
+              "from_field": "group_ip"
+            }
+          ]
+        },
+        {
+          "kind": "match",
+          "target": "mldv2_host",
+          "in_states": [
+            "IDLE_MEMBER"
+          ],
+          "when_field_eq": [
+            {
+              "field": "is_general",
+              "bool": true
+            }
+          ],
+          "match_vars": [],
+          "event": "mld.rx_query",
+          "args": [
+            {
+              "from_field": "max_resp_ms"
+            },
+            {
+              "from_field": "group_ip"
+            }
+          ]
+        }
+      ]
+    },
+    "mldv2_host.tx_mldv2": {
+      "kind": "singleton",
+      "target": "ipv6_icmpv6",
+      "event": "l3.tx_mldv2",
+      "args": [
+        {
+          "from_field": "src_ip"
+        },
+        {
+          "from_field": "dst_ip"
+        },
+        {
+          "from_field": "payload"
+        }
+      ]
+    },
+    "mldv2_host.mcast6_sync": {
+      "kind": "singleton",
+      "target": "ipv6_icmpv6",
+      "event": "cfg.mcast6_set",
+      "args": [
+        {
+          "from_field": "slot"
+        },
+        {
+          "from_field": "active"
+        },
+        {
+          "from_field": "group_ip"
+        }
+      ]
+    },
+    "ipv6_icmpv6.ra_dhcp6_trigger": {
+      "kind": "singleton",
+      "target": "dhcpv6_client",
+      "event": "dhcp6.start",
+      "args": [
+        {
+          "from_field": "mac"
+        },
+        {
+          "from_field": "ll_ip"
+        },
+        {
+          "from_field": "mode"
+        },
+        {
+          "from_field": "xid"
+        }
+      ]
+    },
+    "dhcpv6_client.tx_ip6": {
+      "kind": "singleton",
+      "target": "ipv6_icmpv6",
+      "event": "l3.tx_ip6",
+      "args": [
+        {
+          "from_field": "src_ip"
+        },
+        {
+          "from_field": "dst_ip"
+        },
+        {
+          "from_field": "proto"
+        },
+        {
+          "from_field": "payload"
+        }
+      ]
+    },
+    "dhcpv6_client.lease6_assigned": [
+      {
+        "kind": "singleton",
+        "target": "ipv6_icmpv6",
+        "event": "cfg.dhcp6_lease",
+        "args": [
+          {
+            "from_field": "gua_ip"
+          },
+          {
+            "from_field": "dns_ip"
+          },
+          {
+            "from_field": "pref_lt"
+          },
+          {
+            "from_field": "valid_lt"
+          },
+          {
+            "from_field": "stateful"
+          }
+        ]
+      },
+      {
+        "kind": "host_out",
+        "out_id": "DHCP6_BOUND"
+      }
+    ],
+    "dhcpv6_client.lease6_released": {
+      "kind": "singleton",
+      "target": "ipv6_icmpv6",
+      "event": "cfg.dhcp6_release",
+      "args": []
     },
     "eth_ipv4_icmp.arp_learn": {
       "kind": "upsert",
@@ -1348,6 +1597,33 @@
           "match_vars": [],
           "event": "dns.rx",
           "args": [
+            {
+              "from_field": "data"
+            }
+          ]
+        },
+        {
+          "kind": "match",
+          "target": "dhcpv6_client",
+          "in_states": [
+            "INFO_REQ",
+            "SOLICITING",
+            "REQUESTING",
+            "RENEWING",
+            "REBINDING"
+          ],
+          "when_field_eq": [
+            {
+              "field": "dst_port",
+              "int": 546
+            }
+          ],
+          "match_vars": [],
+          "event": "dhcp6.rx",
+          "args": [
+            {
+              "from_field": "src_ip"
+            },
             {
               "from_field": "data"
             }
@@ -2390,6 +2666,68 @@
       "target": "igmpv2_host",
       "slot_mode": "slot_arg",
       "event": "app.leave",
+      "params": [],
+      "is_api": true
+    },
+    {
+      "name": "mcast6_join",
+      "target": "mldv2_host",
+      "slot_mode": "slot_arg",
+      "event": "app.join",
+      "params": [
+        {
+          "name": "slot_id",
+          "type": "int"
+        },
+        {
+          "name": "local_ip",
+          "type": "bytes"
+        },
+        {
+          "name": "group_ip",
+          "type": "bytes"
+        }
+      ],
+      "is_api": true
+    },
+    {
+      "name": "mcast6_leave",
+      "target": "mldv2_host",
+      "slot_mode": "slot_arg",
+      "event": "app.leave",
+      "params": [],
+      "is_api": true
+    },
+    {
+      "name": "dhcp6_start",
+      "target": "dhcpv6_client",
+      "slot_mode": "singleton",
+      "event": "dhcp6.start",
+      "params": [
+        {
+          "name": "mac",
+          "type": "bytes"
+        },
+        {
+          "name": "ll_ip",
+          "type": "bytes"
+        },
+        {
+          "name": "mode",
+          "type": "int"
+        },
+        {
+          "name": "xid",
+          "type": "int"
+        }
+      ],
+      "is_api": true
+    },
+    {
+      "name": "dhcp6_release",
+      "target": "dhcpv6_client",
+      "slot_mode": "singleton",
+      "event": "dhcp6.release",
       "params": [],
       "is_api": true
     },

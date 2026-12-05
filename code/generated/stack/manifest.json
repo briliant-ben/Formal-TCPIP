@@ -2,7 +2,7 @@
   "schema": "fsa-system-v1",
   "system_prefix": "tcpip_stack",
   "recipe": "tcpip-stack-system.json",
-  "recipe_sha256": "720f007c47e619d93c0cd86bb9e8836a619898710eef1988d431c4c20a875352",
+  "recipe_sha256": "5b837b68caa6bf033080e8d0b2c7360539074f5ebd600527db96e6cbc21d85f0",
   "fast_dispatch": true,
   "modules": {
     "sys_port": {
@@ -61,12 +61,30 @@
     },
     "ipv6_icmpv6": {
       "model": "stack/ipv6_icmpv6.json",
-      "model_sha256": "4f006df2e062a014dd5d92d33b5c9d05b7b0de712ddcb2004b5bb0b70193515a",
+      "model_sha256": "f45c6baf9de333b98206a17ca1985f6e6319b30f8f7c5ba659a28df22d7604d3",
       "prefix": "fsa_ip6",
       "capacity": 1,
-      "byte_pool_bytes": 236,
-      "rules": 42,
-      "shared_helpers": 199
+      "byte_pool_bytes": 364,
+      "rules": 73,
+      "shared_helpers": 308
+    },
+    "mldv2_host": {
+      "model": "stack/mldv2_host.json",
+      "model_sha256": "c664cf5e9a94fb1cfa613a8b4427a56960a4a0e2f0b60c11d38125fb0328b220",
+      "prefix": "fsa_mldv2",
+      "capacity": 2,
+      "byte_pool_bytes": 32,
+      "rules": 15,
+      "shared_helpers": 3
+    },
+    "dhcpv6_client": {
+      "model": "stack/dhcpv6_client.json",
+      "model_sha256": "8923042cf224819acb9c77edcf4b6bb8f66f0e11c89c6b9b235b1414e02e4ca4",
+      "prefix": "fsa_dhcp6",
+      "capacity": 1,
+      "byte_pool_bytes": 86,
+      "rules": 52,
+      "shared_helpers": 30
     },
     "ndp_neighbor": {
       "model": "stack/ndp_neighbor.json",
@@ -79,12 +97,12 @@
     },
     "ipv6_reass": {
       "model": "stack/ipv6_reass.json",
-      "model_sha256": "6a60f44838ccda3011d36afa0d473b19ab864f1aec185c423e5dfb8883bed741",
+      "model_sha256": "b46d0fe6b61c448025ff9f10dc43e09e80909915e0ff8a6293963bd502f43c1b",
       "prefix": "fsa_reass6",
       "capacity": 2,
       "byte_pool_bytes": 3072,
-      "rules": 11,
-      "shared_helpers": 21
+      "rules": 13,
+      "shared_helpers": 26
     },
     "udp_endpoint": {
       "model": "stack/udp_endpoint.json",
@@ -146,12 +164,16 @@
     "fsa_arp.c": "c01a6d58acfb6d84535e1079b0edbabe323e60059048320f66396e7c9f4fa12f",
     "fsa_reass.h": "eaa9467a166b980b3f202ad0171f97613e6fe04f57af1a4add3cdac52192e9e3",
     "fsa_reass.c": "819149b000f534366159b1f6fd5917d49bf324fe455daa31cc8ca863f667fe2e",
-    "fsa_ip6.h": "2bc0aa224a51ade50874b9437128afcf5bed93f0cfd5dc29ae700bb5e1999cbf",
-    "fsa_ip6.c": "8218319b32360519c17f7b11fdb2f025db368cb51c82a4dfc556804405d172e1",
+    "fsa_ip6.h": "61403b18257996b32b629b5437c06faab9d6a2279a9678378bad022e2212f1c0",
+    "fsa_ip6.c": "f81d90db487238e7378d01c70037864163de38bebec54dd53114bad9d365521f",
+    "fsa_mldv2.h": "4f2d52b46aff21095d869320fb96bcb6a5f493041441e8ae85a6967aee926c18",
+    "fsa_mldv2.c": "2391ede48f22162752f1e83565814cad7b380f9054967f5789f690b5b1be0638",
+    "fsa_dhcp6.h": "9d565736a7b151b53478f9453c8c89ffb835b5b552137e41cf3f2bf39551bff3",
+    "fsa_dhcp6.c": "3b222064bc4a302b7919133eaa8d899e03d48aa8e1fa27a62426774311a39a72",
     "fsa_ndp.h": "2b995361eb8201d677a0b5082c482daabbc342d9c6a01e9fc5e3b8d9aee0d002",
     "fsa_ndp.c": "4285608b7434fce332ecb6d0b95c0b3aee16bbe1681bba0552495059a5ce7acb",
-    "fsa_reass6.h": "880c305e30fcdab3ffabbd6be555b467e9f012a33ccc8d6d2c8eb4ff56b88021",
-    "fsa_reass6.c": "6fd9a3791f89821e84306be60fb73eda6d4f1a2b4679673d95760eed24d2dc39",
+    "fsa_reass6.h": "4b968832c04e3070fdc4e86ca6e49a6f686706c7d523cf471d57fbe69856099b",
+    "fsa_reass6.c": "9622a2c2885ff1c54eb1449a19ef10f8ecd7ab06f9ef0d4fe4964e47da69502d",
     "fsa_udp.h": "c010f6f96c0530fe3e3d4ead4cd0cbe419bd4d835c52b5d11f4eb4c15766ea7f",
     "fsa_udp.c": "7a4ef7d7770558fb0b7a1a21ae46773db5dd8053e5764d17133c5f876381f635",
     "fsa_tcp.h": "1f73df1b3ecf611e0ee57c8408963ff4d0d4fb8c788f8c512fbd660024dc8b88",
@@ -162,7 +184,7 @@
     "fsa_dns.c": "80bad3862bd9b66a204b2e425dabeff8ffaa362d8494c4061ae059d060a9d74d",
     "fsa_igmp.h": "93f918b82f8b39b025432a7282a6cb000843d7102813870d2ff46134d45c9471",
     "fsa_igmp.c": "d6249dc9cb3c7fdfb1381d3b104f5a19050bb053e690e023f509eae444e275b7",
-    "tcpip_stack.h": "6b1e031a8c2c0be628010ba20af12f4b6cfcb223b7b6b170fdda4bc6a9b4fd7e",
-    "tcpip_stack.c": "871705ae7d539a47b08eae727d2694fb2f0955af27beeca9a0400102961e149c"
+    "tcpip_stack.h": "d4311916e17d603783a75293bedbaf2e1dfa0eb57c7320ccc2706770f94e4168",
+    "tcpip_stack.c": "fccb07bfbb07fd244971c62423daddf170f5a2094e15821002a7cadb6006abeb"
   }
 }

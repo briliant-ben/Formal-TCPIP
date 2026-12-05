@@ -44,7 +44,7 @@
       "id": "stack/ipv6_icmpv6",
       "model": "model/stack/ipv6_icmpv6.json",
       "manifest": "formal/stack/stack/ipv6_icmpv6/manifest.json",
-      "proof_manifest_sha256": "bccfb1383430d3edfda433f3dc573cdb41410d3bddec0550b2d068adf0bcac4f"
+      "proof_manifest_sha256": "cd42a53e5be6afd0ef20dad7b1ae1e1a4d4f8fd3d33aa168ed152c90ec5ec8ad"
     },
     {
       "id": "stack/ndp_neighbor",
@@ -56,7 +56,7 @@
       "id": "stack/ipv6_reass",
       "model": "model/stack/ipv6_reass.json",
       "manifest": "formal/stack/stack/ipv6_reass/manifest.json",
-      "proof_manifest_sha256": "f0c0424429936a577904918e6bbf8e5394b78d727a63876d76684da30cd56ce7"
+      "proof_manifest_sha256": "725b7f6807e6219a304aeb490acb6b135cda934b05eb3413c766c6b238b96ca1"
     },
     {
       "id": "stack/udp_endpoint",
@@ -87,6 +87,18 @@
       "model": "model/stack/igmpv2_host.json",
       "manifest": "formal/stack/stack/igmpv2_host/manifest.json",
       "proof_manifest_sha256": "42ef244850a9301bb623ddd3d2ddb17153e3e372b5de4969394a754d35e220e8"
+    },
+    {
+      "id": "stack/mldv2_host",
+      "model": "model/stack/mldv2_host.json",
+      "manifest": "formal/stack/stack/mldv2_host/manifest.json",
+      "proof_manifest_sha256": "0c67aff10462cbd146a804e51ead395509108d6252a987afff0aca9292419ec2"
+    },
+    {
+      "id": "stack/dhcpv6_client",
+      "model": "model/stack/dhcpv6_client.json",
+      "manifest": "formal/stack/stack/dhcpv6_client/manifest.json",
+      "proof_manifest_sha256": "13999b19af44810da23046c0b073d2f85c547a8e7f2c9878f57de5dbc741dec8"
     }
   ]
 }

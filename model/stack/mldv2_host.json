@@ -1,0 +1,2616 @@
+{
+  "ir_version": "0.6",
+  "semantics": "flat-efsm-atomic-ordered-v1",
+  "protocol": "mldv2-host",
+  "scope": {
+    "terminal_states": [],
+    "excluded": [
+      "SSM Include/Exclude source lists"
+    ]
+  },
+  "states": [
+    "NON_MEMBER",
+    "DELAYING_MEMBER",
+    "IDLE_MEMBER"
+  ],
+  "initial_state": "NON_MEMBER",
+  "requirements": {
+    "L3.MLD2": {
+      "source": "spec/stack/l3-ipv6-ndp.md",
+      "interpretation": "RFC 3810 MLDv2 host membership"
+    }
+  },
+  "variables": {
+    "slot_id": {
+      "type": "int",
+      "initial": 0
+    },
+    "group_ip": {
+      "type": "bytes",
+      "initial": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ]
+    },
+    "local_ip": {
+      "type": "bytes",
+      "initial": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ]
+    },
+    "pending_retrans": {
+      "type": "int",
+      "initial": 0
+    }
+  },
+  "events": {
+    "app.join": {
+      "origin": "application",
+      "fields": {
+        "slot_id": "int",
+        "local_ip": "bytes",
+        "group_ip": "bytes"
+      }
+    },
+    "app.leave": {
+      "origin": "application",
+      "fields": {}
+    },
+    "mld.rx_query": {
+      "origin": "network",
+      "fields": {
+        "max_resp_ms": "int",
+        "group_ip": "bytes"
+      }
+    },
+    "tmr.report": {
+      "origin": "timer",
+      "fields": {}
+    }
+  },
+  "messages": {
+    "tx_mldv2": {
+      "fields": {
+        "src_ip": "bytes",
+        "dst_ip": "bytes",
+        "payload": "bytes"
+      }
+    },
+    "mcast6_sync": {
+      "fields": {
+        "slot": "int",
+        "active": "int",
+        "group_ip": "bytes"
+      }
+    }
+  },
+  "timers": {
+    "report_timer": {
+      "event": "tmr.report"
+    }
+  },
+  "transitions": [
+    {
+      "id": "MLD.JOIN_NEW",
+      "from": "NON_MEMBER",
+      "to": "DELAYING_MEMBER",
+      "event": "app.join",
+      "guard": {
+        "op": "and",
+        "args": [
+          {
+            "op": "and",
+            "args": [
+              {
+                "op": "and",
+                "args": [
+                  {
+                    "op": "and",
+                    "args": [
+                      {
+                        "op": "and",
+                        "args": [
+                          {
+                            "op": "ge",
+                            "args": [
+                              {
+                                "event": "slot_id"
+                              },
+                              0
+                            ]
+                          },
+                          {
+                            "op": "le",
+                            "args": [
+                              {
+                                "event": "slot_id"
+                              },
+                              1
+                            ]
+                          }
+                        ]
+                      },
+                      {
+                        "op": "eq",
+                        "args": [
+                          {
+                            "op": "bytes_len",
+                            "args": [
+                              {
+                                "event": "local_ip"
+                              }
+                            ]
+                          },
+                          16
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "op": "eq",
+                    "args": [
+                      {
+                        "op": "bytes_len",
+                        "args": [
+                          {
+                            "event": "group_ip"
+                          }
+                        ]
+                      },
+                      16
+                    ]
+                  }
+                ]
+              },
+              {
+                "op": "ne",
+                "args": [
+                  {
+                    "event": "local_ip"
+                  },
+                  {
+                    "bytes": [
+                      0,
+                      0,
+                      0,
+                      0,
+                      0,
+                      0,
+                      0,
+                      0,
+                      0,
+                      0,
+                      0,
+                      0,
+                      0,
+                      0,
+                      0,
+                      0
+                    ]
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "op": "eq",
+            "args": [
+              {
+                "op": "bytes_at_or_zero",
+                "args": [
+                  {
+                    "event": "group_ip"
+                  },
+                  0
+                ]
+              },
+              255
+            ]
+          }
+        ]
+      },
+      "actions": [
+        {
+          "set": {
+            "var": "slot_id",
+            "value": {
+              "event": "slot_id"
+            }
+          }
+        },
+        {
+          "set": {
+            "var": "local_ip",
+            "value": {
+              "op": "bytes_slice",
+              "args": [
+                {
+                  "event": "local_ip"
+                },
+                0,
+                16
+              ]
+            }
+          }
+        },
+        {
+          "set": {
+            "var": "group_ip",
+            "value": {
+              "op": "bytes_slice",
+              "args": [
+                {
+                  "event": "group_ip"
+                },
+                0,
+                16
+              ]
+            }
+          }
+        },
+        {
+          "set": {
+            "var": "pending_retrans",
+            "value": 1
+          }
+        },
+        {
+          "emit": {
+            "message": "mcast6_sync",
+            "fields": {
+              "slot": {
+                "var": "slot_id"
+              },
+              "active": 1,
+              "group_ip": {
+                "var": "group_ip"
+              }
+            }
+          }
+        },
+        {
+          "emit": {
+            "message": "tx_mldv2",
+            "fields": {
+              "src_ip": {
+                "var": "local_ip"
+              },
+              "dst_ip": {
+                "bytes": [
+                  255,
+                  2,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  22
+                ]
+              },
+              "payload": {
+                "op": "bytes_concat",
+                "args": [
+                  {
+                    "op": "bytes_concat",
+                    "args": [
+                      {
+                        "op": "bytes_concat",
+                        "args": [
+                          {
+                            "op": "bytes_pack8_mod",
+                            "args": [
+                              143
+                            ]
+                          },
+                          {
+                            "op": "bytes_pack8_mod",
+                            "args": [
+                              0
+                            ]
+                          }
+                        ]
+                      },
+                      {
+                        "op": "bytes_pack16be_mod",
+                        "args": [
+                          {
+                            "op": "bytes_internet_checksum16",
+                            "args": [
+                              {
+                                "op": "bytes_concat",
+                                "args": [
+                                  {
+                                    "op": "bytes_concat",
+                                    "args": [
+                                      {
+                                        "op": "bytes_concat",
+                                        "args": [
+                                          {
+                                            "op": "bytes_concat",
+                                            "args": [
+                                              {
+                                                "var": "local_ip"
+                                              },
+                                              {
+                                                "bytes": [
+                                                  255,
+                                                  2,
+                                                  0,
+                                                  0,
+                                                  0,
+                                                  0,
+                                                  0,
+                                                  0,
+                                                  0,
+                                                  0,
+                                                  0,
+                                                  0,
+                                                  0,
+                                                  0,
+                                                  0,
+                                                  22
+                                                ]
+                                              }
+                                            ]
+                                          },
+                                          {
+                                            "bytes": [
+                                              0,
+                                              58
+                                            ]
+                                          }
+                                        ]
+                                      },
+                                      {
+                                        "op": "bytes_pack16be_mod",
+                                        "args": [
+                                          {
+                                            "op": "bytes_len",
+                                            "args": [
+                                              {
+                                                "op": "bytes_concat",
+                                                "args": [
+                                                  {
+                                                    "op": "bytes_concat",
+                                                    "args": [
+                                                      {
+                                                        "op": "bytes_concat",
+                                                        "args": [
+                                                          {
+                                                            "op": "bytes_pack8_mod",
+                                                            "args": [
+                                                              143
+                                                            ]
+                                                          },
+                                                          {
+                                                            "op": "bytes_pack8_mod",
+                                                            "args": [
+                                                              0
+                                                            ]
+                                                          }
+                                                        ]
+                                                      },
+                                                      {
+                                                        "bytes": [
+                                                          0,
+                                                          0
+                                                        ]
+                                                      }
+                                                    ]
+                                                  },
+                                                  {
+                                                    "op": "bytes_concat",
+                                                    "args": [
+                                                      {
+                                                        "op": "bytes_concat",
+                                                        "args": [
+                                                          {
+                                                            "op": "bytes_concat",
+                                                            "args": [
+                                                              {
+                                                                "bytes": [
+                                                                  0,
+                                                                  0,
+                                                                  0,
+                                                                  1
+                                                                ]
+                                                              },
+                                                              {
+                                                                "op": "bytes_pack8_mod",
+                                                                "args": [
+                                                                  4
+                                                                ]
+                                                              }
+                                                            ]
+                                                          },
+                                                          {
+                                                            "bytes": [
+                                                              0,
+                                                              0,
+                                                              0
+                                                            ]
+                                                          }
+                                                        ]
+                                                      },
+                                                      {
+                                                        "op": "bytes_slice",
+                                                        "args": [
+                                                          {
+                                                            "var": "group_ip"
+                                                          },
+                                                          0,
+                                                          16
+                                                        ]
+                                                      }
+                                                    ]
+                                                  }
+                                                ]
+                                              }
+                                            ]
+                                          }
+                                        ]
+                                      }
+                                    ]
+                                  },
+                                  {
+                                    "op": "bytes_concat",
+                                    "args": [
+                                      {
+                                        "op": "bytes_concat",
+                                        "args": [
+                                          {
+                                            "op": "bytes_concat",
+                                            "args": [
+                                              {
+                                                "op": "bytes_pack8_mod",
+                                                "args": [
+                                                  143
+                                                ]
+                                              },
+                                              {
+                                                "op": "bytes_pack8_mod",
+                                                "args": [
+                                                  0
+                                                ]
+                                              }
+                                            ]
+                                          },
+                                          {
+                                            "bytes": [
+                                              0,
+                                              0
+                                            ]
+                                          }
+                                        ]
+                                      },
+                                      {
+                                        "op": "bytes_concat",
+                                        "args": [
+                                          {
+                                            "op": "bytes_concat",
+                                            "args": [
+                                              {
+                                                "op": "bytes_concat",
+                                                "args": [
+                                                  {
+                                                    "bytes": [
+                                                      0,
+                                                      0,
+                                                      0,
+                                                      1
+                                                    ]
+                                                  },
+                                                  {
+                                                    "op": "bytes_pack8_mod",
+                                                    "args": [
+                                                      4
+                                                    ]
+                                                  }
+                                                ]
+                                              },
+                                              {
+                                                "bytes": [
+                                                  0,
+                                                  0,
+                                                  0
+                                                ]
+                                              }
+                                            ]
+                                          },
+                                          {
+                                            "op": "bytes_slice",
+                                            "args": [
+                                              {
+                                                "var": "group_ip"
+                                              },
+                                              0,
+                                              16
+                                            ]
+                                          }
+                                        ]
+                                      }
+                                    ]
+                                  }
+                                ]
+                              }
+                            ]
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "op": "bytes_concat",
+                    "args": [
+                      {
+                        "op": "bytes_concat",
+                        "args": [
+                          {
+                            "op": "bytes_concat",
+                            "args": [
+                              {
+                                "bytes": [
+                                  0,
+                                  0,
+                                  0,
+                                  1
+                                ]
+                              },
+                              {
+                                "op": "bytes_pack8_mod",
+                                "args": [
+                                  4
+                                ]
+                              }
+                            ]
+                          },
+                          {
+                            "bytes": [
+                              0,
+                              0,
+                              0
+                            ]
+                          }
+                        ]
+                      },
+                      {
+                        "op": "bytes_slice",
+                        "args": [
+                          {
+                            "var": "group_ip"
+                          },
+                          0,
+                          16
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          }
+        },
+        {
+          "arm": {
+            "timer": "report_timer",
+            "delay_ms": 200
+          }
+        }
+      ],
+      "requirements": [
+        "L3.MLD2"
+      ]
+    },
+    {
+      "id": "MLD.JOIN_DROP",
+      "from": "NON_MEMBER",
+      "to": "NON_MEMBER",
+      "event": "app.join",
+      "guard": {
+        "op": "not",
+        "args": [
+          {
+            "op": "and",
+            "args": [
+              {
+                "op": "and",
+                "args": [
+                  {
+                    "op": "and",
+                    "args": [
+                      {
+                        "op": "and",
+                        "args": [
+                          {
+                            "op": "and",
+                            "args": [
+                              {
+                                "op": "ge",
+                                "args": [
+                                  {
+                                    "event": "slot_id"
+                                  },
+                                  0
+                                ]
+                              },
+                              {
+                                "op": "le",
+                                "args": [
+                                  {
+                                    "event": "slot_id"
+                                  },
+                                  1
+                                ]
+                              }
+                            ]
+                          },
+                          {
+                            "op": "eq",
+                            "args": [
+                              {
+                                "op": "bytes_len",
+                                "args": [
+                                  {
+                                    "event": "local_ip"
+                                  }
+                                ]
+                              },
+                              16
+                            ]
+                          }
+                        ]
+                      },
+                      {
+                        "op": "eq",
+                        "args": [
+                          {
+                            "op": "bytes_len",
+                            "args": [
+                              {
+                                "event": "group_ip"
+                              }
+                            ]
+                          },
+                          16
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "op": "ne",
+                    "args": [
+                      {
+                        "event": "local_ip"
+                      },
+                      {
+                        "bytes": [
+                          0,
+                          0,
+                          0,
+                          0,
+                          0,
+                          0,
+                          0,
+                          0,
+                          0,
+                          0,
+                          0,
+                          0,
+                          0,
+                          0,
+                          0,
+                          0
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "op": "eq",
+                "args": [
+                  {
+                    "op": "bytes_at_or_zero",
+                    "args": [
+                      {
+                        "event": "group_ip"
+                      },
+                      0
+                    ]
+                  },
+                  255
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "actions": [],
+      "requirements": [
+        "L3.MLD2"
+      ]
+    },
+    {
+      "id": "MLD.JOIN_BUSY_DEL",
+      "from": "DELAYING_MEMBER",
+      "to": "DELAYING_MEMBER",
+      "event": "app.join",
+      "guard": true,
+      "actions": [],
+      "requirements": [
+        "L3.MLD2"
+      ]
+    },
+    {
+      "id": "MLD.JOIN_BUSY_IDLE",
+      "from": "IDLE_MEMBER",
+      "to": "IDLE_MEMBER",
+      "event": "app.join",
+      "guard": true,
+      "actions": [],
+      "requirements": [
+        "L3.MLD2"
+      ]
+    },
+    {
+      "id": "MLD.LEAVE_DEL",
+      "from": "DELAYING_MEMBER",
+      "to": "NON_MEMBER",
+      "event": "app.leave",
+      "guard": true,
+      "actions": [
+        {
+          "cancel": "report_timer"
+        },
+        {
+          "emit": {
+            "message": "mcast6_sync",
+            "fields": {
+              "slot": {
+                "var": "slot_id"
+              },
+              "active": 0,
+              "group_ip": {
+                "bytes": [
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0
+                ]
+              }
+            }
+          }
+        },
+        {
+          "emit": {
+            "message": "tx_mldv2",
+            "fields": {
+              "src_ip": {
+                "var": "local_ip"
+              },
+              "dst_ip": {
+                "bytes": [
+                  255,
+                  2,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  22
+                ]
+              },
+              "payload": {
+                "op": "bytes_concat",
+                "args": [
+                  {
+                    "op": "bytes_concat",
+                    "args": [
+                      {
+                        "op": "bytes_concat",
+                        "args": [
+                          {
+                            "op": "bytes_pack8_mod",
+                            "args": [
+                              143
+                            ]
+                          },
+                          {
+                            "op": "bytes_pack8_mod",
+                            "args": [
+                              0
+                            ]
+                          }
+                        ]
+                      },
+                      {
+                        "op": "bytes_pack16be_mod",
+                        "args": [
+                          {
+                            "op": "bytes_internet_checksum16",
+                            "args": [
+                              {
+                                "op": "bytes_concat",
+                                "args": [
+                                  {
+                                    "op": "bytes_concat",
+                                    "args": [
+                                      {
+                                        "op": "bytes_concat",
+                                        "args": [
+                                          {
+                                            "op": "bytes_concat",
+                                            "args": [
+                                              {
+                                                "var": "local_ip"
+                                              },
+                                              {
+                                                "bytes": [
+                                                  255,
+                                                  2,
+                                                  0,
+                                                  0,
+                                                  0,
+                                                  0,
+                                                  0,
+                                                  0,
+                                                  0,
+                                                  0,
+                                                  0,
+                                                  0,
+                                                  0,
+                                                  0,
+                                                  0,
+                                                  22
+                                                ]
+                                              }
+                                            ]
+                                          },
+                                          {
+                                            "bytes": [
+                                              0,
+                                              58
+                                            ]
+                                          }
+                                        ]
+                                      },
+                                      {
+                                        "op": "bytes_pack16be_mod",
+                                        "args": [
+                                          {
+                                            "op": "bytes_len",
+                                            "args": [
+                                              {
+                                                "op": "bytes_concat",
+                                                "args": [
+                                                  {
+                                                    "op": "bytes_concat",
+                                                    "args": [
+                                                      {
+                                                        "op": "bytes_concat",
+                                                        "args": [
+                                                          {
+                                                            "op": "bytes_pack8_mod",
+                                                            "args": [
+                                                              143
+                                                            ]
+                                                          },
+                                                          {
+                                                            "op": "bytes_pack8_mod",
+                                                            "args": [
+                                                              0
+                                                            ]
+                                                          }
+                                                        ]
+                                                      },
+                                                      {
+                                                        "bytes": [
+                                                          0,
+                                                          0
+                                                        ]
+                                                      }
+                                                    ]
+                                                  },
+                                                  {
+                                                    "op": "bytes_concat",
+                                                    "args": [
+                                                      {
+                                                        "op": "bytes_concat",
+                                                        "args": [
+                                                          {
+                                                            "op": "bytes_concat",
+                                                            "args": [
+                                                              {
+                                                                "bytes": [
+                                                                  0,
+                                                                  0,
+                                                                  0,
+                                                                  1
+                                                                ]
+                                                              },
+                                                              {
+                                                                "op": "bytes_pack8_mod",
+                                                                "args": [
+                                                                  3
+                                                                ]
+                                                              }
+                                                            ]
+                                                          },
+                                                          {
+                                                            "bytes": [
+                                                              0,
+                                                              0,
+                                                              0
+                                                            ]
+                                                          }
+                                                        ]
+                                                      },
+                                                      {
+                                                        "op": "bytes_slice",
+                                                        "args": [
+                                                          {
+                                                            "var": "group_ip"
+                                                          },
+                                                          0,
+                                                          16
+                                                        ]
+                                                      }
+                                                    ]
+                                                  }
+                                                ]
+                                              }
+                                            ]
+                                          }
+                                        ]
+                                      }
+                                    ]
+                                  },
+                                  {
+                                    "op": "bytes_concat",
+                                    "args": [
+                                      {
+                                        "op": "bytes_concat",
+                                        "args": [
+                                          {
+                                            "op": "bytes_concat",
+                                            "args": [
+                                              {
+                                                "op": "bytes_pack8_mod",
+                                                "args": [
+                                                  143
+                                                ]
+                                              },
+                                              {
+                                                "op": "bytes_pack8_mod",
+                                                "args": [
+                                                  0
+                                                ]
+                                              }
+                                            ]
+                                          },
+                                          {
+                                            "bytes": [
+                                              0,
+                                              0
+                                            ]
+                                          }
+                                        ]
+                                      },
+                                      {
+                                        "op": "bytes_concat",
+                                        "args": [
+                                          {
+                                            "op": "bytes_concat",
+                                            "args": [
+                                              {
+                                                "op": "bytes_concat",
+                                                "args": [
+                                                  {
+                                                    "bytes": [
+                                                      0,
+                                                      0,
+                                                      0,
+                                                      1
+                                                    ]
+                                                  },
+                                                  {
+                                                    "op": "bytes_pack8_mod",
+                                                    "args": [
+                                                      3
+                                                    ]
+                                                  }
+                                                ]
+                                              },
+                                              {
+                                                "bytes": [
+                                                  0,
+                                                  0,
+                                                  0
+                                                ]
+                                              }
+                                            ]
+                                          },
+                                          {
+                                            "op": "bytes_slice",
+                                            "args": [
+                                              {
+                                                "var": "group_ip"
+                                              },
+                                              0,
+                                              16
+                                            ]
+                                          }
+                                        ]
+                                      }
+                                    ]
+                                  }
+                                ]
+                              }
+                            ]
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "op": "bytes_concat",
+                    "args": [
+                      {
+                        "op": "bytes_concat",
+                        "args": [
+                          {
+                            "op": "bytes_concat",
+                            "args": [
+                              {
+                                "bytes": [
+                                  0,
+                                  0,
+                                  0,
+                                  1
+                                ]
+                              },
+                              {
+                                "op": "bytes_pack8_mod",
+                                "args": [
+                                  3
+                                ]
+                              }
+                            ]
+                          },
+                          {
+                            "bytes": [
+                              0,
+                              0,
+                              0
+                            ]
+                          }
+                        ]
+                      },
+                      {
+                        "op": "bytes_slice",
+                        "args": [
+                          {
+                            "var": "group_ip"
+                          },
+                          0,
+                          16
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          }
+        },
+        {
+          "set": {
+            "var": "group_ip",
+            "value": {
+              "bytes": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ]
+            }
+          }
+        },
+        {
+          "set": {
+            "var": "pending_retrans",
+            "value": 0
+          }
+        }
+      ],
+      "requirements": [
+        "L3.MLD2"
+      ]
+    },
+    {
+      "id": "MLD.LEAVE_IDLE",
+      "from": "IDLE_MEMBER",
+      "to": "NON_MEMBER",
+      "event": "app.leave",
+      "guard": true,
+      "actions": [
+        {
+          "emit": {
+            "message": "mcast6_sync",
+            "fields": {
+              "slot": {
+                "var": "slot_id"
+              },
+              "active": 0,
+              "group_ip": {
+                "bytes": [
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0
+                ]
+              }
+            }
+          }
+        },
+        {
+          "emit": {
+            "message": "tx_mldv2",
+            "fields": {
+              "src_ip": {
+                "var": "local_ip"
+              },
+              "dst_ip": {
+                "bytes": [
+                  255,
+                  2,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  22
+                ]
+              },
+              "payload": {
+                "op": "bytes_concat",
+                "args": [
+                  {
+                    "op": "bytes_concat",
+                    "args": [
+                      {
+                        "op": "bytes_concat",
+                        "args": [
+                          {
+                            "op": "bytes_pack8_mod",
+                            "args": [
+                              143
+                            ]
+                          },
+                          {
+                            "op": "bytes_pack8_mod",
+                            "args": [
+                              0
+                            ]
+                          }
+                        ]
+                      },
+                      {
+                        "op": "bytes_pack16be_mod",
+                        "args": [
+                          {
+                            "op": "bytes_internet_checksum16",
+                            "args": [
+                              {
+                                "op": "bytes_concat",
+                                "args": [
+                                  {
+                                    "op": "bytes_concat",
+                                    "args": [
+                                      {
+                                        "op": "bytes_concat",
+                                        "args": [
+                                          {
+                                            "op": "bytes_concat",
+                                            "args": [
+                                              {
+                                                "var": "local_ip"
+                                              },
+                                              {
+                                                "bytes": [
+                                                  255,
+                                                  2,
+                                                  0,
+                                                  0,
+                                                  0,
+                                                  0,
+                                                  0,
+                                                  0,
+                                                  0,
+                                                  0,
+                                                  0,
+                                                  0,
+                                                  0,
+                                                  0,
+                                                  0,
+                                                  22
+                                                ]
+                                              }
+                                            ]
+                                          },
+                                          {
+                                            "bytes": [
+                                              0,
+                                              58
+                                            ]
+                                          }
+                                        ]
+                                      },
+                                      {
+                                        "op": "bytes_pack16be_mod",
+                                        "args": [
+                                          {
+                                            "op": "bytes_len",
+                                            "args": [
+                                              {
+                                                "op": "bytes_concat",
+                                                "args": [
+                                                  {
+                                                    "op": "bytes_concat",
+                                                    "args": [
+                                                      {
+                                                        "op": "bytes_concat",
+                                                        "args": [
+                                                          {
+                                                            "op": "bytes_pack8_mod",
+                                                            "args": [
+                                                              143
+                                                            ]
+                                                          },
+                                                          {
+                                                            "op": "bytes_pack8_mod",
+                                                            "args": [
+                                                              0
+                                                            ]
+                                                          }
+                                                        ]
+                                                      },
+                                                      {
+                                                        "bytes": [
+                                                          0,
+                                                          0
+                                                        ]
+                                                      }
+                                                    ]
+                                                  },
+                                                  {
+                                                    "op": "bytes_concat",
+                                                    "args": [
+                                                      {
+                                                        "op": "bytes_concat",
+                                                        "args": [
+                                                          {
+                                                            "op": "bytes_concat",
+                                                            "args": [
+                                                              {
+                                                                "bytes": [
+                                                                  0,
+                                                                  0,
+                                                                  0,
+                                                                  1
+                                                                ]
+                                                              },
+                                                              {
+                                                                "op": "bytes_pack8_mod",
+                                                                "args": [
+                                                                  3
+                                                                ]
+                                                              }
+                                                            ]
+                                                          },
+                                                          {
+                                                            "bytes": [
+                                                              0,
+                                                              0,
+                                                              0
+                                                            ]
+                                                          }
+                                                        ]
+                                                      },
+                                                      {
+                                                        "op": "bytes_slice",
+                                                        "args": [
+                                                          {
+                                                            "var": "group_ip"
+                                                          },
+                                                          0,
+                                                          16
+                                                        ]
+                                                      }
+                                                    ]
+                                                  }
+                                                ]
+                                              }
+                                            ]
+                                          }
+                                        ]
+                                      }
+                                    ]
+                                  },
+                                  {
+                                    "op": "bytes_concat",
+                                    "args": [
+                                      {
+                                        "op": "bytes_concat",
+                                        "args": [
+                                          {
+                                            "op": "bytes_concat",
+                                            "args": [
+                                              {
+                                                "op": "bytes_pack8_mod",
+                                                "args": [
+                                                  143
+                                                ]
+                                              },
+                                              {
+                                                "op": "bytes_pack8_mod",
+                                                "args": [
+                                                  0
+                                                ]
+                                              }
+                                            ]
+                                          },
+                                          {
+                                            "bytes": [
+                                              0,
+                                              0
+                                            ]
+                                          }
+                                        ]
+                                      },
+                                      {
+                                        "op": "bytes_concat",
+                                        "args": [
+                                          {
+                                            "op": "bytes_concat",
+                                            "args": [
+                                              {
+                                                "op": "bytes_concat",
+                                                "args": [
+                                                  {
+                                                    "bytes": [
+                                                      0,
+                                                      0,
+                                                      0,
+                                                      1
+                                                    ]
+                                                  },
+                                                  {
+                                                    "op": "bytes_pack8_mod",
+                                                    "args": [
+                                                      3
+                                                    ]
+                                                  }
+                                                ]
+                                              },
+                                              {
+                                                "bytes": [
+                                                  0,
+                                                  0,
+                                                  0
+                                                ]
+                                              }
+                                            ]
+                                          },
+                                          {
+                                            "op": "bytes_slice",
+                                            "args": [
+                                              {
+                                                "var": "group_ip"
+                                              },
+                                              0,
+                                              16
+                                            ]
+                                          }
+                                        ]
+                                      }
+                                    ]
+                                  }
+                                ]
+                              }
+                            ]
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "op": "bytes_concat",
+                    "args": [
+                      {
+                        "op": "bytes_concat",
+                        "args": [
+                          {
+                            "op": "bytes_concat",
+                            "args": [
+                              {
+                                "bytes": [
+                                  0,
+                                  0,
+                                  0,
+                                  1
+                                ]
+                              },
+                              {
+                                "op": "bytes_pack8_mod",
+                                "args": [
+                                  3
+                                ]
+                              }
+                            ]
+                          },
+                          {
+                            "bytes": [
+                              0,
+                              0,
+                              0
+                            ]
+                          }
+                        ]
+                      },
+                      {
+                        "op": "bytes_slice",
+                        "args": [
+                          {
+                            "var": "group_ip"
+                          },
+                          0,
+                          16
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          }
+        },
+        {
+          "set": {
+            "var": "group_ip",
+            "value": {
+              "bytes": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ]
+            }
+          }
+        },
+        {
+          "set": {
+            "var": "pending_retrans",
+            "value": 0
+          }
+        }
+      ],
+      "requirements": [
+        "L3.MLD2"
+      ]
+    },
+    {
+      "id": "MLD.LEAVE_NON",
+      "from": "NON_MEMBER",
+      "to": "NON_MEMBER",
+      "event": "app.leave",
+      "guard": true,
+      "actions": [],
+      "requirements": [
+        "L3.MLD2"
+      ]
+    },
+    {
+      "id": "MLD.RX_QUERY_IDLE",
+      "from": "IDLE_MEMBER",
+      "to": "DELAYING_MEMBER",
+      "event": "mld.rx_query",
+      "guard": {
+        "op": "or",
+        "args": [
+          {
+            "op": "eq",
+            "args": [
+              {
+                "event": "group_ip"
+              },
+              {
+                "bytes": [
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0
+                ]
+              }
+            ]
+          },
+          {
+            "op": "eq",
+            "args": [
+              {
+                "event": "group_ip"
+              },
+              {
+                "var": "group_ip"
+              }
+            ]
+          }
+        ]
+      },
+      "actions": [
+        {
+          "set": {
+            "var": "pending_retrans",
+            "value": 0
+          }
+        },
+        {
+          "arm": {
+            "timer": "report_timer",
+            "delay_ms": {
+              "op": "min",
+              "args": [
+                {
+                  "op": "ite",
+                  "args": [
+                    {
+                      "op": "ge",
+                      "args": [
+                        {
+                          "event": "max_resp_ms"
+                        },
+                        10
+                      ]
+                    },
+                    {
+                      "event": "max_resp_ms"
+                    },
+                    10
+                  ]
+                },
+                1000
+              ]
+            }
+          }
+        }
+      ],
+      "requirements": [
+        "L3.MLD2"
+      ]
+    },
+    {
+      "id": "MLD.RX_QUERY_IDLE_IGN",
+      "from": "IDLE_MEMBER",
+      "to": "IDLE_MEMBER",
+      "event": "mld.rx_query",
+      "guard": {
+        "op": "not",
+        "args": [
+          {
+            "op": "or",
+            "args": [
+              {
+                "op": "eq",
+                "args": [
+                  {
+                    "event": "group_ip"
+                  },
+                  {
+                    "bytes": [
+                      0,
+                      0,
+                      0,
+                      0,
+                      0,
+                      0,
+                      0,
+                      0,
+                      0,
+                      0,
+                      0,
+                      0,
+                      0,
+                      0,
+                      0,
+                      0
+                    ]
+                  }
+                ]
+              },
+              {
+                "op": "eq",
+                "args": [
+                  {
+                    "event": "group_ip"
+                  },
+                  {
+                    "var": "group_ip"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "actions": [],
+      "requirements": [
+        "L3.MLD2"
+      ]
+    },
+    {
+      "id": "MLD.RX_QUERY_DEL_IGN",
+      "from": "DELAYING_MEMBER",
+      "to": "DELAYING_MEMBER",
+      "event": "mld.rx_query",
+      "guard": true,
+      "actions": [],
+      "requirements": [
+        "L3.MLD2"
+      ]
+    },
+    {
+      "id": "MLD.RX_QUERY_NON",
+      "from": "NON_MEMBER",
+      "to": "NON_MEMBER",
+      "event": "mld.rx_query",
+      "guard": true,
+      "actions": [],
+      "requirements": [
+        "L3.MLD2"
+      ]
+    },
+    {
+      "id": "MLD.TMR_RETRANS",
+      "from": "DELAYING_MEMBER",
+      "to": "IDLE_MEMBER",
+      "event": "tmr.report",
+      "guard": {
+        "op": "not",
+        "args": [
+          {
+            "op": "le",
+            "args": [
+              {
+                "var": "pending_retrans"
+              },
+              0
+            ]
+          }
+        ]
+      },
+      "actions": [
+        {
+          "set": {
+            "var": "pending_retrans",
+            "value": 0
+          }
+        },
+        {
+          "emit": {
+            "message": "tx_mldv2",
+            "fields": {
+              "src_ip": {
+                "var": "local_ip"
+              },
+              "dst_ip": {
+                "bytes": [
+                  255,
+                  2,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  22
+                ]
+              },
+              "payload": {
+                "op": "bytes_concat",
+                "args": [
+                  {
+                    "op": "bytes_concat",
+                    "args": [
+                      {
+                        "op": "bytes_concat",
+                        "args": [
+                          {
+                            "op": "bytes_pack8_mod",
+                            "args": [
+                              143
+                            ]
+                          },
+                          {
+                            "op": "bytes_pack8_mod",
+                            "args": [
+                              0
+                            ]
+                          }
+                        ]
+                      },
+                      {
+                        "op": "bytes_pack16be_mod",
+                        "args": [
+                          {
+                            "op": "bytes_internet_checksum16",
+                            "args": [
+                              {
+                                "op": "bytes_concat",
+                                "args": [
+                                  {
+                                    "op": "bytes_concat",
+                                    "args": [
+                                      {
+                                        "op": "bytes_concat",
+                                        "args": [
+                                          {
+                                            "op": "bytes_concat",
+                                            "args": [
+                                              {
+                                                "var": "local_ip"
+                                              },
+                                              {
+                                                "bytes": [
+                                                  255,
+                                                  2,
+                                                  0,
+                                                  0,
+                                                  0,
+                                                  0,
+                                                  0,
+                                                  0,
+                                                  0,
+                                                  0,
+                                                  0,
+                                                  0,
+                                                  0,
+                                                  0,
+                                                  0,
+                                                  22
+                                                ]
+                                              }
+                                            ]
+                                          },
+                                          {
+                                            "bytes": [
+                                              0,
+                                              58
+                                            ]
+                                          }
+                                        ]
+                                      },
+                                      {
+                                        "op": "bytes_pack16be_mod",
+                                        "args": [
+                                          {
+                                            "op": "bytes_len",
+                                            "args": [
+                                              {
+                                                "op": "bytes_concat",
+                                                "args": [
+                                                  {
+                                                    "op": "bytes_concat",
+                                                    "args": [
+                                                      {
+                                                        "op": "bytes_concat",
+                                                        "args": [
+                                                          {
+                                                            "op": "bytes_pack8_mod",
+                                                            "args": [
+                                                              143
+                                                            ]
+                                                          },
+                                                          {
+                                                            "op": "bytes_pack8_mod",
+                                                            "args": [
+                                                              0
+                                                            ]
+                                                          }
+                                                        ]
+                                                      },
+                                                      {
+                                                        "bytes": [
+                                                          0,
+                                                          0
+                                                        ]
+                                                      }
+                                                    ]
+                                                  },
+                                                  {
+                                                    "op": "bytes_concat",
+                                                    "args": [
+                                                      {
+                                                        "op": "bytes_concat",
+                                                        "args": [
+                                                          {
+                                                            "op": "bytes_concat",
+                                                            "args": [
+                                                              {
+                                                                "bytes": [
+                                                                  0,
+                                                                  0,
+                                                                  0,
+                                                                  1
+                                                                ]
+                                                              },
+                                                              {
+                                                                "op": "bytes_pack8_mod",
+                                                                "args": [
+                                                                  4
+                                                                ]
+                                                              }
+                                                            ]
+                                                          },
+                                                          {
+                                                            "bytes": [
+                                                              0,
+                                                              0,
+                                                              0
+                                                            ]
+                                                          }
+                                                        ]
+                                                      },
+                                                      {
+                                                        "op": "bytes_slice",
+                                                        "args": [
+                                                          {
+                                                            "var": "group_ip"
+                                                          },
+                                                          0,
+                                                          16
+                                                        ]
+                                                      }
+                                                    ]
+                                                  }
+                                                ]
+                                              }
+                                            ]
+                                          }
+                                        ]
+                                      }
+                                    ]
+                                  },
+                                  {
+                                    "op": "bytes_concat",
+                                    "args": [
+                                      {
+                                        "op": "bytes_concat",
+                                        "args": [
+                                          {
+                                            "op": "bytes_concat",
+                                            "args": [
+                                              {
+                                                "op": "bytes_pack8_mod",
+                                                "args": [
+                                                  143
+                                                ]
+                                              },
+                                              {
+                                                "op": "bytes_pack8_mod",
+                                                "args": [
+                                                  0
+                                                ]
+                                              }
+                                            ]
+                                          },
+                                          {
+                                            "bytes": [
+                                              0,
+                                              0
+                                            ]
+                                          }
+                                        ]
+                                      },
+                                      {
+                                        "op": "bytes_concat",
+                                        "args": [
+                                          {
+                                            "op": "bytes_concat",
+                                            "args": [
+                                              {
+                                                "op": "bytes_concat",
+                                                "args": [
+                                                  {
+                                                    "bytes": [
+                                                      0,
+                                                      0,
+                                                      0,
+                                                      1
+                                                    ]
+                                                  },
+                                                  {
+                                                    "op": "bytes_pack8_mod",
+                                                    "args": [
+                                                      4
+                                                    ]
+                                                  }
+                                                ]
+                                              },
+                                              {
+                                                "bytes": [
+                                                  0,
+                                                  0,
+                                                  0
+                                                ]
+                                              }
+                                            ]
+                                          },
+                                          {
+                                            "op": "bytes_slice",
+                                            "args": [
+                                              {
+                                                "var": "group_ip"
+                                              },
+                                              0,
+                                              16
+                                            ]
+                                          }
+                                        ]
+                                      }
+                                    ]
+                                  }
+                                ]
+                              }
+                            ]
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "op": "bytes_concat",
+                    "args": [
+                      {
+                        "op": "bytes_concat",
+                        "args": [
+                          {
+                            "op": "bytes_concat",
+                            "args": [
+                              {
+                                "bytes": [
+                                  0,
+                                  0,
+                                  0,
+                                  1
+                                ]
+                              },
+                              {
+                                "op": "bytes_pack8_mod",
+                                "args": [
+                                  4
+                                ]
+                              }
+                            ]
+                          },
+                          {
+                            "bytes": [
+                              0,
+                              0,
+                              0
+                            ]
+                          }
+                        ]
+                      },
+                      {
+                        "op": "bytes_slice",
+                        "args": [
+                          {
+                            "var": "group_ip"
+                          },
+                          0,
+                          16
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          }
+        }
+      ],
+      "requirements": [
+        "L3.MLD2"
+      ]
+    },
+    {
+      "id": "MLD.TMR_QUERY_RESP",
+      "from": "DELAYING_MEMBER",
+      "to": "IDLE_MEMBER",
+      "event": "tmr.report",
+      "guard": {
+        "op": "le",
+        "args": [
+          {
+            "var": "pending_retrans"
+          },
+          0
+        ]
+      },
+      "actions": [
+        {
+          "emit": {
+            "message": "tx_mldv2",
+            "fields": {
+              "src_ip": {
+                "var": "local_ip"
+              },
+              "dst_ip": {
+                "bytes": [
+                  255,
+                  2,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  22
+                ]
+              },
+              "payload": {
+                "op": "bytes_concat",
+                "args": [
+                  {
+                    "op": "bytes_concat",
+                    "args": [
+                      {
+                        "op": "bytes_concat",
+                        "args": [
+                          {
+                            "op": "bytes_pack8_mod",
+                            "args": [
+                              143
+                            ]
+                          },
+                          {
+                            "op": "bytes_pack8_mod",
+                            "args": [
+                              0
+                            ]
+                          }
+                        ]
+                      },
+                      {
+                        "op": "bytes_pack16be_mod",
+                        "args": [
+                          {
+                            "op": "bytes_internet_checksum16",
+                            "args": [
+                              {
+                                "op": "bytes_concat",
+                                "args": [
+                                  {
+                                    "op": "bytes_concat",
+                                    "args": [
+                                      {
+                                        "op": "bytes_concat",
+                                        "args": [
+                                          {
+                                            "op": "bytes_concat",
+                                            "args": [
+                                              {
+                                                "var": "local_ip"
+                                              },
+                                              {
+                                                "bytes": [
+                                                  255,
+                                                  2,
+                                                  0,
+                                                  0,
+                                                  0,
+                                                  0,
+                                                  0,
+                                                  0,
+                                                  0,
+                                                  0,
+                                                  0,
+                                                  0,
+                                                  0,
+                                                  0,
+                                                  0,
+                                                  22
+                                                ]
+                                              }
+                                            ]
+                                          },
+                                          {
+                                            "bytes": [
+                                              0,
+                                              58
+                                            ]
+                                          }
+                                        ]
+                                      },
+                                      {
+                                        "op": "bytes_pack16be_mod",
+                                        "args": [
+                                          {
+                                            "op": "bytes_len",
+                                            "args": [
+                                              {
+                                                "op": "bytes_concat",
+                                                "args": [
+                                                  {
+                                                    "op": "bytes_concat",
+                                                    "args": [
+                                                      {
+                                                        "op": "bytes_concat",
+                                                        "args": [
+                                                          {
+                                                            "op": "bytes_pack8_mod",
+                                                            "args": [
+                                                              143
+                                                            ]
+                                                          },
+                                                          {
+                                                            "op": "bytes_pack8_mod",
+                                                            "args": [
+                                                              0
+                                                            ]
+                                                          }
+                                                        ]
+                                                      },
+                                                      {
+                                                        "bytes": [
+                                                          0,
+                                                          0
+                                                        ]
+                                                      }
+                                                    ]
+                                                  },
+                                                  {
+                                                    "op": "bytes_concat",
+                                                    "args": [
+                                                      {
+                                                        "op": "bytes_concat",
+                                                        "args": [
+                                                          {
+                                                            "op": "bytes_concat",
+                                                            "args": [
+                                                              {
+                                                                "bytes": [
+                                                                  0,
+                                                                  0,
+                                                                  0,
+                                                                  1
+                                                                ]
+                                                              },
+                                                              {
+                                                                "op": "bytes_pack8_mod",
+                                                                "args": [
+                                                                  2
+                                                                ]
+                                                              }
+                                                            ]
+                                                          },
+                                                          {
+                                                            "bytes": [
+                                                              0,
+                                                              0,
+                                                              0
+                                                            ]
+                                                          }
+                                                        ]
+                                                      },
+                                                      {
+                                                        "op": "bytes_slice",
+                                                        "args": [
+                                                          {
+                                                            "var": "group_ip"
+                                                          },
+                                                          0,
+                                                          16
+                                                        ]
+                                                      }
+                                                    ]
+                                                  }
+                                                ]
+                                              }
+                                            ]
+                                          }
+                                        ]
+                                      }
+                                    ]
+                                  },
+                                  {
+                                    "op": "bytes_concat",
+                                    "args": [
+                                      {
+                                        "op": "bytes_concat",
+                                        "args": [
+                                          {
+                                            "op": "bytes_concat",
+                                            "args": [
+                                              {
+                                                "op": "bytes_pack8_mod",
+                                                "args": [
+                                                  143
+                                                ]
+                                              },
+                                              {
+                                                "op": "bytes_pack8_mod",
+                                                "args": [
+                                                  0
+                                                ]
+                                              }
+                                            ]
+                                          },
+                                          {
+                                            "bytes": [
+                                              0,
+                                              0
+                                            ]
+                                          }
+                                        ]
+                                      },
+                                      {
+                                        "op": "bytes_concat",
+                                        "args": [
+                                          {
+                                            "op": "bytes_concat",
+                                            "args": [
+                                              {
+                                                "op": "bytes_concat",
+                                                "args": [
+                                                  {
+                                                    "bytes": [
+                                                      0,
+                                                      0,
+                                                      0,
+                                                      1
+                                                    ]
+                                                  },
+                                                  {
+                                                    "op": "bytes_pack8_mod",
+                                                    "args": [
+                                                      2
+                                                    ]
+                                                  }
+                                                ]
+                                              },
+                                              {
+                                                "bytes": [
+                                                  0,
+                                                  0,
+                                                  0
+                                                ]
+                                              }
+                                            ]
+                                          },
+                                          {
+                                            "op": "bytes_slice",
+                                            "args": [
+                                              {
+                                                "var": "group_ip"
+                                              },
+                                              0,
+                                              16
+                                            ]
+                                          }
+                                        ]
+                                      }
+                                    ]
+                                  }
+                                ]
+                              }
+                            ]
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "op": "bytes_concat",
+                    "args": [
+                      {
+                        "op": "bytes_concat",
+                        "args": [
+                          {
+                            "op": "bytes_concat",
+                            "args": [
+                              {
+                                "bytes": [
+                                  0,
+                                  0,
+                                  0,
+                                  1
+                                ]
+                              },
+                              {
+                                "op": "bytes_pack8_mod",
+                                "args": [
+                                  2
+                                ]
+                              }
+                            ]
+                          },
+                          {
+                            "bytes": [
+                              0,
+                              0,
+                              0
+                            ]
+                          }
+                        ]
+                      },
+                      {
+                        "op": "bytes_slice",
+                        "args": [
+                          {
+                            "var": "group_ip"
+                          },
+                          0,
+                          16
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          }
+        }
+      ],
+      "requirements": [
+        "L3.MLD2"
+      ]
+    },
+    {
+      "id": "MLD.TMR_NOOP_IDLE",
+      "from": "IDLE_MEMBER",
+      "to": "IDLE_MEMBER",
+      "event": "tmr.report",
+      "guard": true,
+      "actions": [],
+      "requirements": [
+        "L3.MLD2"
+      ]
+    },
+    {
+      "id": "MLD.TMR_NOOP_NON",
+      "from": "NON_MEMBER",
+      "to": "NON_MEMBER",
+      "event": "tmr.report",
+      "guard": true,
+      "actions": [],
+      "requirements": [
+        "L3.MLD2"
+      ]
+    }
+  ],
+  "invariants": [
+    {
+      "id": "MLD.LEN",
+      "assert": {
+        "op": "and",
+        "args": [
+          {
+            "op": "and",
+            "args": [
+              {
+                "op": "and",
+                "args": [
+                  {
+                    "op": "and",
+                    "args": [
+                      {
+                        "op": "and",
+                        "args": [
+                          {
+                            "op": "eq",
+                            "args": [
+                              {
+                                "op": "bytes_len",
+                                "args": [
+                                  {
+                                    "var": "group_ip"
+                                  }
+                                ]
+                              },
+                              16
+                            ]
+                          },
+                          {
+                            "op": "eq",
+                            "args": [
+                              {
+                                "op": "bytes_len",
+                                "args": [
+                                  {
+                                    "var": "local_ip"
+                                  }
+                                ]
+                              },
+                              16
+                            ]
+                          }
+                        ]
+                      },
+                      {
+                        "op": "ge",
+                        "args": [
+                          {
+                            "var": "slot_id"
+                          },
+                          0
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "op": "le",
+                    "args": [
+                      {
+                        "var": "slot_id"
+                      },
+                      1
+                    ]
+                  }
+                ]
+              },
+              {
+                "op": "ge",
+                "args": [
+                  {
+                    "var": "pending_retrans"
+                  },
+                  0
+                ]
+              }
+            ]
+          },
+          {
+            "op": "le",
+            "args": [
+              {
+                "var": "pending_retrans"
+              },
+              1
+            ]
+          }
+        ]
+      },
+      "requirements": [
+        "L3.MLD2"
+      ]
+    }
+  ]
+}

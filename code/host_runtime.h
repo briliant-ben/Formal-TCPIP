@@ -137,6 +137,13 @@ typedef struct fsa_host_ipv6_info {
     uint8_t gw_ip[16];
 } fsa_host_ipv6_info_t;
 
+typedef struct fsa_host_dhcp6_info {
+    int bound;
+    int stateful;
+    uint8_t gua_ip[16];
+    uint8_t dns_ip[16];
+} fsa_host_dhcp6_info_t;
+
 typedef struct fsa_host_stats {
     uint64_t wire_rx_frames;
     uint64_t wire_rx_bytes;
@@ -195,10 +202,17 @@ int fsa_host_set_dns6(fsa_host_stack_t *st, int64_t now_ms, const uint8_t dns_ip
 void fsa_host_get_if6_config(fsa_host_stack_t *st,
                              uint8_t ll_out[16], uint8_t gua_out[16], uint8_t gw_out[16],
                              uint8_t dns_out[16], int *dad_state_out, uint16_t *mtu6_out);
+void fsa_host_get_if6_gua2(fsa_host_stack_t *st, uint8_t gua2_out[16], int *gua_state_out, int *gua2_state_out);
 int fsa_host_ipv6_poll(fsa_host_stack_t *st, fsa_host_ipv6_info_t *out);
 int fsa_host_tx_ip6(fsa_host_stack_t *st, int64_t now_ms,
                     const uint8_t src_ip[16], const uint8_t dst_ip[16],
                     uint8_t proto, const uint8_t *payload, uint16_t len);
+int fsa_host_mcast6_join(fsa_host_stack_t *st, int64_t now_ms, const uint8_t group_ip[16]);
+int fsa_host_mcast6_leave(fsa_host_stack_t *st, int64_t now_ms, int slot);
+int fsa_host_dhcp6_start(fsa_host_stack_t *st, int64_t now_ms, const uint8_t mac[6],
+                         const uint8_t ll_ip[16], int stateful, uint32_t xid);
+int fsa_host_dhcp6_release(fsa_host_stack_t *st, int64_t now_ms);
+int fsa_host_dhcp6_poll(fsa_host_stack_t *st, fsa_host_dhcp6_info_t *out);
 
 /* UDP endpoint operations. */
 int fsa_host_udp_open(fsa_host_stack_t *st);

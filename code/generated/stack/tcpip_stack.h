@@ -53,6 +53,18 @@
 #ifndef TCPIP_STACK_ENABLE_IPV6_ICMPV6
 #define TCPIP_STACK_ENABLE_IPV6_ICMPV6 1
 #endif
+#ifndef TCPIP_STACK_CAP_MLDV2_HOST
+#define TCPIP_STACK_CAP_MLDV2_HOST 2
+#endif
+#ifndef TCPIP_STACK_ENABLE_MLDV2_HOST
+#define TCPIP_STACK_ENABLE_MLDV2_HOST 1
+#endif
+#ifndef TCPIP_STACK_CAP_DHCPV6_CLIENT
+#define TCPIP_STACK_CAP_DHCPV6_CLIENT 1
+#endif
+#ifndef TCPIP_STACK_ENABLE_DHCPV6_CLIENT
+#define TCPIP_STACK_ENABLE_DHCPV6_CLIENT 1
+#endif
 #ifndef TCPIP_STACK_CAP_NDP_NEIGHBOR
 #define TCPIP_STACK_CAP_NDP_NEIGHBOR 8
 #endif
@@ -103,6 +115,12 @@
 #if TCPIP_STACK_ENABLE_IPV6_ICMPV6
 #include "fsa_ip6.h"
 #endif
+#if TCPIP_STACK_ENABLE_MLDV2_HOST
+#include "fsa_mldv2.h"
+#endif
+#if TCPIP_STACK_ENABLE_DHCPV6_CLIENT
+#include "fsa_dhcp6.h"
+#endif
 #if TCPIP_STACK_ENABLE_NDP_NEIGHBOR
 #include "fsa_ndp.h"
 #endif
@@ -129,14 +147,16 @@ enum {
     TCPIP_STACK_MOD_ARP_NEIGHBOR = 4,
     TCPIP_STACK_MOD_IPV4_REASS = 5,
     TCPIP_STACK_MOD_IPV6_ICMPV6 = 6,
-    TCPIP_STACK_MOD_NDP_NEIGHBOR = 7,
-    TCPIP_STACK_MOD_IPV6_REASS = 8,
-    TCPIP_STACK_MOD_UDP_ENDPOINT = 9,
-    TCPIP_STACK_MOD_TCP_CONNECTION = 10,
-    TCPIP_STACK_MOD_DHCPV4_CLIENT = 11,
-    TCPIP_STACK_MOD_DNS_RESOLVER = 12,
-    TCPIP_STACK_MOD_IGMPV2_HOST = 13,
-    TCPIP_STACK_NUM_MODULES = 14
+    TCPIP_STACK_MOD_MLDV2_HOST = 7,
+    TCPIP_STACK_MOD_DHCPV6_CLIENT = 8,
+    TCPIP_STACK_MOD_NDP_NEIGHBOR = 9,
+    TCPIP_STACK_MOD_IPV6_REASS = 10,
+    TCPIP_STACK_MOD_UDP_ENDPOINT = 11,
+    TCPIP_STACK_MOD_TCP_CONNECTION = 12,
+    TCPIP_STACK_MOD_DHCPV4_CLIENT = 13,
+    TCPIP_STACK_MOD_DNS_RESOLVER = 14,
+    TCPIP_STACK_MOD_IGMPV2_HOST = 15,
+    TCPIP_STACK_NUM_MODULES = 16
 };
 
 enum {
@@ -151,7 +171,8 @@ enum {
     TCPIP_STACK_OUT_DNS_RESOLVED = 8,
     TCPIP_STACK_OUT_DNS_FAILED = 9,
     TCPIP_STACK_OUT_IPV6_SLAAC_BOUND = 10,
-    TCPIP_STACK_NUM_HOST_OUTPUTS = 11
+    TCPIP_STACK_OUT_DHCP6_BOUND = 11,
+    TCPIP_STACK_NUM_HOST_OUTPUTS = 12
 };
 
 typedef void (*tcpip_stack_host_output_fn)(void *ctx, int out_id, uint16_t src_slot, const fsa_val_t *fields, int nfields);
@@ -177,6 +198,12 @@ typedef union {
 #endif
 #if TCPIP_STACK_ENABLE_IPV6_ICMPV6
     fsa_ip6_machine_t ipv6_icmpv6;
+#endif
+#if TCPIP_STACK_ENABLE_MLDV2_HOST
+    fsa_mldv2_machine_t mldv2_host;
+#endif
+#if TCPIP_STACK_ENABLE_DHCPV6_CLIENT
+    fsa_dhcp6_machine_t dhcpv6_client;
 #endif
 #if TCPIP_STACK_ENABLE_NDP_NEIGHBOR
     fsa_ndp_machine_t ndp_neighbor;
@@ -215,6 +242,14 @@ typedef struct tcpip_stack_system {
 #if TCPIP_STACK_ENABLE_IPV6_ICMPV6
     fsa_ip6_machine_t m_ipv6_icmpv6[TCPIP_STACK_CAP_IPV6_ICMPV6];
     uint16_t evict_ipv6_icmpv6;
+#endif
+#if TCPIP_STACK_ENABLE_MLDV2_HOST
+    fsa_mldv2_machine_t m_mldv2_host[TCPIP_STACK_CAP_MLDV2_HOST];
+    uint16_t evict_mldv2_host;
+#endif
+#if TCPIP_STACK_ENABLE_DHCPV6_CLIENT
+    fsa_dhcp6_machine_t m_dhcpv6_client[TCPIP_STACK_CAP_DHCPV6_CLIENT];
+    uint16_t evict_dhcpv6_client;
 #endif
 #if TCPIP_STACK_ENABLE_NDP_NEIGHBOR
     fsa_ndp_machine_t m_ndp_neighbor[TCPIP_STACK_CAP_NDP_NEIGHBOR];
@@ -397,6 +432,72 @@ static inline uint16_t tcpip_stack_get_ipv6_icmpv6_var_bytes(const tcpip_stack_s
 #if TCPIP_STACK_ENABLE_IPV6_ICMPV6
     if (!sys || slot < 0 || slot >= TCPIP_STACK_CAP_IPV6_ICMPV6 || bvar_idx < 0 || bvar_idx >= FSA_IP6_NUM_BYTE_VARS) return 0U;
     return tcpip_stack_copy_bytes(fsa_ip6_bvar_cptr(&sys->m_ipv6_icmpv6[slot], bvar_idx), sys->m_ipv6_icmpv6[slot].blen[bvar_idx], dst, cap);
+#else
+    (void)sys; (void)slot; (void)bvar_idx; (void)dst; (void)cap; return 0U;
+#endif
+}
+static inline int tcpip_stack_alloc_mldv2_host(tcpip_stack_system_t *sys) {
+#if TCPIP_STACK_ENABLE_MLDV2_HOST
+    if (!sys) return -1;
+    for (int i = 0; i < TCPIP_STACK_CAP_MLDV2_HOST; i++) {
+        if (sys->m_mldv2_host[i].state == FSA_MLDV2_STATE_NON_MEMBER) return i;
+    }
+    return -1;
+#else
+    (void)sys; return -1;
+#endif
+}
+static inline int tcpip_stack_get_mldv2_host_state(const tcpip_stack_system_t *sys, int slot) {
+#if TCPIP_STACK_ENABLE_MLDV2_HOST
+    if (!sys || slot < 0 || slot >= TCPIP_STACK_CAP_MLDV2_HOST) return -1;
+    return sys->m_mldv2_host[slot].state;
+#else
+    (void)sys; (void)slot; return -1;
+#endif
+}
+static inline int64_t tcpip_stack_get_mldv2_host_var_int(const tcpip_stack_system_t *sys, int slot, int var_idx) {
+#if TCPIP_STACK_ENABLE_MLDV2_HOST
+    if (!sys || slot < 0 || slot >= TCPIP_STACK_CAP_MLDV2_HOST || var_idx < 0 || var_idx >= FSA_MLDV2_NUM_SCALAR_VARS) return 0;
+    return sys->m_mldv2_host[slot].v[var_idx];
+#else
+    (void)sys; (void)slot; (void)var_idx; return 0;
+#endif
+}
+static inline uint16_t tcpip_stack_get_mldv2_host_var_bytes(const tcpip_stack_system_t *sys, int slot, int bvar_idx, uint8_t *dst, uint16_t cap) {
+#if TCPIP_STACK_ENABLE_MLDV2_HOST
+    if (!sys || slot < 0 || slot >= TCPIP_STACK_CAP_MLDV2_HOST || bvar_idx < 0 || bvar_idx >= FSA_MLDV2_NUM_BYTE_VARS) return 0U;
+    return tcpip_stack_copy_bytes(fsa_mldv2_bvar_cptr(&sys->m_mldv2_host[slot], bvar_idx), sys->m_mldv2_host[slot].blen[bvar_idx], dst, cap);
+#else
+    (void)sys; (void)slot; (void)bvar_idx; (void)dst; (void)cap; return 0U;
+#endif
+}
+static inline int tcpip_stack_alloc_dhcpv6_client(tcpip_stack_system_t *sys) {
+#if TCPIP_STACK_ENABLE_DHCPV6_CLIENT
+    (void)sys; return 0;
+#else
+    (void)sys; return -1;
+#endif
+}
+static inline int tcpip_stack_get_dhcpv6_client_state(const tcpip_stack_system_t *sys, int slot) {
+#if TCPIP_STACK_ENABLE_DHCPV6_CLIENT
+    if (!sys || slot < 0 || slot >= TCPIP_STACK_CAP_DHCPV6_CLIENT) return -1;
+    return sys->m_dhcpv6_client[slot].state;
+#else
+    (void)sys; (void)slot; return -1;
+#endif
+}
+static inline int64_t tcpip_stack_get_dhcpv6_client_var_int(const tcpip_stack_system_t *sys, int slot, int var_idx) {
+#if TCPIP_STACK_ENABLE_DHCPV6_CLIENT
+    if (!sys || slot < 0 || slot >= TCPIP_STACK_CAP_DHCPV6_CLIENT || var_idx < 0 || var_idx >= FSA_DHCP6_NUM_SCALAR_VARS) return 0;
+    return sys->m_dhcpv6_client[slot].v[var_idx];
+#else
+    (void)sys; (void)slot; (void)var_idx; return 0;
+#endif
+}
+static inline uint16_t tcpip_stack_get_dhcpv6_client_var_bytes(const tcpip_stack_system_t *sys, int slot, int bvar_idx, uint8_t *dst, uint16_t cap) {
+#if TCPIP_STACK_ENABLE_DHCPV6_CLIENT
+    if (!sys || slot < 0 || slot >= TCPIP_STACK_CAP_DHCPV6_CLIENT || bvar_idx < 0 || bvar_idx >= FSA_DHCP6_NUM_BYTE_VARS) return 0U;
+    return tcpip_stack_copy_bytes(fsa_dhcp6_bvar_cptr(&sys->m_dhcpv6_client[slot], bvar_idx), sys->m_dhcpv6_client[slot].blen[bvar_idx], dst, cap);
 #else
     (void)sys; (void)slot; (void)bvar_idx; (void)dst; (void)cap; return 0U;
 #endif
@@ -765,6 +866,40 @@ static inline int tcpip_stack_mcast_leave(tcpip_stack_system_t *sys, int64_t now
     return tcpip_stack_run_ep(sys, now_ms, 2, TCPIP_STACK_MOD_IGMPV2_HOST, slot, FSA_IGMP_EV_APP_LEAVE, NULL, 0);
 #else
     (void)sys; (void)now_ms; (void)slot;
+    return -FSA_ERR_UNCOVERED;
+#endif
+}
+static inline int tcpip_stack_mcast6_join(tcpip_stack_system_t *sys, int64_t now_ms, int slot, int64_t slot_id, const uint8_t *local_ip_ptr, uint16_t local_ip_len, const uint8_t *group_ip_ptr, uint16_t group_ip_len) {
+#if TCPIP_STACK_ENABLE_MLDV2_HOST
+    fsa_val_t args[3] = { fsa_val_int(slot_id), fsa_val_bytes(local_ip_ptr, local_ip_len), fsa_val_bytes(group_ip_ptr, group_ip_len) };
+    return tcpip_stack_run_ep(sys, now_ms, 2, TCPIP_STACK_MOD_MLDV2_HOST, slot, FSA_MLDV2_EV_APP_JOIN, args, 3);
+#else
+    (void)sys; (void)now_ms; (void)slot; (void)slot_id; (void)local_ip_ptr; (void)local_ip_len; (void)group_ip_ptr; (void)group_ip_len;
+    return -FSA_ERR_UNCOVERED;
+#endif
+}
+static inline int tcpip_stack_mcast6_leave(tcpip_stack_system_t *sys, int64_t now_ms, int slot) {
+#if TCPIP_STACK_ENABLE_MLDV2_HOST
+    return tcpip_stack_run_ep(sys, now_ms, 2, TCPIP_STACK_MOD_MLDV2_HOST, slot, FSA_MLDV2_EV_APP_LEAVE, NULL, 0);
+#else
+    (void)sys; (void)now_ms; (void)slot;
+    return -FSA_ERR_UNCOVERED;
+#endif
+}
+static inline int tcpip_stack_dhcp6_start(tcpip_stack_system_t *sys, int64_t now_ms, const uint8_t *mac_ptr, uint16_t mac_len, const uint8_t *ll_ip_ptr, uint16_t ll_ip_len, int64_t mode, int64_t xid) {
+#if TCPIP_STACK_ENABLE_DHCPV6_CLIENT
+    fsa_val_t args[4] = { fsa_val_bytes(mac_ptr, mac_len), fsa_val_bytes(ll_ip_ptr, ll_ip_len), fsa_val_int(mode), fsa_val_int(xid) };
+    return tcpip_stack_run_ep(sys, now_ms, 2, TCPIP_STACK_MOD_DHCPV6_CLIENT, 0, FSA_DHCP6_EV_DHCP6_START, args, 4);
+#else
+    (void)sys; (void)now_ms; (void)mac_ptr; (void)mac_len; (void)ll_ip_ptr; (void)ll_ip_len; (void)mode; (void)xid;
+    return -FSA_ERR_UNCOVERED;
+#endif
+}
+static inline int tcpip_stack_dhcp6_release(tcpip_stack_system_t *sys, int64_t now_ms) {
+#if TCPIP_STACK_ENABLE_DHCPV6_CLIENT
+    return tcpip_stack_run_ep(sys, now_ms, 2, TCPIP_STACK_MOD_DHCPV6_CLIENT, 0, FSA_DHCP6_EV_DHCP6_RELEASE, NULL, 0);
+#else
+    (void)sys; (void)now_ms;
     return -FSA_ERR_UNCOVERED;
 #endif
 }
