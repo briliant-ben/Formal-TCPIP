@@ -51,9 +51,6 @@ int fsa_stack_actor_init(fsa_stack_actor_machine_t *m) {
     fsa_rt_ctx_t _init_rt = { &_init_arena, &err, FSA_STACK_ACTOR_BYTE_CAP };
     const fsa_rt_ctx_t *rt = &_init_rt;
     (void)rt;
-    m->state = 0;
-    m->v[0] = INT64_C(0);
-    m->v[1] = INT64_C(0);
     if (err) return -err;
 #if FSA_STACK_ACTOR_CHECK_INVARIANTS || !defined(FSA_SYSTEM_MODULE)
     return fsa_stack_actor_check_invariants(m);
@@ -85,19 +82,15 @@ static int fsa_stack_actor_run_action(fsa_stack_actor_machine_t *m, const fsa_va
         }
         case 2: {
             m->v[0] = fsa_rt_add(rt, m->v[0], INT64_C(1));
-            if (*rt->err) return 0;
             break;
         }
         case 3: {
             m->v[0] = fsa_rt_sub(rt, m->v[0], INT64_C(1));
-            if (*rt->err) return 0;
             m->v[1] = fsa_rt_add(rt, m->v[1], INT64_C(1));
-            if (*rt->err) return 0;
             break;
         }
         case 4: {
             m->v[1] = fsa_rt_add(rt, m->v[1], INT64_C(1));
-            if (*rt->err) return 0;
             break;
         }
         default: *rt->err = FSA_ERR_INVALID_ARG; return 0;

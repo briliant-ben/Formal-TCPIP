@@ -48,9 +48,7 @@ int fsa_frame_pool_init(fsa_frame_pool_machine_t *m) {
     fsa_rt_ctx_t _init_rt = { &_init_arena, &err, FSA_FRAME_POOL_BYTE_CAP };
     const fsa_rt_ctx_t *rt = &_init_rt;
     (void)rt;
-    m->state = 0;
     m->v[0] = INT64_C(128);
-    m->v[1] = INT64_C(0);
     if (err) return -err;
 #if FSA_FRAME_POOL_CHECK_INVARIANTS || !defined(FSA_SYSTEM_MODULE)
     return fsa_frame_pool_check_invariants(m);
@@ -74,16 +72,12 @@ static int fsa_frame_pool_run_action(fsa_frame_pool_machine_t *m, const fsa_val_
     switch (aidx) {
         case 0: {
             m->v[0] = fsa_rt_sub(rt, m->v[0], INT64_C(1));
-            if (*rt->err) return 0;
             m->v[1] = fsa_rt_add(rt, m->v[1], INT64_C(1));
-            if (*rt->err) return 0;
             break;
         }
         case 1: {
             m->v[0] = fsa_rt_add(rt, m->v[0], INT64_C(1));
-            if (*rt->err) return 0;
             m->v[1] = fsa_rt_sub(rt, m->v[1], INT64_C(1));
-            if (*rt->err) return 0;
             break;
         }
         case 2: {

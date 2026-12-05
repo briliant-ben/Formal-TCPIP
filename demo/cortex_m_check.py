@@ -59,6 +59,7 @@ def main() -> int:
         "-mcpu=cortex-m3",
         "-mthumb",
         "-Os",
+        "-flto",
         "-std=c99",
         "-Wall",
         "-Wextra",
