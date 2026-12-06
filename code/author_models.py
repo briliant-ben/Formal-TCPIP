@@ -300,6 +300,13 @@ def _icmp_port_unreach(B, orig_prefix):
     return B.b_concat(B.bytes_lit([3, 3]), B.pack16be(chk), B.bytes_lit([0, 0, 0, 0]), trimmed)
 
 
+def _icmp_time_exceeded(B, orig_prefix):
+    trimmed = B.b_slice(orig_prefix, 0, 68)
+    z = B.b_concat(B.bytes_lit([11, 1, 0, 0, 0, 0, 0, 0]), trimmed)
+    chk = B.csum16(z)
+    return B.b_concat(B.bytes_lit([11, 1]), B.pack16be(chk), B.bytes_lit([0, 0, 0, 0]), trimmed)
+
+
 def _arp_frame(B, op, sha, spa, tha, tpa, eth_dst):
     pad18 = B.bytes_lit([0] * 18)
     return B.b_concat(
@@ -493,9 +500,11 @@ def build_stack_actor(B):
 
 
 def build_arp_neighbor(B):
-    reqs = {"L2.ARP": {"source": "spec/stack/l2-arp-netif.md", "interpretation": "RFC 826 neighbor cache"}}
+    reqs = {"L2.ARP": {"source": "spec/stack/l2-arp-netif.md", "interpretation": "RFC 826/5227 neighbor cache"}}
     bcast_mac = B.bytes_lit([255, 255, 255, 255, 255, 255])
     zero_mac = B.bytes_lit([0, 0, 0, 0, 0, 0])
+    zero_ip4 = B.bytes_lit([0, 0, 0, 0])
+    valid_learn = B.and_(B.eq_(B.b_len(B.ev("ip")), 4), B.ne_(B.ev("ip"), zero_ip4), B.eq_(B.b_len(B.ev("mac")), 6))
     eth_tx = lambda mac, src_mac, pkt: B.b_concat(mac, src_mac, B.bytes_lit([0x08, 0x00]), B.b_slice(pkt, 0, 1500))
     arp_req = lambda sha, spa, tpa: _arp_frame(B, 1, sha, spa, zero_mac, tpa, bcast_mac)
 
@@ -562,15 +571,16 @@ def build_arp_neighbor(B):
                    [B.act_emit("wire_tx", frame=eth_tx(B.b_slice(B.var("mac"), 0, 6), B.b_slice(B.ev("src_mac"), 0, 6), B.ev("pkt")))],
                    ["L2.ARP"]),
             B.rule("ARP.LEARN_FREE", "FREE", "REACHABLE", "arp.learn",
-                   B.and_(B.eq_(B.b_len(B.ev("ip")), 4), B.eq_(B.b_len(B.ev("mac")), 6)),
+                   valid_learn,
                    [B.act_set("ip", B.b_slice(B.ev("ip"), 0, 4)),
                     B.act_set("mac", B.b_slice(B.ev("mac"), 0, 6)),
                     B.act_set("retries", 0),
                     B.act_arm("ttl_timer", 60000)],
                    ["L2.ARP"]),
+            B.rule("ARP.LEARN_IGNORE_FREE", "FREE", "FREE", "arp.learn",
+                   B.not_(valid_learn), [], ["L2.ARP"]),
             B.rule("ARP.LEARN_PEND_FLUSH", "PENDING", "REACHABLE", "arp.learn",
-                   B.and_(B.eq_(B.b_len(B.ev("ip")), 4), B.eq_(B.b_len(B.ev("mac")), 6),
-                          B.gt_(B.b_len(B.var("pending_pkt")), 0)),
+                   B.and_(valid_learn, B.gt_(B.b_len(B.var("pending_pkt")), 0)),
                    [B.act_set("mac", B.b_slice(B.ev("mac"), 0, 6)),
                     B.act_cancel("retry_timer"),
                     B.act_arm("ttl_timer", 60000),
@@ -580,18 +590,21 @@ def build_arp_neighbor(B):
                     B.act_set("retries", 0)],
                    ["L2.ARP"]),
             B.rule("ARP.LEARN_PEND_EMPTY", "PENDING", "REACHABLE", "arp.learn",
-                   B.and_(B.eq_(B.b_len(B.ev("ip")), 4), B.eq_(B.b_len(B.ev("mac")), 6),
-                          B.eq_(B.b_len(B.var("pending_pkt")), 0)),
+                   B.and_(valid_learn, B.eq_(B.b_len(B.var("pending_pkt")), 0)),
                    [B.act_set("mac", B.b_slice(B.ev("mac"), 0, 6)),
                     B.act_cancel("retry_timer"),
                     B.act_arm("ttl_timer", 60000),
                     B.act_set("retries", 0)],
                    ["L2.ARP"]),
+            B.rule("ARP.LEARN_IGNORE_PEND", "PENDING", "PENDING", "arp.learn",
+                   B.not_(valid_learn), [], ["L2.ARP"]),
             B.rule("ARP.LEARN_REFRESH", "REACHABLE", "REACHABLE", "arp.learn",
-                   B.eq_(B.b_len(B.ev("mac")), 6),
+                   valid_learn,
                    [B.act_set("mac", B.b_slice(B.ev("mac"), 0, 6)),
                     B.act_arm("ttl_timer", 60000)],
                    ["L2.ARP"]),
+            B.rule("ARP.LEARN_IGNORE_REACH", "REACHABLE", "REACHABLE", "arp.learn",
+                   B.not_(valid_learn), [], ["L2.ARP"]),
             B.rule("ARP.RETRY", "PENDING", "PENDING", "arp.retry_tmr", B.lt_(B.var("retries"), 4),
                    [B.act_set("retries", B.add_(B.var("retries"), 1)),
                     B.act_arm("retry_timer", 250),
@@ -682,6 +695,19 @@ def build_ipv4_reass(B):
     )
     done_any = B.or_(done2, done3_12, done3_21)
 
+    foff = B.ev("frag_off")
+    plen = B.b_len(B.ev("payload"))
+    fend = B.add_(foff, plen)
+    align_ok = B.or_(B.not_(B.ev("mf")), B.eq_(plen, B.u16_align8_floor(plen)))
+    valid_frag = B.and_(
+        B.ge_(plen, 1), B.le_(plen, 1500),
+        B.ge_(foff, 0), B.le_(fend, 4500), align_ok,
+    )
+    ov0 = B.and_(B.gt_(B.var("f0_len"), 0), B.lt_(foff, B.var("f0_len")), B.lt_(0, fend))
+    ov1 = B.and_(B.gt_(B.var("f1_len"), 0), B.lt_(foff, B.add_(B.var("f1_off"), B.var("f1_len"))), B.lt_(B.var("f1_off"), fend))
+    ov2 = B.and_(B.gt_(B.var("f2_len"), 0), B.lt_(foff, B.add_(B.var("f2_off"), B.var("f2_len"))), B.lt_(B.var("f2_off"), fend))
+    ov_any = B.or_(ov0, ov1, ov2)
+
     assembled = B.ite_(
         done3_12, B.b_concat(new_f0, new_f1, new_f2),
         B.ite_(done3_21, B.b_concat(new_f0, new_f2, new_f1), B.b_concat(new_f0, new_f1)),
@@ -691,7 +717,7 @@ def build_ipv4_reass(B):
         "ir_version": "0.6",
         "semantics": "flat-efsm-atomic-ordered-v1",
         "protocol": "ipv4-reass",
-        "scope": {"terminal_states": [], "excluded": ["overlapping fragments"]},
+        "scope": {"terminal_states": [], "excluded": ["More than 3 fragments per datagram"]},
         "states": ["IDLE", "COLLECTING"],
         "initial_state": "IDLE",
         "requirements": reqs,
@@ -718,12 +744,12 @@ def build_ipv4_reass(B):
         },
         "messages": {
             "reassembled": {"fields": {"src_ip": "bytes", "dst_ip": "bytes", "proto": "int", "payload": "bytes", "orig_hdr": "bytes"}},
+            "reass_tmo": {"fields": {"src_ip": "bytes", "dst_ip": "bytes", "orig_prefix": "bytes"}},
         },
         "timers": {"reass_timer": {"event": "reass.tmr"}},
         "transitions": [
             B.rule("REASS.START", "IDLE", "COLLECTING", "reass.frag",
-                   B.and_(B.eq_(B.b_len(B.ev("src_ip")), 4), B.eq_(B.b_len(B.ev("dst_ip")), 4),
-                          B.ge_(B.b_len(B.ev("payload")), 1), B.le_(B.b_len(B.ev("payload")), 1500)),
+                   B.and_(B.eq_(B.b_len(B.ev("src_ip")), 4), B.eq_(B.b_len(B.ev("dst_ip")), 4), valid_frag),
                    [B.act_set("src_ip", B.b_slice(B.ev("src_ip"), 0, 4)),
                     B.act_set("dst_ip", B.b_slice(B.ev("dst_ip"), 0, 4)),
                     B.act_set("ip_id", B.ev("ip_id")),
@@ -738,15 +764,22 @@ def build_ipv4_reass(B):
                     B.act_set("total_len", B.ite_(B.not_(B.ev("mf")), B.add_(B.ev("frag_off"), B.b_len(B.ev("payload"))), 0)),
                     B.act_arm("reass_timer", 5000)],
                    ["L3.REASS"]),
+            B.rule("REASS.START_DROP", "IDLE", "IDLE", "reass.frag",
+                   B.not_(B.and_(B.eq_(B.b_len(B.ev("src_ip")), 4), B.eq_(B.b_len(B.ev("dst_ip")), 4), valid_frag)),
+                   [], ["L3.REASS"]),
+            B.rule("REASS.OVERLAP_DROP", "COLLECTING", "IDLE", "reass.frag",
+                   B.and_(valid_frag, ov_any),
+                   reset_acts,
+                   ["L3.REASS"]),
             B.rule("REASS.COMPLETE", "COLLECTING", "IDLE", "reass.frag",
-                   B.and_(B.ge_(B.b_len(B.ev("payload")), 1), B.le_(B.b_len(B.ev("payload")), 1500), done_any),
+                   B.and_(valid_frag, B.not_(ov_any), done_any),
                    [B.act_emit("reassembled",
                                src_ip=B.var("src_ip"), dst_ip=B.var("dst_ip"),
                                proto=B.var("proto"), payload=B.b_slice(assembled, 0, 4500), orig_hdr=new_hdr),
                     *reset_acts],
                    ["L3.REASS"]),
             B.rule("REASS.STORE", "COLLECTING", "COLLECTING", "reass.frag",
-                   B.and_(B.ge_(B.b_len(B.ev("payload")), 1), B.le_(B.b_len(B.ev("payload")), 1500), B.not_(done_any)),
+                   B.and_(valid_frag, B.not_(ov_any), B.not_(done_any)),
                    [B.act_set("hdr", new_hdr),
                     B.act_set("f2", new_f2),
                     B.act_set("f2_off", new_f2_off),
@@ -759,7 +792,16 @@ def build_ipv4_reass(B):
                     B.act_set("has_last", new_has_last),
                     B.act_set("total_len", new_total)],
                    ["L3.REASS"]),
-            B.rule("REASS.TIMEOUT", "COLLECTING", "IDLE", "reass.tmr", True, reset_acts, ["L3.REASS"]),
+            B.rule("REASS.BAD_FRAG", "COLLECTING", "COLLECTING", "reass.frag",
+                   B.not_(valid_frag), [], ["L3.REASS"]),
+            B.rule("REASS.TIMEOUT_NOTIFY", "COLLECTING", "IDLE", "reass.tmr",
+                   B.gt_(B.var("f0_len"), 0),
+                   [B.act_emit("reass_tmo", src_ip=B.var("src_ip"), dst_ip=B.var("dst_ip"),
+                               orig_prefix=B.b_concat(B.var("hdr"), B.b_slice(B.var("f0"), 0, 8))),
+                    *reset_acts],
+                   ["L3.REASS"]),
+            B.rule("REASS.TIMEOUT_SILENT", "COLLECTING", "IDLE", "reass.tmr",
+                   B.not_(B.gt_(B.var("f0_len"), 0)), reset_acts, ["L3.REASS"]),
             B.rule("REASS.TMO_IDLE", "IDLE", "IDLE", "reass.tmr", True, [], ["L3.REASS"]),
         ],
         "invariants": [
@@ -843,6 +885,24 @@ def build_eth_ipv4_icmp(B):
     ip_pay = B.b_slice(f, B.add_(14, ip_hlen), B.sub_(ip_tot, ip_hlen))
     ip_prefix = B.b_slice(f, 14, B.min_(ip_tot, B.add_(ip_hlen, 8)))
 
+    icmp_base = B.and_(ip_valid_common, B.not_(is_frag), B.eq_(ip_proto, 1), B.ge_(B.b_len(ip_pay), 8), B.eq_(B.csum16(ip_pay), 0))
+    icmp_echo_ok = B.and_(icmp_base, B.eq_(B.u8(ip_pay, 0), 8), B.eq_(B.u8(ip_pay, 1), 0))
+    nh_mtu = B.u16be(ip_pay, 6)
+    clamped_nh = B.ite_(B.ge_(nh_mtu, 576), B.min_(1500, nh_mtu), 576)
+    icmp_ptb_ok = B.and_(icmp_base, B.ge_(B.b_len(ip_pay), 36), B.eq_(B.u8(ip_pay, 0), 3), B.eq_(B.u8(ip_pay, 1), 4))
+    redir_gw = B.b_slice(ip_pay, 4, 4)
+    redir_dst = B.b_slice(ip_pay, 24, 4)
+    icmp_redir_ok = B.and_(
+        icmp_base, B.ge_(B.b_len(ip_pay), 36),
+        B.le_(B.add_(4, 4), B.b_len(ip_pay)),
+        B.le_(B.add_(24, 4), B.b_len(ip_pay)),
+        B.eq_(B.u8(ip_pay, 0), 5),
+        B.or_(B.eq_(B.u8(ip_pay, 1), 0), B.eq_(B.u8(ip_pay, 1), 1)),
+        B.or_(B.eq_(ip_src, B.var("gateway")), B.eq_(B.var("gateway"), zero_ip)),
+        B.eq_(B.u8_hi_nibble(B.u8(ip_pay, 8)), 4),
+        B.ne_(redir_gw, zero_ip), B.ne_(redir_dst, zero_ip), B.not_(is_mcast(redir_dst)),
+    )
+
     def compute_next_hop(dst):
         fallback = B.ite_(
             B.or_(B.eq_(B.var("_nh_dst"), bcast_ip), B.eq_(B.var("gateway"), zero_ip),
@@ -920,6 +980,8 @@ def build_eth_ipv4_icmp(B):
     # Unreachable & RST builders
     unreach_pkt = _ipv4_build_pkt(B, B.b_slice(B.ev("dst_ip"), 0, 4), B.b_slice(B.ev("src_ip"), 0, 4), B.var("ip_id"), 0, 1,
                                   _icmp_port_unreach(B, B.ev("orig_prefix")))
+    tmo_pkt = _ipv4_build_pkt(B, B.b_slice(B.ev("dst_ip"), 0, 4), B.b_slice(B.ev("src_ip"), 0, 4), B.var("ip_id"), 0, 1,
+                              _icmp_time_exceeded(B, B.ev("orig_prefix")))
     rst_seq = B.ite_(B.ev("is_ack"), B.ev("ack"), B.seq_lit(0))
     rst_ack = B.ite_(B.ev("is_ack"), B.seq_lit(0), B.seq_add_(B.ev("seq"), B.max_(1, B.ev("seg_len"))))
     rst_flags = B.ite_(B.ev("is_ack"), 4, 20)
@@ -1005,10 +1067,12 @@ def build_eth_ipv4_icmp(B):
             "cfg.set_ip": {"origin": "application", "fields": {"ip": "bytes", "mask": "bytes", "gw": "bytes", "dns_ip": "bytes"}},
             "cfg.add_route": {"origin": "application", "fields": {"net": "bytes", "mask": "bytes", "gw": "bytes", "plen": "int"}},
             "cfg.mcast_set": {"origin": "application", "fields": {"slot": "int", "active": "int", "group_ip": "bytes"}},
+            "cfg.send_garp": {"origin": "application", "fields": {}},
             "net.rx_frame": {"origin": "network", "fields": {"frame": "bytes"}},
             "l3.reassembled": {"origin": "network", "fields": {"src_ip": "bytes", "dst_ip": "bytes", "proto": "int", "payload": "bytes", "orig_hdr": "bytes"}},
             "l3.tx_ip": {"origin": "application", "fields": {"src_ip": "bytes", "dst_ip": "bytes", "proto": "int", "payload": "bytes"}},
             "l3.send_icmp_unreach": {"origin": "application", "fields": {"src_ip": "bytes", "dst_ip": "bytes", "orig_prefix": "bytes"}},
+            "l3.send_icmp_tmo": {"origin": "application", "fields": {"src_ip": "bytes", "dst_ip": "bytes", "orig_prefix": "bytes"}},
             "l3.send_tcp_rst": {"origin": "application", "fields": {
                 "src_ip": "bytes", "dst_ip": "bytes", "src_port": "int", "dst_port": "int",
                 "seq": "seq32", "ack": "seq32", "is_ack": "bool", "seg_len": "int",
@@ -1075,6 +1139,13 @@ def build_eth_ipv4_icmp(B):
                        B.act_set(f"mc{k}_ip", B.ite_(B.eq_(B.ev("slot"), k), B.b_slice(B.ev("group_ip"), 0, 4), B.var(f"mc{k}_ip"))),
                    )],
                    ["L3.IP4"]),
+            B.rule("ETH.SEND_GARP", "READY", "READY", "cfg.send_garp",
+                   B.ne_(B.var("local_ip"), zero_ip),
+                   [B.act_emit("wire_tx", frame=_arp_frame(B, 1, B.var("local_mac"), B.var("local_ip"),
+                                                           B.bytes_lit([0] * 6), B.var("local_ip"), bcast_mac))],
+                   ["L2.ETH"]),
+            B.rule("ETH.SEND_GARP_NOOP", "READY", "READY", "cfg.send_garp",
+                   B.eq_(B.var("local_ip"), zero_ip), [], ["L2.ETH"]),
             B.rule("ETH.RX_ARP_REQ_ME", "READY", "READY", "net.rx_frame",
                    B.and_(is_arp, B.eq_(arp_op, 1), B.ne_(B.var("local_ip"), zero_ip), B.eq_(arp_tpa, B.var("local_ip"))),
                    [B.act_set("rx_frames", B.add_(B.var("rx_frames"), 1)),
@@ -1104,12 +1175,27 @@ def build_eth_ipv4_icmp(B):
                                hdr=B.b_slice(f, 14, ip_hlen), payload=ip_pay)],
                    ["L3.IP4"]),
             B.rule("ETH.RX_ICMP_ECHO", "READY", "READY", "net.rx_frame",
-                   B.and_(ip_valid_common, B.not_(is_frag), B.eq_(ip_proto, 1),
-                          B.ge_(B.b_len(ip_pay), 8), B.eq_(B.u8(ip_pay, 0), 8), B.eq_(B.u8(ip_pay, 1), 0),
-                          B.eq_(B.csum16(ip_pay), 0)),
+                   icmp_echo_ok,
                    [B.act_set("rx_frames", B.add_(B.var("rx_frames"), 1)),
                     B.act_set("ip_id", B.ite_(B.ge_(B.var("ip_id"), 65535), 1, B.add_(B.var("ip_id"), 1))),
                     *emit_ip_or_bcast(ip_dst, ip_src, icmp_rx_reply)],
+                   ["L3.IP4"]),
+            B.rule("ETH.RX_ICMP_FRAG_NEEDED", "READY", "READY", "net.rx_frame",
+                   icmp_ptb_ok,
+                   [B.act_set("rx_frames", B.add_(B.var("rx_frames"), 1)),
+                    B.act_set("mtu", B.min_(B.var("mtu"), clamped_nh))],
+                   ["L3.IP4"]),
+            B.rule("ETH.RX_ICMP_REDIRECT", "READY", "READY", "net.rx_frame",
+                   icmp_redir_ok,
+                   [B.act_set("rx_frames", B.add_(B.var("rx_frames"), 1)),
+                    *[x for k in range(4) for x in (
+                        B.act_set(f"rt{k}_net", B.ite_(B.eq_(B.var("rt_next"), k), redir_dst, B.var(f"rt{k}_net"))),
+                        B.act_set(f"rt{k}_mask", B.ite_(B.eq_(B.var("rt_next"), k), bcast_ip, B.var(f"rt{k}_mask"))),
+                        B.act_set(f"rt{k}_gw", B.ite_(B.eq_(B.var("rt_next"), k), redir_gw, B.var(f"rt{k}_gw"))),
+                        B.act_set(f"rt{k}_plen", B.ite_(B.eq_(B.var("rt_next"), k), 32, B.var(f"rt{k}_plen"))),
+                        *[B.act_set(f"rt{k}_sh{i}", B.ite_(B.eq_(B.var("rt_next"), k), 256, B.var(f"rt{k}_sh{i}"))) for i in range(4)],
+                    )],
+                    B.act_set("rt_next", B.ite_(B.ge_(B.var("rt_next"), 3), 0, B.add_(B.var("rt_next"), 1)))],
                    ["L3.IP4"]),
             B.rule("ETH.RX_IGMP", "READY", "READY", "net.rx_frame",
                    B.and_(ip_valid_common, B.not_(is_frag), B.eq_(ip_proto, 2),
@@ -1140,8 +1226,7 @@ def build_eth_ipv4_icmp(B):
                    ["L2.ETH"]),
             B.rule("ETH.RX_DROP_BAD_ICMP", "READY", "READY", "net.rx_frame",
                    B.and_(ip_valid_common, B.not_(is_frag), B.eq_(ip_proto, 1),
-                          B.not_(B.and_(B.ge_(B.b_len(ip_pay), 8), B.eq_(B.u8(ip_pay, 0), 8),
-                                        B.eq_(B.u8(ip_pay, 1), 0), B.eq_(B.csum16(ip_pay), 0)))),
+                          B.not_(B.or_(icmp_echo_ok, icmp_ptb_ok, icmp_redir_ok))),
                    [B.act_set("rx_frames", B.add_(B.var("rx_frames"), 1))],
                    ["L3.IP4"]),
             B.rule("ETH.RX_DROP_BAD_IGMP", "READY", "READY", "net.rx_frame",
@@ -1212,6 +1297,10 @@ def build_eth_ipv4_icmp(B):
             B.rule("ETH.TX_ICMP_UNREACH", "READY", "READY", "l3.send_icmp_unreach", True,
                    [B.act_set("ip_id", B.ite_(B.ge_(B.var("ip_id"), 65535), 1, B.add_(B.var("ip_id"), 1))),
                     *emit_ip_or_bcast(B.b_slice(B.ev("dst_ip"), 0, 4), B.b_slice(B.ev("src_ip"), 0, 4), unreach_pkt)],
+                   ["L3.IP4"]),
+            B.rule("ETH.TX_ICMP_TMO", "READY", "READY", "l3.send_icmp_tmo", True,
+                   [B.act_set("ip_id", B.ite_(B.ge_(B.var("ip_id"), 65535), 1, B.add_(B.var("ip_id"), 1))),
+                    *emit_ip_or_bcast(B.b_slice(B.ev("dst_ip"), 0, 4), B.b_slice(B.ev("src_ip"), 0, 4), tmo_pkt)],
                    ["L3.IP4"]),
             B.rule("ETH.TX_TCP_RST", "READY", "READY", "l3.send_tcp_rst", True,
                    [B.act_set("ip_id", B.ite_(B.ge_(B.var("ip_id"), 65535), 1, B.add_(B.var("ip_id"), 1))),
@@ -2875,24 +2964,27 @@ def build_igmpv2_host(B):
 
 
 def build_dhcpv4_client(B):
-    reqs = {"CTRL.DHCP": {"source": "spec/stack/ctrl-dhcp-dns.md", "interpretation": "RFC 2131 DHCPv4 DORA"}}
+    reqs = {"CTRL.DHCP": {"source": "spec/stack/ctrl-dhcp-dns.md", "interpretation": "RFC 2131 DHCPv4 full lifecycle (DORA, T1/T2/Expiry, NAK, Release, Decline)"}}
     bcast = B.bytes_lit([255, 255, 255, 255])
     zero4 = B.bytes_lit([0, 0, 0, 0])
+    def_mask = B.bytes_lit([255, 255, 255, 0])
     magic = B.bytes_lit([99, 130, 83, 99])
 
-    def build_dhcp_pkt(msg_type, ciaddr, mac, xid_e, req_ip, srv_ip):
-        opts = B.b_concat(
-            B.bytes_lit([53, 1, msg_type]),
-            B.bytes_lit([50, 4]) if msg_type == 3 else B.bytes_lit([]),
-            req_ip if msg_type == 3 else B.bytes_lit([]),
-            B.bytes_lit([54, 4]) if msg_type == 3 else B.bytes_lit([]),
-            srv_ip if msg_type == 3 else B.bytes_lit([]),
-            B.bytes_lit([55, 4, 1, 3, 6, 54, 255]),
-        )
+    def build_dhcp_pkt(msg_type, ciaddr, dst_ip, bcast_flag, mac, xid_e, req_ip, srv_ip, include_prl=True):
+        parts = [B.bytes_lit([53, 1, msg_type])]
+        if req_ip is not None:
+            parts.extend([B.bytes_lit([50, 4]), req_ip])
+        if srv_ip is not None:
+            parts.extend([B.bytes_lit([54, 4]), srv_ip])
+        if include_prl:
+            parts.append(B.bytes_lit([55, 5, 1, 3, 6, 51, 54]))
+        parts.append(B.bytes_lit([255]))
+        opts = B.b_concat(*parts)
+        flags_b = B.bytes_lit([0, 0, 0x80, 0]) if bcast_flag else B.bytes_lit([0, 0, 0, 0])
         bootp = B.b_concat(
             B.bytes_lit([1, 1, 6, 0]),
             B.pack32be(xid_e),
-            B.bytes_lit([0, 0, 0x80, 0]),  # secs=0, flags=0x8000 (broadcast)
+            flags_b,
             ciaddr,
             zero4, zero4, zero4,
             mac,
@@ -2900,10 +2992,10 @@ def build_dhcpv4_client(B):
             magic,
             opts,
         )
-        return _udp_build_pkt(B, ciaddr, bcast, 68, 67, bootp)
+        return _udp_build_pkt(B, ciaddr, dst_ip, 68, 67, bootp)
 
     # Parse DHCP message type from first 2 TLV hops in guard (O(1) AST);
-    # parse TLV options 1, 3, 6, 54 sequentially in action steps using _opt_off.
+    # parse TLV options 1, 3, 6, 51, 54 sequentially in action steps using _opt_off.
     p = B.ev("payload")
     yiaddr = B.b_slice(p, 16, 4)
 
@@ -2918,7 +3010,7 @@ def build_dhcpv4_client(B):
         return B.ite_(B.and_(B.eq_(op1, 53), B.ge_(ol1, 1)), B.u8(p, B.add_(pos1, 2)), mt0)
 
     def scan_tlv_acts(include_server_id):
-        acts = [B.act_set("_opt_off", 240)]
+        acts = [B.act_set("_opt_off", 240), B.act_set("lease_s", 60)]
         if include_server_id:
             acts.append(B.act_set("server_ip", zero4))
         op_v = B.u8(p, B.var("_opt_off"))
@@ -2926,10 +3018,15 @@ def build_dhcpv4_client(B):
         vp_v = B.add_(B.var("_opt_off"), 2)
         in_range = B.and_(B.ge_(ol_v, 4), B.ge_(vp_v, 0), B.le_(B.add_(vp_v, 4), B.b_len(p)))
         step_v = B.ite_(B.eq_(op_v, 0), 1, B.ite_(B.eq_(op_v, 255), 0, B.add_(2, ol_v)))
-        for _ in range(5):
+        raw_lt = B.u32be_int(p, vp_v)
+        clamped_lt = B.ite_(B.ge_(raw_lt, 10), B.min_(86400, raw_lt), 10)
+        for _ in range(6):
             acts.append(B.act_set("netmask", B.ite_(B.and_(B.eq_(op_v, 1), in_range), B.b_slice(p, vp_v, 4), B.var("netmask"))))
             acts.append(B.act_set("gateway", B.ite_(B.and_(B.eq_(op_v, 3), in_range), B.b_slice(p, vp_v, 4), B.var("gateway"))))
             acts.append(B.act_set("dns_ip", B.ite_(B.and_(B.eq_(op_v, 6), in_range), B.b_slice(p, vp_v, 4), B.var("dns_ip"))))
+            acts.append(B.act_set("lease_s", B.ite_(B.and_(B.eq_(op_v, 51), in_range),
+                                                   clamped_lt,
+                                                   B.var("lease_s"))))
             if include_server_id:
                 acts.append(B.act_set("server_ip", B.ite_(B.and_(B.eq_(op_v, 54), in_range), B.b_slice(p, vp_v, 4), B.var("server_ip"))))
             acts.append(B.act_set("_opt_off", B.add_(B.var("_opt_off"), step_v)))
@@ -2944,23 +3041,43 @@ def build_dhcpv4_client(B):
         B.eq_(B.u32be_int(p, 4), B.var("xid")),
         B.eq_(B.b_slice(p, 236, 4), magic),
     )
+    g_ack = B.and_(valid_reply, B.eq_(mtype, 5))
+    g_nak = B.and_(valid_reply, B.not_(B.eq_(mtype, 5)), B.eq_(mtype, 6))
+    g_rebind_ack = B.and_(valid_reply, B.eq_(mtype, 5), B.eq_(B.b_len(B.ev("src_ip")), 4))
 
-    disc_pkt = build_dhcp_pkt(1, zero4, B.b_slice(B.ev("mac"), 0, 6), B.ev("xid"), zero4, zero4)
-    req_pkt = build_dhcp_pkt(3, zero4, B.var("client_mac"), B.var("xid"), yiaddr, B.var("server_ip"))
-    retry_disc = build_dhcp_pkt(1, zero4, B.var("client_mac"), B.var("xid"), zero4, zero4)
-    retry_req = build_dhcp_pkt(3, zero4, B.var("client_mac"), B.var("xid"), B.var("offered_ip"), B.var("server_ip"))
+    disc_pkt = build_dhcp_pkt(1, zero4, bcast, True, B.b_slice(B.ev("mac"), 0, 6), B.ev("xid"), None, None)
+    req_pkt = build_dhcp_pkt(3, zero4, bcast, True, B.var("client_mac"), B.var("xid"), yiaddr, B.var("server_ip"))
+    retry_disc = build_dhcp_pkt(1, zero4, bcast, True, B.var("client_mac"), B.var("xid"), None, None)
+    retry_req = build_dhcp_pkt(3, zero4, bcast, True, B.var("client_mac"), B.var("xid"), B.var("offered_ip"), B.var("server_ip"))
+    renew_req = build_dhcp_pkt(3, B.var("offered_ip"), B.var("server_ip"), False, B.var("client_mac"), B.var("xid"), None, None)
+    rebind_req = build_dhcp_pkt(3, B.var("offered_ip"), bcast, True, B.var("client_mac"), B.var("xid"), None, None)
+    rel_pkt = build_dhcp_pkt(7, B.var("offered_ip"), B.var("server_ip"), False, B.var("client_mac"), B.var("xid"), None, B.var("server_ip"), include_prl=False)
+    dec_pkt = build_dhcp_pkt(4, zero4, bcast, True, B.var("client_mac"), B.var("xid"), B.var("offered_ip"), B.var("server_ip"), include_prl=False)
+
+    t1_ms = B.mul_(B.var("lease_s"), 500)
+    t2_delta_ms = B.mul_(B.var("lease_s"), 375)
+    exp_delta_ms = B.mul_(B.var("lease_s"), 125)
+    cancel_all = [B.act_cancel("retry_timer"), B.act_cancel("t1_timer"), B.act_cancel("t2_timer"), B.act_cancel("lease_timer")]
+    clear_and_expire = [
+        B.act_set("offered_ip", zero4),
+        B.act_set("retries", 0),
+        B.act_emit("lease_expired", ip=zero4, mask=def_mask, gw=zero4, dns_ip=zero4),
+    ]
+    emit_bound = B.act_emit("lease_assigned", ip=B.var("offered_ip"), mask=B.var("netmask"),
+                            gw=B.var("gateway"), dns_ip=B.var("dns_ip"))
 
     return {
         "ir_version": "0.6",
         "semantics": "flat-efsm-atomic-ordered-v1",
         "protocol": "dhcpv4-client",
-        "scope": {"terminal_states": [], "excluded": ["DHCP relay", "options > 5"]},
-        "states": ["INIT", "SELECTING", "REQUESTING", "BOUND", "RENEWING"],
+        "scope": {"terminal_states": [], "excluded": ["DHCP relay", "options > 6"]},
+        "states": ["INIT", "SELECTING", "REQUESTING", "BOUND", "RENEWING", "REBINDING"],
         "initial_state": "INIT",
         "requirements": reqs,
         "variables": {
             "xid": {"type": "int", "initial": 0x10203040},
             "retries": {"type": "int", "initial": 0},
+            "lease_s": {"type": "int", "initial": 60},
             "_opt_off": {"type": "int", "initial": 240},
             "client_mac": {"type": "bytes", "initial": [2, 0, 0, 0, 0, 1]},
             "offered_ip": {"type": "bytes", "initial": [0, 0, 0, 0]},
@@ -2971,18 +3088,30 @@ def build_dhcpv4_client(B):
         },
         "events": {
             "dhcp.start": {"origin": "application", "fields": {"mac": "bytes", "xid": "int"}},
+            "dhcp.release": {"origin": "application", "fields": {}},
+            "dhcp.decline": {"origin": "application", "fields": {}},
             "dhcp.rx": {"origin": "network", "fields": {"src_ip": "bytes", "payload": "bytes"}},
             "dhcp.tmr": {"origin": "timer", "fields": {}},
+            "dhcp.t1_tmr": {"origin": "timer", "fields": {}},
+            "dhcp.t2_tmr": {"origin": "timer", "fields": {}},
+            "dhcp.lease_tmr": {"origin": "timer", "fields": {}},
         },
         "messages": {
             "tx_ip": {"fields": {"src_ip": "bytes", "dst_ip": "bytes", "proto": "int", "payload": "bytes"}},
             "lease_assigned": {"fields": {"ip": "bytes", "mask": "bytes", "gw": "bytes", "dns_ip": "bytes"}},
+            "lease_expired": {"fields": {"ip": "bytes", "mask": "bytes", "gw": "bytes", "dns_ip": "bytes"}},
         },
-        "timers": {"retry_timer": {"event": "dhcp.tmr"}},
+        "timers": {
+            "retry_timer": {"event": "dhcp.tmr"},
+            "t1_timer": {"event": "dhcp.t1_tmr"},
+            "t2_timer": {"event": "dhcp.t2_tmr"},
+            "lease_timer": {"event": "dhcp.lease_tmr"},
+        },
         "transitions": [
             B.rule("DHCP.START", "INIT", "SELECTING", "dhcp.start",
                    B.and_(B.eq_(B.b_len(B.ev("mac")), 6), B.ge_(B.ev("xid"), 1)),
-                   [B.act_set("client_mac", B.b_slice(B.ev("mac"), 0, 6)),
+                   [*cancel_all,
+                    B.act_set("client_mac", B.b_slice(B.ev("mac"), 0, 6)),
                     B.act_set("xid", B.ev("xid")),
                     B.act_set("retries", 0),
                     B.act_arm("retry_timer", 1000),
@@ -2997,17 +3126,92 @@ def build_dhcpv4_client(B):
                     B.act_emit("tx_ip", src_ip=zero4, dst_ip=bcast, proto=17, payload=req_pkt)],
                    ["CTRL.DHCP"]),
             B.rule("DHCP.ACK", "REQUESTING", "BOUND", "dhcp.rx",
-                   B.and_(valid_reply, B.eq_(mtype, 5)),
+                   g_ack,
                    [B.act_cancel("retry_timer"),
                     B.act_set("offered_ip", yiaddr),
                     *scan_tlv_acts(False),
-                    B.act_emit("lease_assigned", ip=B.var("offered_ip"), mask=B.var("netmask"),
-                               gw=B.var("gateway"), dns_ip=B.var("dns_ip"))],
+                    B.act_arm("t1_timer", t1_ms),
+                    emit_bound],
+                   ["CTRL.DHCP"]),
+            B.rule("DHCP.NAK_REQ", "REQUESTING", "INIT", "dhcp.rx",
+                   g_nak,
+                   [*cancel_all, B.act_set("offered_ip", zero4), B.act_set("retries", 0)],
                    ["CTRL.DHCP"]),
             B.rule("DHCP.RX_IGNORE_SEL", "SELECTING", "SELECTING", "dhcp.rx",
                    B.not_(B.and_(valid_reply, B.eq_(mtype, 2), B.eq_(B.b_len(B.ev("src_ip")), 4))), [], ["CTRL.DHCP"]),
             B.rule("DHCP.RX_IGNORE_REQ", "REQUESTING", "REQUESTING", "dhcp.rx",
-                   B.not_(B.and_(valid_reply, B.eq_(mtype, 5))), [], ["CTRL.DHCP"]),
+                   B.and_(B.not_(g_ack), B.not_(g_nak)), [], ["CTRL.DHCP"]),
+
+            # BOUND -> RENEWING -> REBINDING -> INIT
+            B.rule("DHCP.T1_RENEW", "BOUND", "RENEWING", "dhcp.t1_tmr", True,
+                   [B.act_set("retries", 0),
+                    B.act_arm("retry_timer", 1000),
+                    B.act_arm("t2_timer", t2_delta_ms),
+                    B.act_emit("tx_ip", src_ip=B.var("offered_ip"), dst_ip=B.var("server_ip"), proto=17, payload=renew_req)],
+                   ["CTRL.DHCP"]),
+            B.rule("DHCP.RENEW_ACK", "RENEWING", "BOUND", "dhcp.rx",
+                   g_ack,
+                   [B.act_cancel("retry_timer"),
+                    B.act_cancel("t2_timer"),
+                    B.act_set("offered_ip", yiaddr),
+                    *scan_tlv_acts(False),
+                    B.act_arm("t1_timer", t1_ms),
+                    emit_bound],
+                   ["CTRL.DHCP"]),
+            B.rule("DHCP.RENEW_NAK", "RENEWING", "INIT", "dhcp.rx",
+                   g_nak,
+                   [*cancel_all, *clear_and_expire],
+                   ["CTRL.DHCP"]),
+            B.rule("DHCP.RX_IGNORE_RENEW", "RENEWING", "RENEWING", "dhcp.rx",
+                   B.and_(B.not_(g_ack), B.not_(g_nak)), [], ["CTRL.DHCP"]),
+            B.rule("DHCP.T2_REBIND", "RENEWING", "REBINDING", "dhcp.t2_tmr", True,
+                   [B.act_cancel("retry_timer"),
+                    B.act_set("retries", 0),
+                    B.act_arm("retry_timer", 1000),
+                    B.act_arm("lease_timer", exp_delta_ms),
+                    B.act_emit("tx_ip", src_ip=B.var("offered_ip"), dst_ip=bcast, proto=17, payload=rebind_req)],
+                   ["CTRL.DHCP"]),
+            B.rule("DHCP.REBIND_ACK", "REBINDING", "BOUND", "dhcp.rx",
+                   g_rebind_ack,
+                   [B.act_cancel("retry_timer"),
+                    B.act_cancel("lease_timer"),
+                    B.act_set("offered_ip", yiaddr),
+                    *scan_tlv_acts(True),
+                    B.act_arm("t1_timer", t1_ms),
+                    emit_bound],
+                   ["CTRL.DHCP"]),
+            B.rule("DHCP.REBIND_NAK", "REBINDING", "INIT", "dhcp.rx",
+                   g_nak,
+                   [*cancel_all, *clear_and_expire],
+                   ["CTRL.DHCP"]),
+            B.rule("DHCP.RX_IGNORE_REBIND", "REBINDING", "REBINDING", "dhcp.rx",
+                   B.and_(B.not_(g_rebind_ack), B.not_(g_nak)),
+                   [], ["CTRL.DHCP"]),
+            B.rule("DHCP.LEASE_EXP", "REBINDING", "INIT", "dhcp.lease_tmr", True,
+                   [B.act_cancel("retry_timer"), *clear_and_expire],
+                   ["CTRL.DHCP"]),
+
+            # Release & Decline
+            *[B.rule(f"DHCP.RELEASE_{st}", st, "INIT", "dhcp.release", True,
+                     [*cancel_all,
+                      B.act_emit("tx_ip", src_ip=B.var("offered_ip"), dst_ip=B.var("server_ip"), proto=17, payload=rel_pkt),
+                      *clear_and_expire],
+                     ["CTRL.DHCP"])
+              for st in ("BOUND", "RENEWING", "REBINDING")],
+            *[B.rule(f"DHCP.RELEASE_NOOP_{st}", st, st, "dhcp.release", True, [], ["CTRL.DHCP"])
+              for st in ("INIT", "SELECTING", "REQUESTING")],
+            *[B.rule(f"DHCP.DECLINE_{st}", st, "INIT", "dhcp.decline", True,
+                     [*cancel_all,
+                      B.act_emit("lease_expired", ip=zero4, mask=def_mask, gw=zero4, dns_ip=zero4),
+                      B.act_emit("tx_ip", src_ip=zero4, dst_ip=bcast, proto=17, payload=dec_pkt),
+                      B.act_set("offered_ip", zero4),
+                      B.act_set("retries", 0)],
+                     ["CTRL.DHCP"])
+              for st in ("REQUESTING", "BOUND")],
+            *[B.rule(f"DHCP.DECLINE_NOOP_{st}", st, st, "dhcp.decline", True, [], ["CTRL.DHCP"])
+              for st in ("INIT", "SELECTING", "RENEWING", "REBINDING")],
+
+            # Retry timers & timer NOOPs across all states
             B.rule("DHCP.RETRY_SEL", "SELECTING", "SELECTING", "dhcp.tmr", B.lt_(B.var("retries"), 4),
                    [B.act_set("retries", B.add_(B.var("retries"), 1)), B.act_arm("retry_timer", 1000),
                     B.act_emit("tx_ip", src_ip=zero4, dst_ip=bcast, proto=17, payload=retry_disc)], ["CTRL.DHCP"]),
@@ -3016,8 +3220,24 @@ def build_dhcpv4_client(B):
                    [B.act_set("retries", B.add_(B.var("retries"), 1)), B.act_arm("retry_timer", 1000),
                     B.act_emit("tx_ip", src_ip=zero4, dst_ip=bcast, proto=17, payload=retry_req)], ["CTRL.DHCP"]),
             B.rule("DHCP.RETRY_REQ_FAIL", "REQUESTING", "SELECTING", "dhcp.tmr", B.ge_(B.var("retries"), 4), [], ["CTRL.DHCP"]),
+            B.rule("DHCP.RETRY_RENEW", "RENEWING", "RENEWING", "dhcp.tmr", B.lt_(B.var("retries"), 4),
+                   [B.act_set("retries", B.add_(B.var("retries"), 1)), B.act_arm("retry_timer", 1000),
+                    B.act_emit("tx_ip", src_ip=B.var("offered_ip"), dst_ip=B.var("server_ip"), proto=17, payload=renew_req)],
+                   ["CTRL.DHCP"]),
+            B.rule("DHCP.RETRY_RENEW_DONE", "RENEWING", "RENEWING", "dhcp.tmr", B.ge_(B.var("retries"), 4), [], ["CTRL.DHCP"]),
+            B.rule("DHCP.RETRY_REBIND", "REBINDING", "REBINDING", "dhcp.tmr", B.lt_(B.var("retries"), 4),
+                   [B.act_set("retries", B.add_(B.var("retries"), 1)), B.act_arm("retry_timer", 1000),
+                    B.act_emit("tx_ip", src_ip=B.var("offered_ip"), dst_ip=bcast, proto=17, payload=rebind_req)],
+                   ["CTRL.DHCP"]),
+            B.rule("DHCP.RETRY_REBIND_DONE", "REBINDING", "REBINDING", "dhcp.tmr", B.ge_(B.var("retries"), 4), [], ["CTRL.DHCP"]),
             *[B.rule(f"DHCP.TMR_NOOP_{st}", st, st, "dhcp.tmr", True, [], ["CTRL.DHCP"])
-              for st in ("INIT", "BOUND", "RENEWING")],
+              for st in ("INIT", "BOUND")],
+            *[B.rule(f"DHCP.T1_NOOP_{st}", st, st, "dhcp.t1_tmr", True, [], ["CTRL.DHCP"])
+              for st in ("INIT", "SELECTING", "REQUESTING", "RENEWING", "REBINDING")],
+            *[B.rule(f"DHCP.T2_NOOP_{st}", st, st, "dhcp.t2_tmr", True, [], ["CTRL.DHCP"])
+              for st in ("INIT", "SELECTING", "REQUESTING", "BOUND", "REBINDING")],
+            *[B.rule(f"DHCP.LEASE_NOOP_{st}", st, st, "dhcp.lease_tmr", True, [], ["CTRL.DHCP"])
+              for st in ("INIT", "SELECTING", "REQUESTING", "BOUND", "RENEWING")],
         ],
         "invariants": [
             B.inv("DHCP.MAC", B.eq_(B.b_len(B.var("client_mac")), 6), ["CTRL.DHCP"]),
@@ -3025,38 +3245,71 @@ def build_dhcpv4_client(B):
                                      B.eq_(B.b_len(B.var("netmask")), 4), B.eq_(B.b_len(B.var("gateway")), 4),
                                      B.eq_(B.b_len(B.var("dns_ip")), 4)), ["CTRL.DHCP"]),
             B.inv("DHCP.RETRIES", B.and_(B.ge_(B.var("retries"), 0), B.le_(B.var("retries"), 4)), ["CTRL.DHCP"]),
+            B.inv("DHCP.LEASE", B.and_(B.ge_(B.var("lease_s"), 10), B.le_(B.var("lease_s"), 86400)), ["CTRL.DHCP"]),
         ],
     }
 
 
 def build_dns_resolver(B):
-    reqs = {"CTRL.DNS": {"source": "spec/stack/ctrl-dhcp-dns.md", "interpretation": "RFC 1035/3596 dual-stack DNS A/AAAA stub resolver"}}
+    reqs = {"CTRL.DNS": {"source": "spec/stack/ctrl-dhcp-dns.md", "interpretation": "RFC 1035/2308/3596 dual-stack DNS A/AAAA resolver (CNAME skip, NXDOMAIN, TTL cache)"}}
     msg = B.ev("payload")
 
-    q_end = B.add_(12, B.b_len(B.var("qname_wire")))
-    ans_off = B.add_(q_end, 4)  # skip QTYPE(2) + QCLASS(2)
-    ans_after_name = B.ite_(B.ge_(B.u8(msg, ans_off), 192), B.add_(ans_off, 2), B.add_(ans_off, B.b_len(B.var("qname_wire"))))
-    rr_type = B.u16be(msg, ans_after_name)
-    rr_class = B.u16be(msg, B.add_(ans_after_name, 2))
-    rr_ttl = B.u32be_int(msg, B.add_(ans_after_name, 4))
-    rr_rdlen = B.u16be(msg, B.add_(ans_after_name, 8))
+    ans_off = B.add_(16, B.b_len(B.var("qname_wire")))  # 12 + len(qname_wire) + QTYPE(2) + QCLASS(2)
     exp_rdlen = B.ite_(B.eq_(B.var("qtype"), 1), 4, 16)
-    rr_ip = B.b_slice(msg, B.add_(ans_after_name, 10), exp_rdlen)
-
     flags_hi = B.u8(msg, 2)
     flags_lo = B.u8(msg, 3)
     qr = B.ge_(flags_hi, 128)
     rcode = _u8_low_nibble(B, flags_lo)
     ancount = B.u16be(msg, 6)
+    rx_hdr_ok = B.and_(B.ge_(B.b_len(msg), 12), qr, B.eq_(B.u16be(msg, 0), B.var("txid")))
 
-    valid_ans = B.and_(
-        B.ge_(B.b_len(msg), 28),
-        qr, B.eq_(rcode, 0), B.ge_(ancount, 1),
-        B.eq_(B.u16be(msg, 0), B.var("txid")),
-        B.ge_(ans_after_name, 0),
-        B.le_(B.add_(ans_after_name, 10, exp_rdlen), B.b_len(msg)),
-        B.eq_(rr_type, B.var("qtype")), B.eq_(rr_class, 1), B.eq_(rr_rdlen, exp_rdlen),
-    )
+    # Bounded 4-RR answer scan (supports up to 3 CNAMEs + target A/AAAA RR, compressed/multi-label owner names)
+    mlen = B.b_len(msg)
+    lo = B.var("_lbl_off")
+    lb = B.var("_lbl_b")
+    l_go = B.and_(B.eq_(B.var("_lbl_done"), 0), B.lt_(lo, mlen))
+    scan_dns_acts = [
+        B.act_set("_rr_off", ans_off),
+        B.act_set("_rr_rem", ancount),
+        B.act_set("_rr_found", 0),
+        B.act_set("_rr_ttl", 60),
+        B.act_set("_rr_ip", B.bytes_lit([0, 0, 0, 0])),
+    ]
+    for _ in range(4):
+        rr_act = B.and_(B.gt_(B.var("_rr_rem"), 0), B.lt_(B.var("_rr_off"), mlen))
+        scan_dns_acts.extend([
+            B.act_set("_lbl_off", B.var("_rr_off")),
+            B.act_set("_lbl_done", B.ite_(rr_act, 0, 1)),
+        ])
+        for _ in range(5):
+            scan_dns_acts.extend([
+                B.act_set("_lbl_b", B.ite_(l_go, B.u8(msg, lo), -1)),
+                B.act_set("_lbl_off", B.ite_(B.ge_(lb, 192), B.min_(mlen, B.add_(lo, 2)),
+                                             B.ite_(B.eq_(lb, 0), B.min_(mlen, B.add_(lo, 1)),
+                                             B.ite_(B.and_(B.gt_(lb, 0), B.lt_(lb, 64)), B.min_(mlen, B.add_(lo, 1, lb)), lo)))),
+                B.act_set("_lbl_done", B.ite_(B.or_(B.lt_(lb, 0), B.ge_(lb, 192), B.eq_(lb, 0), B.ge_(lb, 64)), 1, 0)),
+            ])
+        rr_hdr_ok = B.and_(B.gt_(B.var("_rr_rem"), 0), B.le_(B.add_(lo, 10), mlen))
+        scan_dns_acts.extend([
+            B.act_set("_rr_t", B.ite_(rr_hdr_ok, B.u16be(msg, lo), 0)),
+            B.act_set("_rr_c", B.ite_(rr_hdr_ok, B.u16be(msg, B.add_(lo, 2)), 0)),
+            B.act_set("_rr_dl", B.ite_(rr_hdr_ok, B.u16be(msg, B.add_(lo, 8)), 0)),
+        ])
+        rr_hit = B.and_(
+            rr_hdr_ok,
+            B.eq_(B.var("_rr_found"), 0),
+            B.eq_(B.var("_rr_t"), B.var("qtype")),
+            B.eq_(B.var("_rr_c"), 1),
+            B.eq_(B.var("_rr_dl"), exp_rdlen),
+            B.le_(B.add_(lo, 10, exp_rdlen), mlen),
+        )
+        scan_dns_acts.extend([
+            B.act_set("_rr_ip", B.ite_(rr_hit, B.b_slice(msg, B.add_(lo, 10), exp_rdlen), B.var("_rr_ip"))),
+            B.act_set("_rr_ttl", B.ite_(rr_hit, B.u32be_int(msg, B.add_(lo, 4)), B.var("_rr_ttl"))),
+            B.act_set("_rr_found", B.ite_(rr_hit, 1, B.var("_rr_found"))),
+            B.act_set("_rr_off", B.ite_(rr_hdr_ok, B.min_(mlen, B.add_(lo, 10, B.var("_rr_dl"))), mlen)),
+            B.act_set("_rr_rem", B.ite_(rr_hdr_ok, B.sub_(B.var("_rr_rem"), 1), 0)),
+        ])
 
     query_pkt = B.b_concat(
         B.pack16be(B.var("txid")),
@@ -3076,12 +3329,21 @@ def build_dns_resolver(B):
                                  53001, 53, start_query_pkt)
     udp_q_retry = _udp_build_pkt(B, B.var("src_ip"), B.var("server_ip"), 53001, 53, query_pkt)
     ip_len_ok = lambda x: B.or_(B.eq_(B.b_len(x), 4), B.eq_(B.b_len(x), 16))
+    valid_resolve_ev = B.and_(
+        ip_len_ok(B.ev("src_ip")), B.eq_(B.b_len(B.ev("src_ip")), B.b_len(B.ev("server_ip"))),
+        B.ge_(B.b_len(B.ev("qname_wire")), 2), B.le_(B.b_len(B.ev("qname_wire")), 255),
+        B.ge_(B.ev("txid"), 1), B.le_(B.ev("txid"), 65535),
+        B.ge_(B.ev("qtype"), 1), B.le_(B.ev("qtype"), 28),
+        B.or_(B.eq_(B.ev("qtype"), 1), B.eq_(B.ev("qtype"), 28)),
+    )
+    cache_hit_cond = B.and_(valid_resolve_ev, B.eq_(B.ev("qname_wire"), B.var("qname_wire")), B.eq_(B.ev("qtype"), B.var("qtype")))
+    ttl_ms_e = B.mul_(B.min_(60, B.max_(1, B.var("_rr_ttl"))), 1000)
 
     return {
         "ir_version": "0.6",
         "semantics": "flat-efsm-atomic-ordered-v1",
         "protocol": "dns-resolver",
-        "scope": {"terminal_states": [], "excluded": ["CNAME recursion"]},
+        "scope": {"terminal_states": [], "excluded": ["Multi-question queries", "RRs > 4"]},
         "states": ["IDLE", "QUERYING", "CACHED"],
         "initial_state": "IDLE",
         "requirements": reqs,
@@ -3094,15 +3356,28 @@ def build_dns_resolver(B):
             "qname_wire": {"type": "bytes", "initial": []},
             "resolved_ip": {"type": "bytes", "initial": [0, 0, 0, 0]},
             "ttl_s": {"type": "int", "initial": 60},
+            "_rr_off": {"type": "int", "initial": 0},
+            "_rr_rem": {"type": "int", "initial": 0},
+            "_rr_found": {"type": "int", "initial": 0},
+            "_rr_ttl": {"type": "int", "initial": 60},
+            "_rr_t": {"type": "int", "initial": 0},
+            "_rr_c": {"type": "int", "initial": 0},
+            "_rr_dl": {"type": "int", "initial": 0},
+            "_lbl_off": {"type": "int", "initial": 0},
+            "_lbl_done": {"type": "int", "initial": 0},
+            "_lbl_b": {"type": "int", "initial": -1},
+            "_rr_ip": {"type": "bytes", "initial": [0, 0, 0, 0]},
         },
         "events": {
             "dns.resolve": {"origin": "application", "fields": {"src_ip": "bytes", "server_ip": "bytes", "qname_wire": "bytes", "txid": "int", "qtype": "int"}},
             "dns.rx": {"origin": "network", "fields": {"payload": "bytes"}},
+            "dns.rx_parsed": {"origin": "network", "fields": {}},
             "dns.retry_tmr": {"origin": "timer", "fields": {}},
             "dns.ttl_tmr": {"origin": "timer", "fields": {}},
         },
         "messages": {
             "tx_ip": {"fields": {"src_ip": "bytes", "dst_ip": "bytes", "proto": "int", "payload": "bytes"}},
+            "dns_parsed": {"fields": {"txid": "int"}},
             "dns_resolved": {"fields": {"qname_wire": "bytes", "ip": "bytes", "ttl_s": "int"}},
             "dns_failed": {"fields": {"qname_wire": "bytes"}},
         },
@@ -3112,11 +3387,7 @@ def build_dns_resolver(B):
         },
         "transitions": [
             B.rule("DNS.RESOLVE_IDLE", "IDLE", "QUERYING", "dns.resolve",
-                   B.and_(ip_len_ok(B.ev("src_ip")), B.eq_(B.b_len(B.ev("src_ip")), B.b_len(B.ev("server_ip"))),
-                          B.ge_(B.b_len(B.ev("qname_wire")), 2), B.le_(B.b_len(B.ev("qname_wire")), 255),
-                          B.ge_(B.ev("txid"), 1), B.le_(B.ev("txid"), 65535),
-                          B.ge_(B.ev("qtype"), 1), B.le_(B.ev("qtype"), 28),
-                          B.or_(B.eq_(B.ev("qtype"), 1), B.eq_(B.ev("qtype"), 28))),
+                   valid_resolve_ev,
                    [B.act_set("src_ip", B.b_slice(B.ev("src_ip"), 0, 16)),
                     B.act_set("server_ip", B.b_slice(B.ev("server_ip"), 0, 16)),
                     B.act_set("qname_wire", B.b_slice(B.ev("qname_wire"), 0, 255)),
@@ -3127,14 +3398,49 @@ def build_dns_resolver(B):
                     B.act_emit("tx_ip", src_ip=B.b_slice(B.ev("src_ip"), 0, 16), dst_ip=B.b_slice(B.ev("server_ip"), 0, 16),
                                proto=17, payload=udp_q_start)],
                    ["CTRL.DNS"]),
-            B.rule("DNS.RX_ANSWER", "QUERYING", "CACHED", "dns.rx", valid_ans,
-                   [B.act_cancel("retry_timer"),
-                    B.act_set("resolved_ip", rr_ip),
-                    B.act_set("ttl_s", B.max_(1, B.min_(86400, rr_ttl))),
-                    B.act_arm("ttl_timer", 60000),
-                    B.act_emit("dns_resolved", qname_wire=B.var("qname_wire"), ip=rr_ip, ttl_s=B.var("ttl_s"))],
+            B.rule("DNS.RESOLVE_CACHE_HIT", "CACHED", "CACHED", "dns.resolve",
+                   cache_hit_cond,
+                   [B.act_emit("dns_resolved", qname_wire=B.var("qname_wire"), ip=B.var("resolved_ip"), ttl_s=B.var("ttl_s"))],
                    ["CTRL.DNS"]),
-            B.rule("DNS.RX_BAD", "QUERYING", "QUERYING", "dns.rx", B.not_(valid_ans), [], ["CTRL.DNS"]),
+            B.rule("DNS.RESOLVE_CACHE_REPLACE", "CACHED", "QUERYING", "dns.resolve",
+                   B.and_(valid_resolve_ev, B.not_(cache_hit_cond)),
+                   [B.act_cancel("ttl_timer"),
+                    B.act_set("src_ip", B.b_slice(B.ev("src_ip"), 0, 16)),
+                    B.act_set("server_ip", B.b_slice(B.ev("server_ip"), 0, 16)),
+                    B.act_set("qname_wire", B.b_slice(B.ev("qname_wire"), 0, 255)),
+                    B.act_set("txid", B.ev("txid")),
+                    B.act_set("qtype", B.ev("qtype")),
+                    B.act_set("retries", 0),
+                    B.act_arm("retry_timer", 1000),
+                    B.act_emit("tx_ip", src_ip=B.b_slice(B.ev("src_ip"), 0, 16), dst_ip=B.b_slice(B.ev("server_ip"), 0, 16),
+                               proto=17, payload=udp_q_start)],
+                   ["CTRL.DNS"]),
+            B.rule("DNS.RX_ERR_RCODE", "QUERYING", "IDLE", "dns.rx",
+                   B.and_(rx_hdr_ok, B.ne_(rcode, 0)),
+                   [B.act_cancel("retry_timer"), B.act_set("retries", 0),
+                    B.act_emit("dns_failed", qname_wire=B.var("qname_wire"))],
+                   ["CTRL.DNS"]),
+            B.rule("DNS.RX_SCAN_OK", "QUERYING", "QUERYING", "dns.rx",
+                   B.and_(rx_hdr_ok, B.eq_(rcode, 0)),
+                   [*scan_dns_acts,
+                    B.act_emit("dns_parsed", txid=B.var("txid"))],
+                   ["CTRL.DNS"]),
+            B.rule("DNS.RX_BAD", "QUERYING", "QUERYING", "dns.rx", B.not_(rx_hdr_ok), [], ["CTRL.DNS"]),
+            B.rule("DNS.PARSED_HIT", "QUERYING", "CACHED", "dns.rx_parsed",
+                   B.eq_(B.var("_rr_found"), 1),
+                   [B.act_cancel("retry_timer"),
+                    B.act_set("resolved_ip", B.var("_rr_ip")),
+                    B.act_set("ttl_s", B.max_(1, B.min_(86400, B.var("_rr_ttl")))),
+                    B.act_arm("ttl_timer", ttl_ms_e),
+                    B.act_emit("dns_resolved", qname_wire=B.var("qname_wire"), ip=B.var("resolved_ip"), ttl_s=B.var("ttl_s"))],
+                   ["CTRL.DNS"]),
+            B.rule("DNS.PARSED_NODATA", "QUERYING", "IDLE", "dns.rx_parsed",
+                   B.ne_(B.var("_rr_found"), 1),
+                   [B.act_cancel("retry_timer"), B.act_set("retries", 0),
+                    B.act_emit("dns_failed", qname_wire=B.var("qname_wire"))],
+                   ["CTRL.DNS"]),
+            *[B.rule(f"DNS.PARSED_NOOP_{st}", st, st, "dns.rx_parsed", True, [], ["CTRL.DNS"])
+              for st in ("IDLE", "CACHED")],
             B.rule("DNS.RETRY", "QUERYING", "QUERYING", "dns.retry_tmr", B.lt_(B.var("retries"), 3),
                    [B.act_set("retries", B.add_(B.var("retries"), 1)), B.act_arm("retry_timer", 1000),
                      B.act_emit("tx_ip", src_ip=B.var("src_ip"), dst_ip=B.var("server_ip"), proto=17, payload=udp_q_retry)],
@@ -3153,7 +3459,8 @@ def build_dns_resolver(B):
         "invariants": [
             B.inv("DNS.IPS", B.and_(
                 B.le_(B.b_len(B.var("src_ip")), 16), B.le_(B.b_len(B.var("server_ip")), 16),
-                B.le_(B.b_len(B.var("resolved_ip")), 16), B.le_(B.b_len(B.var("qname_wire")), 255),
+                B.le_(B.b_len(B.var("resolved_ip")), 16), B.le_(B.b_len(B.var("_rr_ip")), 16),
+                B.le_(B.b_len(B.var("qname_wire")), 255),
             ), ["CTRL.DNS"]),
             B.inv("DNS.RETRIES", B.and_(B.ge_(B.var("retries"), 0), B.le_(B.var("retries"), 3)), ["CTRL.DNS"]),
             B.inv("DNS.QTYPE", B.and_(B.ge_(B.var("qtype"), 1), B.le_(B.var("qtype"), 28)), ["CTRL.DNS"]),
@@ -5023,7 +5330,7 @@ def build_system_recipe():
                 "model": "stack/dns_resolver.json", "prefix": "fsa_dns", "capacity": 4,
                 "optional": True,
                 "byte_cap": 512, "arena_cap": 4096, "free_state": "IDLE",
-                "byte_var_caps": {"src_ip": 16, "server_ip": 16, "qname_wire": 256, "resolved_ip": 16},
+                "byte_var_caps": {"src_ip": 16, "server_ip": 16, "qname_wire": 256, "resolved_ip": 16, "_rr_ip": 16},
             },
             "igmpv2_host": {
                 "model": "stack/igmpv2_host.json", "prefix": "fsa_igmp", "capacity": 4,
@@ -5053,6 +5360,7 @@ def build_system_recipe():
             "TCP_CLOSED",
             "UDP_RX",
             "DHCP_BOUND",
+            "DHCP_EXPIRED",
             "DNS_RESOLVED",
             "DNS_FAILED",
             "IPV6_SLAAC_BOUND",
@@ -5248,6 +5556,12 @@ def build_system_recipe():
                     {"from_field": "orig_hdr"},
                 ],
             },
+            "ipv4_reass.reass_tmo": {
+                "kind": "singleton",
+                "target": "eth_ipv4_icmp",
+                "event": "l3.send_icmp_tmo",
+                "args": [{"from_field": "src_ip"}, {"from_field": "dst_ip"}, {"from_field": "orig_prefix"}],
+            },
             "eth_ipv4_icmp.udp_rx": {
                 "kind": "lookup_chain",
                 "attempts": [
@@ -5302,7 +5616,7 @@ def build_system_recipe():
                     {
                         "kind": "match",
                         "target": "dhcpv4_client",
-                        "in_states": ["SELECTING", "REQUESTING"],
+                        "in_states": ["SELECTING", "REQUESTING", "RENEWING", "REBINDING"],
                         "when_field_eq": [{"field": "dst_port", "int": 68}],
                         "match_vars": [],
                         "event": "dhcp.rx",
@@ -5707,6 +6021,28 @@ def build_system_recipe():
                 },
                 {"kind": "host_out", "out_id": "DHCP_BOUND"},
             ],
+            "dhcpv4_client.lease_expired": [
+                {
+                    "kind": "singleton",
+                    "target": "eth_ipv4_icmp",
+                    "event": "cfg.set_ip",
+                    "args": [{"from_field": "ip"}, {"from_field": "mask"}, {"from_field": "gw"}, {"from_field": "dns_ip"}],
+                },
+                {"kind": "host_out", "out_id": "DHCP_EXPIRED"},
+            ],
+            "dns_resolver.dns_parsed": {
+                "kind": "lookup_chain",
+                "attempts": [
+                    {
+                        "kind": "match",
+                        "target": "dns_resolver",
+                        "in_states": ["QUERYING"],
+                        "match_vars": [{"var": "txid", "from_field": "txid"}],
+                        "event": "dns.rx_parsed",
+                        "args": [],
+                    },
+                ],
+            },
             "udp_endpoint.app_rx": {"kind": "host_out", "out_id": "UDP_RX"},
             "tcp_connection.accepted": {"kind": "host_out", "out_id": "TCP_ACCEPTED"},
             "tcp_connection.connected": {"kind": "host_out", "out_id": "TCP_CONNECTED"},
@@ -5742,6 +6078,14 @@ def build_system_recipe():
                     {"name": "gw", "type": "bytes"},
                     {"name": "plen", "type": "int"},
                 ],
+                "is_api": True,
+            },
+            {
+                "name": "send_garp",
+                "target": "eth_ipv4_icmp",
+                "slot_mode": "singleton",
+                "event": "cfg.send_garp",
+                "params": [],
                 "is_api": True,
             },
             {
@@ -5961,6 +6305,22 @@ def build_system_recipe():
                 "slot_mode": "singleton",
                 "event": "dhcp.start",
                 "params": [{"name": "mac", "type": "bytes"}, {"name": "xid", "type": "int"}],
+                "is_api": True,
+            },
+            {
+                "name": "dhcp_release",
+                "target": "dhcpv4_client",
+                "slot_mode": "singleton",
+                "event": "dhcp.release",
+                "params": [],
+                "is_api": True,
+            },
+            {
+                "name": "dhcp_decline",
+                "target": "dhcpv4_client",
+                "slot_mode": "singleton",
+                "event": "dhcp.decline",
+                "params": [],
                 "is_api": True,
             },
             {

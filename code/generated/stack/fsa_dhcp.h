@@ -18,14 +18,14 @@
 #ifndef FSA_DHCP_STEP_SCRATCH_BYTES
 #define FSA_DHCP_STEP_SCRATCH_BYTES 4096U
 #endif
-#define FSA_DHCP_NUM_STATES 5
-#define FSA_DHCP_NUM_SCALAR_VARS 3
+#define FSA_DHCP_NUM_STATES 6
+#define FSA_DHCP_NUM_SCALAR_VARS 4
 #define FSA_DHCP_NUM_BYTE_VARS 6
-#define FSA_DHCP_NUM_EVENTS 3
-#define FSA_DHCP_NUM_TIMERS 1
-#define FSA_DHCP_NUM_MESSAGES 2
+#define FSA_DHCP_NUM_EVENTS 8
+#define FSA_DHCP_NUM_TIMERS 4
+#define FSA_DHCP_NUM_MESSAGES 3
 #define FSA_DHCP_NUM_STRINGS 0
-#define FSA_DHCP_NUM_RULES 12
+#define FSA_DHCP_NUM_RULES 52
 
 #ifndef FSA_DHCP_CHECK_CONFLICTS
 #ifdef FSA_STRICT
@@ -57,31 +57,42 @@ enum {
     FSA_DHCP_STATE_REQUESTING = 2,
     FSA_DHCP_STATE_BOUND = 3,
     FSA_DHCP_STATE_RENEWING = 4,
+    FSA_DHCP_STATE_REBINDING = 5,
 };
 
 /* Events */
 enum {
     FSA_DHCP_EV_DHCP_START = 0,
-    FSA_DHCP_EV_DHCP_RX = 1,
-    FSA_DHCP_EV_DHCP_TMR = 2,
+    FSA_DHCP_EV_DHCP_RELEASE = 1,
+    FSA_DHCP_EV_DHCP_DECLINE = 2,
+    FSA_DHCP_EV_DHCP_RX = 3,
+    FSA_DHCP_EV_DHCP_TMR = 4,
+    FSA_DHCP_EV_DHCP_T1_TMR = 5,
+    FSA_DHCP_EV_DHCP_T2_TMR = 6,
+    FSA_DHCP_EV_DHCP_LEASE_TMR = 7,
 };
 
 /* Messages */
 enum {
     FSA_DHCP_MSG_TX_IP = 0,
     FSA_DHCP_MSG_LEASE_ASSIGNED = 1,
+    FSA_DHCP_MSG_LEASE_EXPIRED = 2,
 };
 
 /* Timers */
 enum {
     FSA_DHCP_TIMER_RETRY_TIMER = 0,
+    FSA_DHCP_TIMER_T1_TIMER = 1,
+    FSA_DHCP_TIMER_T2_TIMER = 2,
+    FSA_DHCP_TIMER_LEASE_TIMER = 3,
 };
 
 /* Scalar variables */
 enum {
     FSA_DHCP_SVAR_XID = 0,
     FSA_DHCP_SVAR_RETRIES = 1,
-    FSA_DHCP_SVAR_OPT_OFF = 2,
+    FSA_DHCP_SVAR_LEASE_S = 2,
+    FSA_DHCP_SVAR_OPT_OFF = 3,
 };
 
 /* Byte variables */
@@ -123,11 +134,11 @@ enum {
 typedef struct fsa_dhcp_machine {
     int state;
     int64_t now_ms;
-    int64_t v[3];
+    int64_t v[4];
     uint16_t blen[6];
     uint8_t bpool[FSA_DHCP_BYTE_POOL_BYTES];
-    int64_t due[1];
-    uint8_t active[1];
+    int64_t due[4];
+    uint8_t active[4];
 } fsa_dhcp_machine_t;
 
 static inline uint8_t *fsa_dhcp_bvar_ptr(fsa_dhcp_machine_t *m, int bi) {

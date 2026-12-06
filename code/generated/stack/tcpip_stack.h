@@ -168,11 +168,12 @@ enum {
     TCPIP_STACK_OUT_TCP_CLOSED = 5,
     TCPIP_STACK_OUT_UDP_RX = 6,
     TCPIP_STACK_OUT_DHCP_BOUND = 7,
-    TCPIP_STACK_OUT_DNS_RESOLVED = 8,
-    TCPIP_STACK_OUT_DNS_FAILED = 9,
-    TCPIP_STACK_OUT_IPV6_SLAAC_BOUND = 10,
-    TCPIP_STACK_OUT_DHCP6_BOUND = 11,
-    TCPIP_STACK_NUM_HOST_OUTPUTS = 12
+    TCPIP_STACK_OUT_DHCP_EXPIRED = 8,
+    TCPIP_STACK_OUT_DNS_RESOLVED = 9,
+    TCPIP_STACK_OUT_DNS_FAILED = 10,
+    TCPIP_STACK_OUT_IPV6_SLAAC_BOUND = 11,
+    TCPIP_STACK_OUT_DHCP6_BOUND = 12,
+    TCPIP_STACK_NUM_HOST_OUTPUTS = 13
 };
 
 typedef void (*tcpip_stack_host_output_fn)(void *ctx, int out_id, uint16_t src_slot, const fsa_val_t *fields, int nfields);
@@ -720,6 +721,9 @@ static inline int tcpip_stack_add_route(tcpip_stack_system_t *sys, int64_t now_m
     fsa_val_t args[4] = { fsa_val_bytes(net_ptr, net_len), fsa_val_bytes(mask_ptr, mask_len), fsa_val_bytes(gw_ptr, gw_len), fsa_val_int(plen) };
     return tcpip_stack_run_ep(sys, now_ms, 2, TCPIP_STACK_MOD_ETH_IPV4_ICMP, 0, FSA_ETH_IP_EV_CFG_ADD_ROUTE, args, 4);
 }
+static inline int tcpip_stack_send_garp(tcpip_stack_system_t *sys, int64_t now_ms) {
+    return tcpip_stack_run_ep(sys, now_ms, 2, TCPIP_STACK_MOD_ETH_IPV4_ICMP, 0, FSA_ETH_IP_EV_CFG_SEND_GARP, NULL, 0);
+}
 static inline int tcpip_stack_rx_frame(tcpip_stack_system_t *sys, int64_t now_ms, const uint8_t *frame_ptr, uint16_t frame_len) {
     fsa_val_t args[1] = { fsa_val_bytes(frame_ptr, frame_len) };
     return tcpip_stack_run_ep(sys, now_ms, 1, TCPIP_STACK_MOD_ETH_IPV4_ICMP, 0, FSA_ETH_IP_EV_NET_RX_FRAME, args, 1);
@@ -840,6 +844,22 @@ static inline int tcpip_stack_dhcp_start(tcpip_stack_system_t *sys, int64_t now_
     return tcpip_stack_run_ep(sys, now_ms, 2, TCPIP_STACK_MOD_DHCPV4_CLIENT, 0, FSA_DHCP_EV_DHCP_START, args, 2);
 #else
     (void)sys; (void)now_ms; (void)mac_ptr; (void)mac_len; (void)xid;
+    return -FSA_ERR_UNCOVERED;
+#endif
+}
+static inline int tcpip_stack_dhcp_release(tcpip_stack_system_t *sys, int64_t now_ms) {
+#if TCPIP_STACK_ENABLE_DHCPV4_CLIENT
+    return tcpip_stack_run_ep(sys, now_ms, 2, TCPIP_STACK_MOD_DHCPV4_CLIENT, 0, FSA_DHCP_EV_DHCP_RELEASE, NULL, 0);
+#else
+    (void)sys; (void)now_ms;
+    return -FSA_ERR_UNCOVERED;
+#endif
+}
+static inline int tcpip_stack_dhcp_decline(tcpip_stack_system_t *sys, int64_t now_ms) {
+#if TCPIP_STACK_ENABLE_DHCPV4_CLIENT
+    return tcpip_stack_run_ep(sys, now_ms, 2, TCPIP_STACK_MOD_DHCPV4_CLIENT, 0, FSA_DHCP_EV_DHCP_DECLINE, NULL, 0);
+#else
+    (void)sys; (void)now_ms;
     return -FSA_ERR_UNCOVERED;
 #endif
 }

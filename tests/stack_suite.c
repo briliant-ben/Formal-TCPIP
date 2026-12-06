@@ -3111,6 +3111,463 @@ static int test_ipv6_per_dest_pmtu_and_rfc5722_overlap_drop(void) {
     return 0;
 }
 
+/* 27. Phase C2b: GARP (RFC 5227), ARP probe cache-poison protection, ICMPv4 Frag Needed & Redirect. */
+static int test_ipv4_pmtu_redirect_and_garp(void) {
+    static const uint8_t dut_ip[4] = {10, 0, 50, 2};
+    static const uint8_t mask[4] = {255, 255, 255, 0};
+    static const uint8_t gw_ip[4] = {10, 0, 50, 1};
+    static const uint8_t redir_ip[4] = {10, 0, 50, 9};
+    static const uint8_t ext_dst[4] = {192, 0, 2, 50};
+    static const uint8_t zero_ip[4] = {0, 0, 0, 0};
+    static const uint8_t dut_mac[6] = {0x02, 0x00, 0x00, 0x50, 0x00, 0x02};
+    static const uint8_t gw_mac[6] = {0x02, 0x00, 0x00, 0x50, 0x00, 0x01};
+    static const uint8_t redir_mac[6] = {0x02, 0x00, 0x00, 0x50, 0x00, 0x09};
+    static const uint8_t probe_mac[6] = {0x02, 0x00, 0x00, 0x50, 0x00, 0xEE};
+    static const uint8_t bcast_mac[6] = {0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF};
+    mcast_cap_t cap;
+    fsa_host_stack_t *st;
+    const tcpip_stack_system_t *sys;
+    int64_t now = 1000;
+    int ufd, pre, i;
+
+    memset(&cap, 0, sizeof(cap));
+    st = fsa_host_create(mcast_cap_tx, &cap, NULL);
+    CHECK(st != NULL, "create v4 pmtu stack");
+    CHECK(fsa_host_init_if(st, now, dut_ip, mask, gw_ip, dut_mac, 1500U) == FSA_OK, "init_if 1500");
+
+    /* 1) GARP Announcement */
+    pre = cap.count;
+    CHECK(fsa_host_send_garp(st, now) == FSA_OK, "send_garp");
+    CHECK(cap.count == pre + 1, "garp emitted 1 frame");
+    CHECK(cap.frames[pre][12] == 0x08U && cap.frames[pre][13] == 0x06U &&
+          cap.frames[pre][20] == 0x00U && cap.frames[pre][21] == 0x01U &&
+          memcmp(cap.frames[pre], bcast_mac, 6U) == 0 &&
+          memcmp(cap.frames[pre] + 28, dut_ip, 4U) == 0 &&
+          memcmp(cap.frames[pre] + 38, dut_ip, 4U) == 0, "GARP well-formed");
+
+    /* 2) RFC 5227 ARP Probe (spa=0.0.0.0) targeting dut_ip -> defended without poisoning ARP cache */
+    {
+        uint8_t arp[42];
+        memset(arp, 0, sizeof(arp));
+        memcpy(arp, bcast_mac, 6U); memcpy(arp + 6, probe_mac, 6U);
+        arp[12] = 0x08U; arp[13] = 0x06U; arp[15] = 1U; arp[16] = 0x08U; arp[18] = 6U; arp[19] = 4U;
+        arp[21] = 1U; memcpy(arp + 22, probe_mac, 6U); memcpy(arp + 38, dut_ip, 4U);
+        pre = cap.count;
+        CHECK(fsa_host_input_frame(st, now + 1, arp, sizeof(arp)) == FSA_OK, "rx arp probe");
+        CHECK(cap.count == pre + 1 && cap.frames[pre][21] == 2U, "defended IP against ARP probe");
+        sys = fsa_host_raw_system_unsafe(st);
+        for (i = 0; i < TCPIP_STACK_CAP_ARP_NEIGHBOR; i++) {
+            uint8_t eip[4] = {0};
+            if (sys->m_arp_neighbor[i].state != FSA_ARP_STATE_FREE) {
+                (void)tcpip_stack_get_arp_neighbor_var_bytes(sys, i, FSA_ARP_BVAR_IP, eip, 4U);
+                CHECK(memcmp(eip, zero_ip, 4U) != 0, "0.0.0.0 probe never cached in ARP table");
+            }
+        }
+    }
+
+    /* Seed ARP cache for gw_ip and redir_ip */
+    for (i = 0; i < 2; i++) {
+        uint8_t arp[42];
+        const uint8_t *pip = (i == 0) ? gw_ip : redir_ip;
+        const uint8_t *pmac = (i == 0) ? gw_mac : redir_mac;
+        memset(arp, 0, sizeof(arp));
+        memcpy(arp, dut_mac, 6U); memcpy(arp + 6, pmac, 6U);
+        arp[12] = 0x08U; arp[13] = 0x06U; arp[15] = 1U; arp[16] = 0x08U; arp[18] = 6U; arp[19] = 4U;
+        arp[21] = 2U; memcpy(arp + 22, pmac, 6U); memcpy(arp + 28, pip, 4U);
+        memcpy(arp + 32, dut_mac, 6U); memcpy(arp + 38, dut_ip, 4U);
+        CHECK(fsa_host_input_frame(st, now + 2 + i, arp, sizeof(arp)) == FSA_OK, "seed arp");
+    }
+
+    /* 3) ICMPv4 Type 3 Code 4 Frag Needed (Next-Hop MTU = 1000) -> PMTU updates & 1200B UDP fragments */
+    {
+        uint8_t pkt[14U + 20U + 36U];
+        uint16_t ip_tot = 20U + 36U;
+        uint16_t chk;
+        memset(pkt, 0, sizeof(pkt));
+        memcpy(pkt, dut_mac, 6U); memcpy(pkt + 6, gw_mac, 6U);
+        pkt[12] = 0x08U; pkt[13] = 0x00U;
+        pkt[14] = 0x45U; pkt[16] = 0U; pkt[17] = (uint8_t)ip_tot;
+        pkt[22] = 64U; pkt[23] = 1U;
+        memcpy(pkt + 26, gw_ip, 4U); memcpy(pkt + 30, dut_ip, 4U);
+        chk = inet_csum16(pkt + 14, 20U);
+        pkt[24] = (uint8_t)(chk >> 8); pkt[25] = (uint8_t)(chk & 0xFFU);
+        pkt[34] = 3U; pkt[35] = 4U; /* Frag Needed */
+        pkt[40] = (uint8_t)(1000U >> 8); pkt[41] = (uint8_t)(1000U & 0xFFU);
+        pkt[42] = 0x45U; /* embedded IPv4 */
+        memcpy(pkt + 54, dut_ip, 4U); memcpy(pkt + 58, ext_dst, 4U);
+        chk = inet_csum16(pkt + 34, 36U);
+        pkt[36] = (uint8_t)(chk >> 8); pkt[37] = (uint8_t)(chk & 0xFFU);
+        CHECK(fsa_host_input_frame(st, now + 5, pkt, sizeof(pkt)) == FSA_OK, "rx icmp frag needed");
+        CHECK(fsa_host_get_if_mtu(st) == 1000U, "mtu updated to 1000");
+    }
+
+    ufd = fsa_host_udp_open(st);
+    CHECK(ufd >= 0 && fsa_host_udp_bind(st, now + 6, ufd, dut_ip, 5050U) == FSA_OK, "udp bind");
+    {
+        uint8_t big[1200];
+        memset(big, 'P', sizeof(big));
+        pre = cap.count;
+        CHECK(fsa_host_udp_sendto(st, now + 7, ufd, dut_ip, ext_dst, 5051U, big, sizeof(big)) == FSA_OK, "tx 1200B");
+        CHECK(cap.count == pre + 2 && memcmp(cap.frames[pre], gw_mac, 6U) == 0, "fragmented into 2 via gw");
+    }
+
+    /* 4) ICMPv4 Type 5 Code 1 Redirect from gw_ip installs /32 route via redir_ip */
+    {
+        uint8_t pkt[14U + 20U + 36U];
+        uint16_t ip_tot = 20U + 36U;
+        uint16_t chk;
+        memset(pkt, 0, sizeof(pkt));
+        memcpy(pkt, dut_mac, 6U); memcpy(pkt + 6, gw_mac, 6U);
+        pkt[12] = 0x08U; pkt[13] = 0x00U;
+        pkt[14] = 0x45U; pkt[16] = 0U; pkt[17] = (uint8_t)ip_tot;
+        pkt[22] = 64U; pkt[23] = 1U;
+        memcpy(pkt + 26, gw_ip, 4U); memcpy(pkt + 30, dut_ip, 4U);
+        chk = inet_csum16(pkt + 14, 20U);
+        pkt[24] = (uint8_t)(chk >> 8); pkt[25] = (uint8_t)(chk & 0xFFU);
+        pkt[34] = 5U; pkt[35] = 1U; /* Redirect for Host */
+        memcpy(pkt + 38, redir_ip, 4U);
+        pkt[42] = 0x45U;
+        memcpy(pkt + 54, dut_ip, 4U); memcpy(pkt + 58, ext_dst, 4U);
+        chk = inet_csum16(pkt + 34, 36U);
+        pkt[36] = (uint8_t)(chk >> 8); pkt[37] = (uint8_t)(chk & 0xFFU);
+        CHECK(fsa_host_input_frame(st, now + 9, pkt, sizeof(pkt)) == FSA_OK, "rx icmp redirect");
+
+        pre = cap.count;
+        CHECK(fsa_host_udp_sendto(st, now + 10, ufd, dut_ip, ext_dst, 5051U, (const uint8_t *)"REDIR4", 6U) == FSA_OK,
+              "tx after redirect");
+        CHECK(cap.count == pre + 1 && memcmp(cap.frames[pre], redir_mac, 6U) == 0,
+              "traffic routed to redir_mac via /32 redirect route");
+    }
+
+    (void)fsa_host_udp_close(st, now + 11, ufd);
+    fsa_host_destroy(st, now + 12);
+    return 0;
+}
+
+/* Helper to construct an Ethernet+IPv4 fragment frame with payload. */
+static uint16_t build_eth_ip4_frag(uint8_t *out, const uint8_t dmac[6], const uint8_t smac[6],
+                                   const uint8_t sip[4], const uint8_t dip[4],
+                                   uint16_t ip_id, uint16_t frag_off_bytes, int mf, uint8_t proto,
+                                   uint8_t fill_byte, uint16_t plen) {
+    uint16_t ip_tot = (uint16_t)(20U + plen);
+    uint16_t fword = (uint16_t)(((mf ? 1U : 0U) << 13) | (frag_off_bytes / 8U));
+    uint16_t chk;
+    memcpy(out, dmac, 6U); memcpy(out + 6, smac, 6U);
+    out[12] = 0x08U; out[13] = 0x00U;
+    out[14] = 0x45U; out[15] = 0U;
+    out[16] = (uint8_t)(ip_tot >> 8); out[17] = (uint8_t)(ip_tot & 0xFFU);
+    out[18] = (uint8_t)(ip_id >> 8); out[19] = (uint8_t)(ip_id & 0xFFU);
+    out[20] = (uint8_t)(fword >> 8); out[21] = (uint8_t)(fword & 0xFFU);
+    out[22] = 64U; out[23] = proto; out[24] = 0U; out[25] = 0U;
+    memcpy(out + 26, sip, 4U); memcpy(out + 30, dip, 4U);
+    chk = inet_csum16(out + 14, 20U);
+    out[24] = (uint8_t)(chk >> 8); out[25] = (uint8_t)(chk & 0xFFU);
+    if (plen > 0U) memset(out + 34, fill_byte, plen);
+    return (uint16_t)(14U + ip_tot);
+}
+
+/* 28. Phase C2b: RFC 1858 IPv4 fragment overlap drop & ICMPv4 Type 11 Code 1 Reassembly TMO. */
+static int test_ipv4_reass_overlap_and_tmo(void) {
+    static const uint8_t dut_ip[4] = {10, 0, 51, 2};
+    static const uint8_t mask[4] = {255, 255, 255, 0};
+    static const uint8_t gw_ip[4] = {10, 0, 51, 1};
+    static const uint8_t peer_ip[4] = {10, 0, 51, 10};
+    static const uint8_t dut_mac[6] = {0x02, 0x00, 0x00, 0x51, 0x00, 0x02};
+    static const uint8_t peer_mac[6] = {0x02, 0x00, 0x00, 0x51, 0x00, 0x10};
+    mcast_cap_t cap;
+    fsa_host_stack_t *st;
+    uint8_t wire[256], arp[42];
+    uint16_t flen;
+    int64_t now = 2000;
+    int pre;
+
+    memset(&cap, 0, sizeof(cap));
+    st = fsa_host_create(mcast_cap_tx, &cap, NULL);
+    CHECK(st != NULL, "create v4 reass stack");
+    CHECK(fsa_host_init_if(st, now, dut_ip, mask, gw_ip, dut_mac, 1500U) == FSA_OK, "init_if");
+
+    /* Seed ARP entry for peer_ip */
+    memset(arp, 0, sizeof(arp));
+    memcpy(arp, dut_mac, 6U); memcpy(arp + 6, peer_mac, 6U);
+    arp[12] = 0x08U; arp[13] = 0x06U; arp[15] = 1U; arp[16] = 0x08U; arp[18] = 6U; arp[19] = 4U;
+    arp[21] = 2U; memcpy(arp + 22, peer_mac, 6U); memcpy(arp + 28, peer_ip, 4U);
+    memcpy(arp + 32, dut_mac, 6U); memcpy(arp + 38, dut_ip, 4U);
+    CHECK(fsa_host_input_frame(st, now + 1, arp, sizeof(arp)) == FSA_OK, "seed arp peer");
+
+    /* 1) Non-8B aligned non-final fragment is ignored */
+    flen = build_eth_ip4_frag(wire, dut_mac, peer_mac, peer_ip, dut_ip, 0x1850U, 0U, 1, 17U, 'A', 10U);
+    CHECK(fsa_host_input_frame(st, now + 2, wire, flen) == FSA_OK, "rx unaligned non-final frag");
+    CHECK(tcpip_stack_get_ipv4_reass_state(fsa_host_raw_system_unsafe(st), 0) == FSA_REASS_STATE_IDLE,
+          "unaligned non-final frag dropped");
+
+    /* 2) RFC 1858 overlap drop: [0..16) followed by overlapping [8..24) */
+    flen = build_eth_ip4_frag(wire, dut_mac, peer_mac, peer_ip, dut_ip, 0x1858U, 0U, 1, 17U, 'A', 16U);
+    CHECK(fsa_host_input_frame(st, now + 4, wire, flen) == FSA_OK, "rx frag0");
+    CHECK(tcpip_stack_get_ipv4_reass_state(fsa_host_raw_system_unsafe(st), 0) == FSA_REASS_STATE_COLLECTING,
+          "slot COLLECTING");
+    flen = build_eth_ip4_frag(wire, dut_mac, peer_mac, peer_ip, dut_ip, 0x1858U, 8U, 0, 17U, 'B', 16U);
+    CHECK(fsa_host_input_frame(st, now + 5, wire, flen) == FSA_OK, "rx overlap frag1");
+    CHECK(tcpip_stack_get_ipv4_reass_state(fsa_host_raw_system_unsafe(st), 0) == FSA_REASS_STATE_IDLE,
+          "RFC 1858 overlap immediately discarded reassembly slot");
+
+    /* 3) Timeout of incomplete frag0 emits ICMPv4 Type 11 Code 1 */
+    flen = build_eth_ip4_frag(wire, dut_mac, peer_mac, peer_ip, dut_ip, 0x1122U, 0U, 1, 17U, 'T', 16U);
+    pre = cap.count;
+    CHECK(fsa_host_input_frame(st, now + 10, wire, flen) == FSA_OK, "rx partial frag0");
+    now += 5050;
+    (void)fsa_host_tick(st, now);
+    CHECK(cap.count == pre + 1 && cap.frames[pre][23] == 1U &&
+          cap.frames[pre][34] == 11U && cap.frames[pre][35] == 1U,
+          "IPv4 reass timeout emitted ICMPv4 Type 11 Code 1");
+
+    fsa_host_destroy(st, now + 10);
+    return 0;
+}
+
+/* Helper to append DHCP Option 51 lease time (seconds) before END option (255). */
+static size_t add_dhcp_lease_opt(uint8_t *pkt, size_t end_pos, uint32_t lease_s) {
+    size_t p = end_pos - 1U; /* overwrite 255 */
+    pkt[p++] = 51U;
+    pkt[p++] = 4U;
+    pkt[p++] = (uint8_t)((lease_s >> 24) & 0xFFU);
+    pkt[p++] = (uint8_t)((lease_s >> 16) & 0xFFU);
+    pkt[p++] = (uint8_t)((lease_s >> 8) & 0xFFU);
+    pkt[p++] = (uint8_t)(lease_s & 0xFFU);
+    pkt[p++] = 255U;
+    return p;
+}
+
+/* 29. Phase C2b: DHCPv4 T1 Renew, T2 Rebind, DHCPNAK reset, DHCPRELEASE, DHCPDECLINE. */
+static int test_dhcpv4_renew_rebind_nak_release_decline(void) {
+    static const uint8_t zero_ip[4] = {0, 0, 0, 0};
+    static const uint8_t bcast_ip[4] = {255, 255, 255, 255};
+    static const uint8_t srv_ip[4] = {10, 0, 70, 1};
+    static const uint8_t lease_ip[4] = {10, 0, 70, 42};
+    static const uint8_t mask[4] = {255, 255, 255, 0};
+    static const uint8_t mac_cli[6] = {0x02, 0x00, 0x00, 0x70, 0x00, 0x42};
+    static const uint8_t mac_srv[6] = {0x02, 0x00, 0x00, 0x70, 0x00, 0x01};
+    fsa_host_veth_link_t veth;
+    fsa_host_stack_t *cli, *srv;
+    int srv_sock;
+    fsa_host_udp_dgram_t dg;
+    fsa_host_dhcp_info_t info;
+    uint8_t reply[340], cfg_ip[4], cfg_mask[4], cfg_gw[4], cfg_dns[4];
+    size_t rlen;
+    int64_t now = 1000;
+
+    fsa_host_veth_init(&veth, NULL);
+    cli = fsa_host_create(fsa_host_veth_tx_fn_a(), &veth, NULL);
+    srv = fsa_host_create(fsa_host_veth_tx_fn_b(), &veth, NULL);
+    fsa_host_veth_attach(&veth, cli, srv);
+    CHECK(fsa_host_init_if(cli, now, zero_ip, mask, zero_ip, mac_cli, 1500U) == FSA_OK, "cli init");
+    CHECK(fsa_host_init_if(srv, now, srv_ip, mask, srv_ip, mac_srv, 1500U) == FSA_OK, "srv init");
+    srv_sock = fsa_host_udp_open(srv);
+    CHECK(fsa_host_udp_bind(srv, now, srv_sock, NULL, 67U) == FSA_OK, "bind :67");
+
+    /* 1) DORA with 20s lease */
+    CHECK(fsa_host_dhcp_start(cli, now, mac_cli, 0x44440001U) == FSA_OK, "dhcp start");
+    (void)fsa_host_veth_step_until_quiescent(&veth, now, 16);
+    CHECK(fsa_host_udp_recv(srv, srv_sock, &dg, 0U) >= 244, "rx discover");
+    rlen = add_dhcp_lease_opt(reply, build_dhcp_reply(reply, 2U, 0x44440001U, lease_ip, srv_ip, mask, srv_ip, srv_ip, mac_cli), 20U);
+    CHECK(fsa_host_udp_sendto(srv, now, srv_sock, srv_ip, bcast_ip, 68U, reply, (uint16_t)rlen) == FSA_OK, "tx offer");
+    (void)fsa_host_veth_step_until_quiescent(&veth, now, 16);
+    CHECK(fsa_host_udp_recv(srv, srv_sock, &dg, 0U) >= 244, "rx request");
+    rlen = add_dhcp_lease_opt(reply, build_dhcp_reply(reply, 5U, 0x44440001U, lease_ip, srv_ip, mask, srv_ip, srv_ip, mac_cli), 20U);
+    CHECK(fsa_host_udp_sendto(srv, now, srv_sock, srv_ip, bcast_ip, 68U, reply, (uint16_t)rlen) == FSA_OK, "tx ack");
+    (void)fsa_host_veth_step_until_quiescent(&veth, now, 16);
+    CHECK(fsa_host_dhcp_poll(cli, &info) == 1, "BOUND with 20s lease");
+
+    /* 2) T1 at +10000ms -> RENEWING -> unicast REQUEST -> ACK */
+    now += 10100;
+    (void)fsa_host_veth_step_until_quiescent(&veth, now, 16);
+    CHECK(tcpip_stack_get_dhcpv4_client_state(fsa_host_raw_system_unsafe(cli), 0) == FSA_DHCP_STATE_RENEWING,
+          "entered RENEWING at T1");
+    CHECK(fsa_host_udp_recv(srv, srv_sock, &dg, 0U) >= 244 && dg.data[242] == 3U &&
+          memcmp(dg.src_ip, lease_ip, 4U) == 0, "received unicast T1 renew REQUEST");
+    rlen = add_dhcp_lease_opt(reply, build_dhcp_reply(reply, 5U, 0x44440001U, lease_ip, srv_ip, mask, srv_ip, srv_ip, mac_cli), 20U);
+    CHECK(fsa_host_udp_sendto(srv, now, srv_sock, srv_ip, lease_ip, 68U, reply, (uint16_t)rlen) == FSA_OK, "tx renew ack");
+    (void)fsa_host_veth_step_until_quiescent(&veth, now, 16);
+    CHECK(tcpip_stack_get_dhcpv4_client_state(fsa_host_raw_system_unsafe(cli), 0) == FSA_DHCP_STATE_BOUND,
+          "returned to BOUND after T1 ACK");
+
+    /* 3) T1 again -> no reply -> T2 REBINDING (+7500ms) -> DHCPNAK -> INIT */
+    now += 10100;
+    (void)fsa_host_veth_step_until_quiescent(&veth, now, 16);
+    CHECK(fsa_host_udp_recv(srv, srv_sock, &dg, 0U) >= 244, "drain renew req");
+    now += 7600;
+    (void)fsa_host_veth_step_until_quiescent(&veth, now, 16);
+    CHECK(tcpip_stack_get_dhcpv4_client_state(fsa_host_raw_system_unsafe(cli), 0) == FSA_DHCP_STATE_REBINDING,
+          "entered REBINDING at T2");
+    {
+        int got_t2 = 0;
+        while (fsa_host_udp_recv(srv, srv_sock, &dg, 0U) >= 244) {
+            if (dg.data[242] == 3U) got_t2 = 1;
+        }
+        CHECK(got_t2, "rx T2 rebind REQUEST");
+    }
+    rlen = build_dhcp_reply(reply, 6U, 0x44440001U, zero_ip, srv_ip, mask, srv_ip, srv_ip, mac_cli);
+    CHECK(fsa_host_udp_sendto(srv, now, srv_sock, srv_ip, bcast_ip, 68U, reply, (uint16_t)rlen) == FSA_OK, "tx DHCPNAK");
+    (void)fsa_host_veth_step_until_quiescent(&veth, now, 16);
+    CHECK(fsa_host_dhcp_poll(cli, &info) == 0, "DHCPNAK cleared bound state");
+    fsa_host_get_if_config(cli, cfg_ip, cfg_mask, cfg_gw, cfg_dns);
+    CHECK(memcmp(cfg_ip, zero_ip, 4U) == 0, "DHCPNAK reset interface IP to 0.0.0.0");
+
+    /* 4) Re-acquire and test DHCPRELEASE */
+    CHECK(fsa_host_dhcp_start(cli, now, mac_cli, 0x44440002U) == FSA_OK, "dhcp start #2");
+    (void)fsa_host_veth_step_until_quiescent(&veth, now, 16);
+    CHECK(fsa_host_udp_recv(srv, srv_sock, &dg, 0U) >= 244, "rx disc #2");
+    rlen = build_dhcp_reply(reply, 2U, 0x44440002U, lease_ip, srv_ip, mask, srv_ip, srv_ip, mac_cli);
+    CHECK(fsa_host_udp_sendto(srv, now, srv_sock, srv_ip, bcast_ip, 68U, reply, (uint16_t)rlen) == FSA_OK, "offer #2");
+    (void)fsa_host_veth_step_until_quiescent(&veth, now, 16);
+    CHECK(fsa_host_udp_recv(srv, srv_sock, &dg, 0U) >= 244, "req #2");
+    rlen = build_dhcp_reply(reply, 5U, 0x44440002U, lease_ip, srv_ip, mask, srv_ip, srv_ip, mac_cli);
+    CHECK(fsa_host_udp_sendto(srv, now, srv_sock, srv_ip, bcast_ip, 68U, reply, (uint16_t)rlen) == FSA_OK, "ack #2");
+    (void)fsa_host_veth_step_until_quiescent(&veth, now, 16);
+    CHECK(fsa_host_dhcp_poll(cli, &info) == 1, "BOUND #2");
+
+    CHECK(fsa_host_dhcp_release(cli, now + 5) == FSA_OK, "dhcp_release");
+    (void)fsa_host_veth_step_until_quiescent(&veth, now + 5, 16);
+    CHECK(fsa_host_udp_recv(srv, srv_sock, &dg, 0U) >= 244 && dg.data[242] == 7U, "srv received DHCPRELEASE (type 7)");
+    CHECK(fsa_host_dhcp_poll(cli, &info) == 0, "DHCPRELEASE reset cli to INIT");
+
+    /* 5) Re-acquire and test DHCPDECLINE */
+    CHECK(fsa_host_dhcp_start(cli, now + 10, mac_cli, 0x44440003U) == FSA_OK, "dhcp start #3");
+    (void)fsa_host_veth_step_until_quiescent(&veth, now + 10, 16);
+    CHECK(fsa_host_udp_recv(srv, srv_sock, &dg, 0U) >= 244, "rx disc #3");
+    rlen = build_dhcp_reply(reply, 2U, 0x44440003U, lease_ip, srv_ip, mask, srv_ip, srv_ip, mac_cli);
+    CHECK(fsa_host_udp_sendto(srv, now + 10, srv_sock, srv_ip, bcast_ip, 68U, reply, (uint16_t)rlen) == FSA_OK, "offer #3");
+    (void)fsa_host_veth_step_until_quiescent(&veth, now + 10, 16);
+    CHECK(fsa_host_udp_recv(srv, srv_sock, &dg, 0U) >= 244, "req #3");
+    rlen = build_dhcp_reply(reply, 5U, 0x44440003U, lease_ip, srv_ip, mask, srv_ip, srv_ip, mac_cli);
+    CHECK(fsa_host_udp_sendto(srv, now + 10, srv_sock, srv_ip, bcast_ip, 68U, reply, (uint16_t)rlen) == FSA_OK, "ack #3");
+    (void)fsa_host_veth_step_until_quiescent(&veth, now + 10, 16);
+    CHECK(fsa_host_dhcp_poll(cli, &info) == 1, "BOUND #3");
+
+    CHECK(fsa_host_dhcp_decline(cli, now + 15) == FSA_OK, "dhcp_decline");
+    (void)fsa_host_veth_step_until_quiescent(&veth, now + 15, 16);
+    CHECK(fsa_host_udp_recv(srv, srv_sock, &dg, 0U) >= 244 && dg.data[242] == 4U, "srv received DHCPDECLINE (type 4)");
+    CHECK(fsa_host_dhcp_poll(cli, &info) == 0, "DHCPDECLINE reset cli to INIT");
+
+    fsa_host_destroy(cli, now + 20);
+    fsa_host_destroy(srv, now + 20);
+    return 0;
+}
+
+/* 30. Phase C2b: DNS CNAME-chain skip (A + AAAA), NXDOMAIN fast-fail, and zero-TX cache hit. */
+static int test_dns_cname_nxdomain_and_cache_hit(void) {
+    static const uint8_t ip4_cli[4] = {10, 0, 80, 2};
+    static const uint8_t ip4_srv[4] = {10, 0, 80, 1};
+    static const uint8_t ip4_ans[4] = {10, 0, 80, 99};
+    static const uint8_t mask4[4] = {255, 255, 255, 0};
+    static const uint8_t ip6_cli[16] = {0xFD, 0x80, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2};
+    static const uint8_t ip6_srv[16] = {0xFD, 0x80, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1};
+    static const uint8_t ip6_ans[16] = {0xFD, 0x80, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x99};
+    static const uint8_t mac_cli[6] = {0x02, 0x00, 0x00, 0x80, 0x00, 0x02};
+    static const uint8_t mac_srv[6] = {0x02, 0x00, 0x00, 0x80, 0x00, 0x01};
+    static const uint8_t cname_wire[12] = {3, 'c', 'd', 'n', 4, 't', 'e', 's', 't', 0};
+    fsa_host_veth_link_t veth;
+    fsa_host_stack_t *cli, *srv;
+    int dns_sock, dns6_sock, slot, slot_hit, slot_nx, slot6;
+    fsa_host_udp_dgram_t dg;
+    fsa_host_dns_slot_t dinfo;
+    fsa_host_stats_t st0, st1;
+    uint8_t reply[512];
+    size_t pos;
+    int64_t now = 1000;
+
+    fsa_host_veth_init(&veth, NULL);
+    cli = fsa_host_create(fsa_host_veth_tx_fn_a(), &veth, NULL);
+    srv = fsa_host_create(fsa_host_veth_tx_fn_b(), &veth, NULL);
+    fsa_host_veth_attach(&veth, cli, srv);
+    CHECK(fsa_host_init_if(cli, now, ip4_cli, mask4, ip4_srv, mac_cli, 1500U) == FSA_OK, "v4 cli init");
+    CHECK(fsa_host_init_if(srv, now, ip4_srv, mask4, ip4_srv, mac_srv, 1500U) == FSA_OK, "v4 srv init");
+    CHECK(fsa_host_init_if6(cli, now, ip6_cli, 64U, ip6_srv, mac_cli, 1500U) == FSA_OK, "v6 cli init");
+    CHECK(fsa_host_init_if6(srv, now, ip6_srv, 64U, ip6_srv, mac_srv, 1500U) == FSA_OK, "v6 srv init");
+    dns_sock = fsa_host_udp_open(srv);
+    CHECK(fsa_host_udp_bind(srv, now, dns_sock, ip4_srv, 53U) == FSA_OK, "bind dns4 :53");
+    dns6_sock = fsa_host_udp_open(srv);
+    CHECK(fsa_host_udp6_bind(srv, now, dns6_sock, ip6_srv, 53U) == FSA_OK, "bind dns6 :53");
+
+    /* 1) IPv4 CNAME (RR#1) + A (RR#2) answer */
+    slot = fsa_host_dns_query(cli, now, ip4_cli, ip4_srv, "alias4.test", 0x9001U);
+    CHECK(slot >= 0, "query alias4.test");
+    (void)fsa_host_veth_step_until_quiescent(&veth, now, 16);
+    CHECK(fsa_host_udp_recv(srv, dns_sock, &dg, 0U) >= 20, "rx query alias4");
+    memcpy(reply, dg.data, dg.len);
+    reply[2] = 0x81U; reply[3] = 0x80U; reply[6] = 0U; reply[7] = 2U; /* ANCOUNT=2 */
+    pos = dg.len;
+    /* RR#1: CNAME */
+    reply[pos++] = 0xC0U; reply[pos++] = 0x0CU;
+    reply[pos++] = 0U; reply[pos++] = 5U; /* TYPE CNAME */
+    reply[pos++] = 0U; reply[pos++] = 1U;
+    reply[pos++] = 0U; reply[pos++] = 0U; reply[pos++] = 0U; reply[pos++] = 60U;
+    reply[pos++] = 0U; reply[pos++] = 10U;
+    memcpy(reply + pos, cname_wire, 10U); pos += 10U;
+    /* RR#2: A for cdn.test (uncompressed owner label: \3cdn\4test\0) */
+    memcpy(reply + pos, cname_wire, 10U); pos += 10U;
+    reply[pos++] = 0U; reply[pos++] = 1U; /* TYPE A */
+    reply[pos++] = 0U; reply[pos++] = 1U;
+    reply[pos++] = 0U; reply[pos++] = 0U; reply[pos++] = 0U; reply[pos++] = 120U; /* TTL=120 */
+    reply[pos++] = 0U; reply[pos++] = 4U;
+    memcpy(reply + pos, ip4_ans, 4U); pos += 4U;
+    CHECK(fsa_host_udp_sendto(srv, now, dns_sock, ip4_srv, ip4_cli, dg.src_port, reply, (uint16_t)pos) == FSA_OK,
+          "send CNAME+A");
+    (void)fsa_host_veth_step_until_quiescent(&veth, now, 16);
+    CHECK(fsa_host_dns_poll(cli, slot, &dinfo) == 1 &&
+          memcmp(dinfo.ip, ip4_ans, 4U) == 0 && dinfo.ttl_s == 120, "resolved CNAME->A");
+
+    /* 2) Second query for same name/qtype hits CACHED slot with ZERO wire TX! */
+    fsa_host_get_stats(cli, &st0);
+    slot_hit = fsa_host_dns_query(cli, now + 10, ip4_cli, ip4_srv, "alias4.test", 0x9002U);
+    CHECK(slot_hit == slot, "cache reused same DNS slot");
+    fsa_host_get_stats(cli, &st1);
+    CHECK(st1.wire_tx_frames == st0.wire_tx_frames, "cache hit emitted zero wire frames");
+    CHECK(fsa_host_dns_poll(cli, slot_hit, &dinfo) == 1 && memcmp(dinfo.ip, ip4_ans, 4U) == 0,
+          "cache hit returned resolved IP");
+
+    /* 3) NXDOMAIN (RCODE=3) fails immediately without timeout wait */
+    slot_nx = fsa_host_dns_query(cli, now + 20, ip4_cli, ip4_srv, "nope.test", 0x9003U);
+    CHECK(slot_nx >= 0, "query nope.test");
+    (void)fsa_host_veth_step_until_quiescent(&veth, now + 20, 16);
+    CHECK(fsa_host_udp_recv(srv, dns_sock, &dg, 0U) >= 20, "rx query nope");
+    memcpy(reply, dg.data, dg.len);
+    reply[2] = 0x81U; reply[3] = 0x83U; reply[6] = 0U; reply[7] = 0U; /* RCODE=3 NXDOMAIN */
+    CHECK(fsa_host_udp_sendto(srv, now + 20, dns_sock, ip4_srv, ip4_cli, dg.src_port, reply, (uint16_t)dg.len) == FSA_OK,
+          "send NXDOMAIN");
+    (void)fsa_host_veth_step_until_quiescent(&veth, now + 20, 16);
+    CHECK(fsa_host_dns_poll(cli, slot_nx, &dinfo) == -1, "NXDOMAIN failed immediately");
+
+    /* 4) IPv6 CNAME + AAAA resolution */
+    slot6 = fsa_host_dns_query6(cli, now + 30, ip6_cli, 16U, ip6_srv, 16U, "alias6.test", 0x9004U, 28U);
+    CHECK(slot6 >= 0, "query alias6 AAAA");
+    (void)fsa_host_veth_step_until_quiescent(&veth, now + 30, 16);
+    CHECK(fsa_host_udp_recv(srv, dns6_sock, &dg, 0U) >= 20, "rx query alias6");
+    memcpy(reply, dg.data, dg.len);
+    reply[2] = 0x81U; reply[3] = 0x80U; reply[6] = 0U; reply[7] = 2U;
+    pos = dg.len;
+    reply[pos++] = 0xC0U; reply[pos++] = 0x0CU;
+    reply[pos++] = 0U; reply[pos++] = 5U; /* CNAME */
+    reply[pos++] = 0U; reply[pos++] = 1U;
+    reply[pos++] = 0U; reply[pos++] = 0U; reply[pos++] = 0U; reply[pos++] = 60U;
+    reply[pos++] = 0U; reply[pos++] = 10U;
+    memcpy(reply + pos, cname_wire, 10U); pos += 10U;
+    reply[pos++] = 0xC0U; reply[pos++] = (uint8_t)dg.len;
+    reply[pos++] = 0U; reply[pos++] = 28U; /* AAAA */
+    reply[pos++] = 0U; reply[pos++] = 1U;
+    reply[pos++] = 0U; reply[pos++] = 0U; reply[pos++] = 0U; reply[pos++] = 90U;
+    reply[pos++] = 0U; reply[pos++] = 16U;
+    memcpy(reply + pos, ip6_ans, 16U); pos += 16U;
+    CHECK(fsa_host_udp6_sendto(srv, now + 30, dns6_sock, ip6_srv, ip6_cli, dg.src_port, reply, (uint16_t)pos) == FSA_OK,
+          "send CNAME+AAAA");
+    (void)fsa_host_veth_step_until_quiescent(&veth, now + 30, 16);
+    CHECK(fsa_host_dns_poll(cli, slot6, &dinfo) == 1 &&
+          dinfo.ip_len == 16U && memcmp(dinfo.ip6, ip6_ans, 16U) == 0, "resolved IPv6 CNAME->AAAA");
+
+    fsa_host_destroy(cli, now + 40);
+    fsa_host_destroy(srv, now + 40);
+    return 0;
+}
+
 int main(void) {
     struct {
         const char *name;
@@ -3142,6 +3599,10 @@ int main(void) {
         {"tcp_simultaneous_open", test_tcp_simultaneous_open},
         {"tcp_listen_backlog", test_tcp_listen_backlog},
         {"dual_stack_v6only_sockopt", test_dual_stack_v6only_sockopt},
+        {"ipv4_pmtu_redirect_and_garp", test_ipv4_pmtu_redirect_and_garp},
+        {"ipv4_reass_overlap_and_tmo", test_ipv4_reass_overlap_and_tmo},
+        {"dhcpv4_renew_rebind_nak_release_decline", test_dhcpv4_renew_rebind_nak_release_decline},
+        {"dns_cname_nxdomain_and_cache_hit", test_dns_cname_nxdomain_and_cache_hit},
 #if !FSA_HOST_NO_SYS
         {"posix_multithreaded_actor", test_posix_multithreaded_actor},
 #endif

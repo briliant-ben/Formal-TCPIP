@@ -249,6 +249,7 @@ static void tcpip_stack_drain_bus(tcpip_stack_system_t *sys, int64_t now_ms) {
             case TCPIP_STACK_MOD_IPV4_REASS: {
                 switch (it->msg_id) {
                     case 0: rbody = 7; break;
+                    case 1: rbody = 8; break;
                     default: break;
                 }
                 break;
@@ -259,15 +260,15 @@ static void tcpip_stack_drain_bus(tcpip_stack_system_t *sys, int64_t now_ms) {
                 switch (it->msg_id) {
                     case 0: host_out = TCPIP_STACK_OUT_WIRE_TX; break;
                     case 8: host_out = TCPIP_STACK_OUT_IPV6_SLAAC_BOUND; break;
-                    case 5: rbody = 8; break;
-                    case 6: rbody = 9; break;
-                    case 7: rbody = 10; break;
-                    case 1: rbody = 11; break;
-                    case 2: rbody = 12; break;
-                    case 3: rbody = 13; break;
-                    case 4: rbody = 14; break;
-                    case 9: rbody = 15; break;
-                    case 10: rbody = 16; break;
+                    case 5: rbody = 9; break;
+                    case 6: rbody = 10; break;
+                    case 7: rbody = 11; break;
+                    case 1: rbody = 12; break;
+                    case 2: rbody = 13; break;
+                    case 3: rbody = 14; break;
+                    case 4: rbody = 15; break;
+                    case 9: rbody = 16; break;
+                    case 10: rbody = 17; break;
                     default: break;
                 }
                 break;
@@ -276,8 +277,8 @@ static void tcpip_stack_drain_bus(tcpip_stack_system_t *sys, int64_t now_ms) {
 #if TCPIP_STACK_ENABLE_MLDV2_HOST
             case TCPIP_STACK_MOD_MLDV2_HOST: {
                 switch (it->msg_id) {
-                    case 0: rbody = 17; break;
-                    case 1: rbody = 18; break;
+                    case 0: rbody = 18; break;
+                    case 1: rbody = 19; break;
                     default: break;
                 }
                 break;
@@ -286,9 +287,9 @@ static void tcpip_stack_drain_bus(tcpip_stack_system_t *sys, int64_t now_ms) {
 #if TCPIP_STACK_ENABLE_DHCPV6_CLIENT
             case TCPIP_STACK_MOD_DHCPV6_CLIENT: {
                 switch (it->msg_id) {
-                    case 0: rbody = 19; break;
-                    case 1: rbody = 20; break;
-                    case 2: rbody = 21; break;
+                    case 0: rbody = 20; break;
+                    case 1: rbody = 21; break;
+                    case 2: rbody = 22; break;
                     default: break;
                 }
                 break;
@@ -306,8 +307,8 @@ static void tcpip_stack_drain_bus(tcpip_stack_system_t *sys, int64_t now_ms) {
 #if TCPIP_STACK_ENABLE_IPV6_REASS
             case TCPIP_STACK_MOD_IPV6_REASS: {
                 switch (it->msg_id) {
-                    case 0: rbody = 22; break;
-                    case 1: rbody = 23; break;
+                    case 0: rbody = 23; break;
+                    case 1: rbody = 24; break;
                     default: break;
                 }
                 break;
@@ -315,7 +316,7 @@ static void tcpip_stack_drain_bus(tcpip_stack_system_t *sys, int64_t now_ms) {
 #endif
             case TCPIP_STACK_MOD_UDP_ENDPOINT: {
                 switch (it->msg_id) {
-                    case 0: rbody = 24; break;
+                    case 0: rbody = 25; break;
                     case 1: host_out = TCPIP_STACK_OUT_UDP_RX; break;
                     default: break;
                 }
@@ -323,7 +324,7 @@ static void tcpip_stack_drain_bus(tcpip_stack_system_t *sys, int64_t now_ms) {
             }
             case TCPIP_STACK_MOD_TCP_CONNECTION: {
                 switch (it->msg_id) {
-                    case 0: rbody = 24; break;
+                    case 0: rbody = 25; break;
                     case 1: host_out = TCPIP_STACK_OUT_TCP_ACCEPTED; break;
                     case 2: host_out = TCPIP_STACK_OUT_TCP_CONNECTED; break;
                     case 3: host_out = TCPIP_STACK_OUT_TCP_RX_DATA; break;
@@ -336,8 +337,9 @@ static void tcpip_stack_drain_bus(tcpip_stack_system_t *sys, int64_t now_ms) {
 #if TCPIP_STACK_ENABLE_DHCPV4_CLIENT
             case TCPIP_STACK_MOD_DHCPV4_CLIENT: {
                 switch (it->msg_id) {
-                    case 0: rbody = 25; break;
-                    case 1: rbody = 26; break;
+                    case 0: rbody = 26; break;
+                    case 1: rbody = 27; break;
+                    case 2: rbody = 28; break;
                     default: break;
                 }
                 break;
@@ -346,9 +348,10 @@ static void tcpip_stack_drain_bus(tcpip_stack_system_t *sys, int64_t now_ms) {
 #if TCPIP_STACK_ENABLE_DNS_RESOLVER
             case TCPIP_STACK_MOD_DNS_RESOLVER: {
                 switch (it->msg_id) {
-                    case 0: rbody = 24; break;
-                    case 1: host_out = TCPIP_STACK_OUT_DNS_RESOLVED; break;
-                    case 2: host_out = TCPIP_STACK_OUT_DNS_FAILED; break;
+                    case 0: rbody = 25; break;
+                    case 1: rbody = 29; break;
+                    case 2: host_out = TCPIP_STACK_OUT_DNS_RESOLVED; break;
+                    case 3: host_out = TCPIP_STACK_OUT_DNS_FAILED; break;
                     default: break;
                 }
                 break;
@@ -357,8 +360,8 @@ static void tcpip_stack_drain_bus(tcpip_stack_system_t *sys, int64_t now_ms) {
 #if TCPIP_STACK_ENABLE_IGMPV2_HOST
             case TCPIP_STACK_MOD_IGMPV2_HOST: {
                 switch (it->msg_id) {
-                    case 0: rbody = 25; break;
-                    case 1: rbody = 27; break;
+                    case 0: rbody = 26; break;
+                    case 1: rbody = 30; break;
                     default: break;
                 }
                 break;
@@ -514,7 +517,7 @@ static void tcpip_stack_drain_bus(tcpip_stack_system_t *sys, int64_t now_ms) {
                                 int target_slot = -1;
                                 for (int i = 0; i < TCPIP_STACK_CAP_DHCPV4_CLIENT; i++) {
                                     const fsa_dhcp_machine_t *cand = &sys->m_dhcpv4_client[i];
-                                    if (!(cand->state == FSA_DHCP_STATE_SELECTING || cand->state == FSA_DHCP_STATE_REQUESTING)) continue;
+                                    if (!(cand->state == FSA_DHCP_STATE_SELECTING || cand->state == FSA_DHCP_STATE_REQUESTING || cand->state == FSA_DHCP_STATE_RENEWING || cand->state == FSA_DHCP_STATE_REBINDING)) continue;
                                     target_slot = i; break;
                                 }
                                 if (target_slot >= 0) {
@@ -747,6 +750,13 @@ static void tcpip_stack_drain_bus(tcpip_stack_system_t *sys, int64_t now_ms) {
                 }
                 case 8: {
                     {
+                        fsa_val_t rargs[3] = { it->fields[0], it->fields[1], it->fields[2] };
+                        (void)tcpip_stack_step_mod(sys, TCPIP_STACK_MOD_ETH_IPV4_ICMP, (int)(0), now_ms, FSA_ETH_IP_EV_L3_SEND_ICMP_TMO, rargs, 3);
+                    }
+                    break;
+                }
+                case 9: {
+                    {
                         int matched = 0;
     #if TCPIP_STACK_ENABLE_NDP_NEIGHBOR
                         {
@@ -769,7 +779,7 @@ static void tcpip_stack_drain_bus(tcpip_stack_system_t *sys, int64_t now_ms) {
                     }
                     break;
                 }
-                case 9: {
+                case 10: {
                     {
                         int matched = 0;
     #if TCPIP_STACK_ENABLE_NDP_NEIGHBOR
@@ -793,7 +803,7 @@ static void tcpip_stack_drain_bus(tcpip_stack_system_t *sys, int64_t now_ms) {
                     }
                     break;
                 }
-                case 10: {
+                case 11: {
                     {
                         int matched = 0;
     #if TCPIP_STACK_ENABLE_IPV6_REASS
@@ -820,7 +830,7 @@ static void tcpip_stack_drain_bus(tcpip_stack_system_t *sys, int64_t now_ms) {
                     }
                     break;
                 }
-                case 11: {
+                case 12: {
     #if TCPIP_STACK_ENABLE_IPV6_ICMPV6
                     {
                         fsa_val_t rargs[5] = { it->fields[0], it->fields[1], it->fields[2], it->fields[3], it->fields[4] };
@@ -829,7 +839,7 @@ static void tcpip_stack_drain_bus(tcpip_stack_system_t *sys, int64_t now_ms) {
     #endif
                     break;
                 }
-                case 12: {
+                case 13: {
     #if TCPIP_STACK_ENABLE_IPV6_ICMPV6
                     {
                         fsa_val_t rargs[2] = { it->fields[0], it->fields[1] };
@@ -838,13 +848,13 @@ static void tcpip_stack_drain_bus(tcpip_stack_system_t *sys, int64_t now_ms) {
     #endif
                     break;
                 }
-                case 13: {
+                case 14: {
                     {
                         int matched = 0;
     #if TCPIP_STACK_ENABLE_MLDV2_HOST
                         if (!matched) {
                             {
-                                if (!((it->fields[0].i64 == 0))) goto rb13_L0;
+                                if (!((it->fields[0].i64 == 0))) goto rb14_L0;
                                 int target_slot = -1;
                                 for (int i = 0; i < TCPIP_STACK_CAP_MLDV2_HOST; i++) {
                                     const fsa_mldv2_machine_t *cand = &sys->m_mldv2_host[i];
@@ -857,14 +867,14 @@ static void tcpip_stack_drain_bus(tcpip_stack_system_t *sys, int64_t now_ms) {
                                     (void)tcpip_stack_step_mod(sys, TCPIP_STACK_MOD_MLDV2_HOST, target_slot, now_ms, FSA_MLDV2_EV_MLD_RX_QUERY, rargs, 2);
                                     matched = 1;
                                 }
-                            rb13_L0: (void)0;
+                            rb14_L0: (void)0;
                             }
                         }
     #endif
     #if TCPIP_STACK_ENABLE_MLDV2_HOST
                         if (!matched) {
                             {
-                                if (!((it->fields[0].i64 == 1))) goto rb13_L1;
+                                if (!((it->fields[0].i64 == 1))) goto rb14_L1;
                                 int target_slot = -1;
                                 for (int i = 0; i < TCPIP_STACK_CAP_MLDV2_HOST; i++) {
                                     const fsa_mldv2_machine_t *cand = &sys->m_mldv2_host[i];
@@ -876,7 +886,7 @@ static void tcpip_stack_drain_bus(tcpip_stack_system_t *sys, int64_t now_ms) {
                                     (void)tcpip_stack_step_mod(sys, TCPIP_STACK_MOD_MLDV2_HOST, target_slot, now_ms, FSA_MLDV2_EV_MLD_RX_QUERY, rargs, 2);
                                     matched = 1;
                                 }
-                            rb13_L1: (void)0;
+                            rb14_L1: (void)0;
                             }
                         }
     #endif
@@ -884,7 +894,7 @@ static void tcpip_stack_drain_bus(tcpip_stack_system_t *sys, int64_t now_ms) {
                     }
                     break;
                 }
-                case 14: {
+                case 15: {
     #if TCPIP_STACK_ENABLE_DHCPV6_CLIENT
                     {
                         fsa_val_t rargs[4] = { it->fields[0], it->fields[1], it->fields[2], it->fields[3] };
@@ -893,7 +903,7 @@ static void tcpip_stack_drain_bus(tcpip_stack_system_t *sys, int64_t now_ms) {
     #endif
                     break;
                 }
-                case 15: {
+                case 16: {
                     {
                         int matched = 0;
                         if (!matched) {
@@ -953,7 +963,7 @@ static void tcpip_stack_drain_bus(tcpip_stack_system_t *sys, int64_t now_ms) {
     #if TCPIP_STACK_ENABLE_DNS_RESOLVER
                         if (!matched) {
                             {
-                                if (!((it->fields[2].i64 == INT64_C(53)))) goto rb15_L0;
+                                if (!((it->fields[2].i64 == INT64_C(53)))) goto rb16_L0;
                                 int target_slot = -1;
                                 for (int i = 0; i < TCPIP_STACK_CAP_DNS_RESOLVER; i++) {
                                     const fsa_dns_machine_t *cand = &sys->m_dns_resolver[i];
@@ -965,14 +975,14 @@ static void tcpip_stack_drain_bus(tcpip_stack_system_t *sys, int64_t now_ms) {
                                     (void)tcpip_stack_step_mod(sys, TCPIP_STACK_MOD_DNS_RESOLVER, target_slot, now_ms, FSA_DNS_EV_DNS_RX, rargs, 1);
                                     matched = 1;
                                 }
-                            rb15_L0: (void)0;
+                            rb16_L0: (void)0;
                             }
                         }
     #endif
     #if TCPIP_STACK_ENABLE_DHCPV6_CLIENT
                         if (!matched) {
                             {
-                                if (!((it->fields[3].i64 == INT64_C(546)))) goto rb15_L1;
+                                if (!((it->fields[3].i64 == INT64_C(546)))) goto rb16_L1;
                                 int target_slot = -1;
                                 for (int i = 0; i < TCPIP_STACK_CAP_DHCPV6_CLIENT; i++) {
                                     const fsa_dhcp6_machine_t *cand = &sys->m_dhcpv6_client[i];
@@ -984,7 +994,7 @@ static void tcpip_stack_drain_bus(tcpip_stack_system_t *sys, int64_t now_ms) {
                                     (void)tcpip_stack_step_mod(sys, TCPIP_STACK_MOD_DHCPV6_CLIENT, target_slot, now_ms, FSA_DHCP6_EV_DHCP6_RX, rargs, 2);
                                     matched = 1;
                                 }
-                            rb15_L1: (void)0;
+                            rb16_L1: (void)0;
                             }
                         }
     #endif
@@ -999,7 +1009,7 @@ static void tcpip_stack_drain_bus(tcpip_stack_system_t *sys, int64_t now_ms) {
                     }
                     break;
                 }
-                case 16: {
+                case 17: {
                     {
                         int matched = 0;
                         if (!matched) {
@@ -1023,7 +1033,7 @@ static void tcpip_stack_drain_bus(tcpip_stack_system_t *sys, int64_t now_ms) {
                         }
                         if (!matched) {
                             {
-                                if (!((it->fields[7].i64 == 1) && (it->fields[10].i64 == 0) && (it->fields[8].i64 == 0))) goto rb16_L0;
+                                if (!((it->fields[7].i64 == 1) && (it->fields[10].i64 == 0) && (it->fields[8].i64 == 0))) goto rb17_L0;
                                 int target_slot = -1;
                                 for (int i = 0; i < TCPIP_STACK_CAP_TCP_CONNECTION; i++) {
                                     const fsa_tcp_machine_t *cand = &sys->m_tcp_connection[i];
@@ -1071,23 +1081,23 @@ static void tcpip_stack_drain_bus(tcpip_stack_system_t *sys, int64_t now_ms) {
                                     (void)tcpip_stack_step_mod(sys, TCPIP_STACK_MOD_TCP_CONNECTION, target_slot, now_ms, FSA_TCP_EV_NET_LISTEN_SYN, rargs, 27);
                                     matched = 1;
                                 }
-                            rb16_L0: (void)0;
+                            rb17_L0: (void)0;
                             }
                         }
                         if (!matched) {
     #if TCPIP_STACK_ENABLE_IPV6_ICMPV6
                             {
-                                if (!((it->fields[8].i64 == 0))) goto rb16_L1;
+                                if (!((it->fields[8].i64 == 0))) goto rb17_L1;
                                 fsa_val_t rargs[8] = { it->fields[0], it->fields[1], it->fields[2], it->fields[3], it->fields[4], it->fields[5], it->fields[10], fsa_val_int(INT64_C(1)) };
                                 (void)tcpip_stack_step_mod(sys, TCPIP_STACK_MOD_IPV6_ICMPV6, (int)(0), now_ms, FSA_IP6_EV_L3_SEND_TCP6_RST, rargs, 8);
-                            rb16_L1: (void)0;
+                            rb17_L1: (void)0;
                             }
     #endif
                         }
                     }
                     break;
                 }
-                case 17: {
+                case 18: {
     #if TCPIP_STACK_ENABLE_IPV6_ICMPV6
                     {
                         fsa_val_t rargs[3] = { it->fields[0], it->fields[1], it->fields[2] };
@@ -1096,7 +1106,7 @@ static void tcpip_stack_drain_bus(tcpip_stack_system_t *sys, int64_t now_ms) {
     #endif
                     break;
                 }
-                case 18: {
+                case 19: {
     #if TCPIP_STACK_ENABLE_IPV6_ICMPV6
                     {
                         fsa_val_t rargs[3] = { it->fields[0], it->fields[1], it->fields[2] };
@@ -1105,7 +1115,7 @@ static void tcpip_stack_drain_bus(tcpip_stack_system_t *sys, int64_t now_ms) {
     #endif
                     break;
                 }
-                case 19: {
+                case 20: {
     #if TCPIP_STACK_ENABLE_IPV6_ICMPV6
                     {
                         fsa_val_t rargs[4] = { it->fields[0], it->fields[1], it->fields[2], it->fields[3] };
@@ -1114,7 +1124,7 @@ static void tcpip_stack_drain_bus(tcpip_stack_system_t *sys, int64_t now_ms) {
     #endif
                     break;
                 }
-                case 20: {
+                case 21: {
     #if TCPIP_STACK_ENABLE_IPV6_ICMPV6
                     {
                         fsa_val_t rargs[5] = { it->fields[0], it->fields[1], it->fields[2], it->fields[3], it->fields[4] };
@@ -1126,7 +1136,7 @@ static void tcpip_stack_drain_bus(tcpip_stack_system_t *sys, int64_t now_ms) {
                     }
                     break;
                 }
-                case 21: {
+                case 22: {
     #if TCPIP_STACK_ENABLE_IPV6_ICMPV6
                     {
                         (void)tcpip_stack_step_mod(sys, TCPIP_STACK_MOD_IPV6_ICMPV6, (int)(0), now_ms, FSA_IP6_EV_CFG_DHCP6_RELEASE, NULL, 0);
@@ -1134,7 +1144,7 @@ static void tcpip_stack_drain_bus(tcpip_stack_system_t *sys, int64_t now_ms) {
     #endif
                     break;
                 }
-                case 22: {
+                case 23: {
     #if TCPIP_STACK_ENABLE_IPV6_ICMPV6
                     {
                         fsa_val_t rargs[5] = { it->fields[0], it->fields[1], it->fields[2], it->fields[3], it->fields[4] };
@@ -1143,7 +1153,7 @@ static void tcpip_stack_drain_bus(tcpip_stack_system_t *sys, int64_t now_ms) {
     #endif
                     break;
                 }
-                case 23: {
+                case 24: {
     #if TCPIP_STACK_ENABLE_IPV6_ICMPV6
                     {
                         fsa_val_t rargs[3] = { it->fields[0], it->fields[1], it->fields[2] };
@@ -1152,31 +1162,31 @@ static void tcpip_stack_drain_bus(tcpip_stack_system_t *sys, int64_t now_ms) {
     #endif
                     break;
                 }
-                case 24: {
+                case 25: {
                     {
-                        if (!((it->fields[1].bytes.len == 4U))) goto rb24_L0;
+                        if (!((it->fields[1].bytes.len == 4U))) goto rb25_L0;
                         fsa_val_t rargs[4] = { it->fields[0], it->fields[1], it->fields[2], it->fields[3] };
                         (void)tcpip_stack_step_mod(sys, TCPIP_STACK_MOD_ETH_IPV4_ICMP, (int)(0), now_ms, FSA_ETH_IP_EV_L3_TX_IP, rargs, 4);
-                    rb24_L0: (void)0;
+                    rb25_L0: (void)0;
                     }
     #if TCPIP_STACK_ENABLE_IPV6_ICMPV6
                     {
-                        if (!((it->fields[1].bytes.len == 16U))) goto rb24_L1;
+                        if (!((it->fields[1].bytes.len == 16U))) goto rb25_L1;
                         fsa_val_t rargs[4] = { it->fields[0], it->fields[1], it->fields[2], it->fields[3] };
                         (void)tcpip_stack_step_mod(sys, TCPIP_STACK_MOD_IPV6_ICMPV6, (int)(0), now_ms, FSA_IP6_EV_L3_TX_IP6, rargs, 4);
-                    rb24_L1: (void)0;
+                    rb25_L1: (void)0;
                     }
     #endif
                     break;
                 }
-                case 25: {
+                case 26: {
                     {
                         fsa_val_t rargs[4] = { it->fields[0], it->fields[1], it->fields[2], it->fields[3] };
                         (void)tcpip_stack_step_mod(sys, TCPIP_STACK_MOD_ETH_IPV4_ICMP, (int)(0), now_ms, FSA_ETH_IP_EV_L3_TX_IP, rargs, 4);
                     }
                     break;
                 }
-                case 26: {
+                case 27: {
                     {
                         fsa_val_t rargs[4] = { it->fields[0], it->fields[1], it->fields[2], it->fields[3] };
                         (void)tcpip_stack_step_mod(sys, TCPIP_STACK_MOD_ETH_IPV4_ICMP, (int)(0), now_ms, FSA_ETH_IP_EV_CFG_SET_IP, rargs, 4);
@@ -1186,7 +1196,41 @@ static void tcpip_stack_drain_bus(tcpip_stack_system_t *sys, int64_t now_ms) {
                     }
                     break;
                 }
-                case 27: {
+                case 28: {
+                    {
+                        fsa_val_t rargs[4] = { it->fields[0], it->fields[1], it->fields[2], it->fields[3] };
+                        (void)tcpip_stack_step_mod(sys, TCPIP_STACK_MOD_ETH_IPV4_ICMP, (int)(0), now_ms, FSA_ETH_IP_EV_CFG_SET_IP, rargs, 4);
+                    }
+                    {
+                        if (sys->on_output) sys->on_output(sys->output_ctx, TCPIP_STACK_OUT_DHCP_EXPIRED, it->src_slot, it->fields, it->nfields);
+                    }
+                    break;
+                }
+                case 29: {
+                    {
+                        int matched = 0;
+    #if TCPIP_STACK_ENABLE_DNS_RESOLVER
+                        if (!matched) {
+                            {
+                                int target_slot = -1;
+                                for (int i = 0; i < TCPIP_STACK_CAP_DNS_RESOLVER; i++) {
+                                    const fsa_dns_machine_t *cand = &sys->m_dns_resolver[i];
+                                    if (!(cand->state == FSA_DNS_STATE_QUERYING)) continue;
+                                    if (cand->v[0] != it->fields[0].i64) continue;
+                                    target_slot = i; break;
+                                }
+                                if (target_slot >= 0) {
+                                    (void)tcpip_stack_step_mod(sys, TCPIP_STACK_MOD_DNS_RESOLVER, target_slot, now_ms, FSA_DNS_EV_DNS_RX_PARSED, NULL, 0);
+                                    matched = 1;
+                                }
+                            }
+                        }
+    #endif
+                        (void)matched;
+                    }
+                    break;
+                }
+                case 30: {
                     {
                         fsa_val_t rargs[3] = { it->fields[0], it->fields[1], it->fields[2] };
                         (void)tcpip_stack_step_mod(sys, TCPIP_STACK_MOD_ETH_IPV4_ICMP, (int)(0), now_ms, FSA_ETH_IP_EV_CFG_MCAST_SET, rargs, 3);

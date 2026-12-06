@@ -17,7 +17,7 @@
   "requirements": {
     "L2.ARP": {
       "source": "spec/stack/l2-arp-netif.md",
-      "interpretation": "RFC 826 neighbor cache"
+      "interpretation": "RFC 826/5227 neighbor cache"
     }
   },
   "variables": {
@@ -988,17 +988,38 @@
         "op": "and",
         "args": [
           {
-            "op": "eq",
+            "op": "and",
             "args": [
               {
-                "op": "bytes_len",
+                "op": "eq",
+                "args": [
+                  {
+                    "op": "bytes_len",
+                    "args": [
+                      {
+                        "event": "ip"
+                      }
+                    ]
+                  },
+                  4
+                ]
+              },
+              {
+                "op": "ne",
                 "args": [
                   {
                     "event": "ip"
+                  },
+                  {
+                    "bytes": [
+                      0,
+                      0,
+                      0,
+                      0
+                    ]
                   }
                 ]
-              },
-              4
+              }
             ]
           },
           {
@@ -1066,6 +1087,75 @@
       ]
     },
     {
+      "id": "ARP.LEARN_IGNORE_FREE",
+      "from": "FREE",
+      "to": "FREE",
+      "event": "arp.learn",
+      "guard": {
+        "op": "not",
+        "args": [
+          {
+            "op": "and",
+            "args": [
+              {
+                "op": "and",
+                "args": [
+                  {
+                    "op": "eq",
+                    "args": [
+                      {
+                        "op": "bytes_len",
+                        "args": [
+                          {
+                            "event": "ip"
+                          }
+                        ]
+                      },
+                      4
+                    ]
+                  },
+                  {
+                    "op": "ne",
+                    "args": [
+                      {
+                        "event": "ip"
+                      },
+                      {
+                        "bytes": [
+                          0,
+                          0,
+                          0,
+                          0
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "op": "eq",
+                "args": [
+                  {
+                    "op": "bytes_len",
+                    "args": [
+                      {
+                        "event": "mac"
+                      }
+                    ]
+                  },
+                  6
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "actions": [],
+      "requirements": [
+        "L2.ARP"
+      ]
+    },
+    {
       "id": "ARP.LEARN_PEND_FLUSH",
       "from": "PENDING",
       "to": "REACHABLE",
@@ -1077,17 +1167,38 @@
             "op": "and",
             "args": [
               {
-                "op": "eq",
+                "op": "and",
                 "args": [
                   {
-                    "op": "bytes_len",
+                    "op": "eq",
+                    "args": [
+                      {
+                        "op": "bytes_len",
+                        "args": [
+                          {
+                            "event": "ip"
+                          }
+                        ]
+                      },
+                      4
+                    ]
+                  },
+                  {
+                    "op": "ne",
                     "args": [
                       {
                         "event": "ip"
+                      },
+                      {
+                        "bytes": [
+                          0,
+                          0,
+                          0,
+                          0
+                        ]
                       }
                     ]
-                  },
-                  4
+                  }
                 ]
               },
               {
@@ -1241,17 +1352,38 @@
             "op": "and",
             "args": [
               {
-                "op": "eq",
+                "op": "and",
                 "args": [
                   {
-                    "op": "bytes_len",
+                    "op": "eq",
+                    "args": [
+                      {
+                        "op": "bytes_len",
+                        "args": [
+                          {
+                            "event": "ip"
+                          }
+                        ]
+                      },
+                      4
+                    ]
+                  },
+                  {
+                    "op": "ne",
                     "args": [
                       {
                         "event": "ip"
+                      },
+                      {
+                        "bytes": [
+                          0,
+                          0,
+                          0,
+                          0
+                        ]
                       }
                     ]
-                  },
-                  4
+                  }
                 ]
               },
               {
@@ -1323,22 +1455,131 @@
       ]
     },
     {
+      "id": "ARP.LEARN_IGNORE_PEND",
+      "from": "PENDING",
+      "to": "PENDING",
+      "event": "arp.learn",
+      "guard": {
+        "op": "not",
+        "args": [
+          {
+            "op": "and",
+            "args": [
+              {
+                "op": "and",
+                "args": [
+                  {
+                    "op": "eq",
+                    "args": [
+                      {
+                        "op": "bytes_len",
+                        "args": [
+                          {
+                            "event": "ip"
+                          }
+                        ]
+                      },
+                      4
+                    ]
+                  },
+                  {
+                    "op": "ne",
+                    "args": [
+                      {
+                        "event": "ip"
+                      },
+                      {
+                        "bytes": [
+                          0,
+                          0,
+                          0,
+                          0
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "op": "eq",
+                "args": [
+                  {
+                    "op": "bytes_len",
+                    "args": [
+                      {
+                        "event": "mac"
+                      }
+                    ]
+                  },
+                  6
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "actions": [],
+      "requirements": [
+        "L2.ARP"
+      ]
+    },
+    {
       "id": "ARP.LEARN_REFRESH",
       "from": "REACHABLE",
       "to": "REACHABLE",
       "event": "arp.learn",
       "guard": {
-        "op": "eq",
+        "op": "and",
         "args": [
           {
-            "op": "bytes_len",
+            "op": "and",
             "args": [
               {
-                "event": "mac"
+                "op": "eq",
+                "args": [
+                  {
+                    "op": "bytes_len",
+                    "args": [
+                      {
+                        "event": "ip"
+                      }
+                    ]
+                  },
+                  4
+                ]
+              },
+              {
+                "op": "ne",
+                "args": [
+                  {
+                    "event": "ip"
+                  },
+                  {
+                    "bytes": [
+                      0,
+                      0,
+                      0,
+                      0
+                    ]
+                  }
+                ]
               }
             ]
           },
-          6
+          {
+            "op": "eq",
+            "args": [
+              {
+                "op": "bytes_len",
+                "args": [
+                  {
+                    "event": "mac"
+                  }
+                ]
+              },
+              6
+            ]
+          }
         ]
       },
       "actions": [
@@ -1364,6 +1605,75 @@
           }
         }
       ],
+      "requirements": [
+        "L2.ARP"
+      ]
+    },
+    {
+      "id": "ARP.LEARN_IGNORE_REACH",
+      "from": "REACHABLE",
+      "to": "REACHABLE",
+      "event": "arp.learn",
+      "guard": {
+        "op": "not",
+        "args": [
+          {
+            "op": "and",
+            "args": [
+              {
+                "op": "and",
+                "args": [
+                  {
+                    "op": "eq",
+                    "args": [
+                      {
+                        "op": "bytes_len",
+                        "args": [
+                          {
+                            "event": "ip"
+                          }
+                        ]
+                      },
+                      4
+                    ]
+                  },
+                  {
+                    "op": "ne",
+                    "args": [
+                      {
+                        "event": "ip"
+                      },
+                      {
+                        "bytes": [
+                          0,
+                          0,
+                          0,
+                          0
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "op": "eq",
+                "args": [
+                  {
+                    "op": "bytes_len",
+                    "args": [
+                      {
+                        "event": "mac"
+                      }
+                    ]
+                  },
+                  6
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "actions": [],
       "requirements": [
         "L2.ARP"
       ]

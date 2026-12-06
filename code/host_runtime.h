@@ -173,11 +173,13 @@ void fsa_host_get_arch_snapshot(fsa_host_stack_t *st,
                                 int *actor_state, int64_t *actor_q_depth, int64_t *actor_dispatched);
 void fsa_host_get_if_config(fsa_host_stack_t *st,
                             uint8_t ip_out[4], uint8_t mask_out[4], uint8_t gw_out[4], uint8_t dns_out[4]);
+uint16_t fsa_host_get_if_mtu(fsa_host_stack_t *st);
 
 /* Interface, RX wire input, routing, multicast, and timer advancement. */
 int fsa_host_init_if(fsa_host_stack_t *st, int64_t now_ms,
                      const uint8_t ip[4], const uint8_t mask[4], const uint8_t gw[4],
                      const uint8_t mac[6], uint16_t mtu);
+int fsa_host_send_garp(fsa_host_stack_t *st, int64_t now_ms);
 int fsa_host_add_route(fsa_host_stack_t *st, int64_t now_ms,
                        const uint8_t net[4], const uint8_t mask[4], const uint8_t gw[4], uint8_t prefix_len);
 int fsa_host_mcast_join(fsa_host_stack_t *st, int64_t now_ms, const uint8_t group_ip[4]);
@@ -264,6 +266,8 @@ int fsa_host_tcp_setopt(fsa_host_stack_t *st, int64_t now_ms, int slot, int opt_
 
 /* DHCPv4 & DNS operations. */
 int fsa_host_dhcp_start(fsa_host_stack_t *st, int64_t now_ms, const uint8_t mac[6], uint32_t xid);
+int fsa_host_dhcp_release(fsa_host_stack_t *st, int64_t now_ms);
+int fsa_host_dhcp_decline(fsa_host_stack_t *st, int64_t now_ms);
 int fsa_host_dhcp_poll(fsa_host_stack_t *st, fsa_host_dhcp_info_t *out);
 uint16_t fsa_host_dns_encode_qname(const char *hostname, uint8_t *out, uint16_t cap);
 int fsa_host_dns_query(fsa_host_stack_t *st, int64_t now_ms,

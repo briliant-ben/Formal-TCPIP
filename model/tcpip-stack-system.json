@@ -242,7 +242,8 @@
         "src_ip": 16,
         "server_ip": 16,
         "qname_wire": 256,
-        "resolved_ip": 16
+        "resolved_ip": 16,
+        "_rr_ip": 16
       }
     },
     "igmpv2_host": {
@@ -280,6 +281,7 @@
     "TCP_CLOSED",
     "UDP_RX",
     "DHCP_BOUND",
+    "DHCP_EXPIRED",
     "DNS_RESOLVED",
     "DNS_FAILED",
     "IPV6_SLAAC_BOUND",
@@ -761,6 +763,22 @@
         }
       ]
     },
+    "ipv4_reass.reass_tmo": {
+      "kind": "singleton",
+      "target": "eth_ipv4_icmp",
+      "event": "l3.send_icmp_tmo",
+      "args": [
+        {
+          "from_field": "src_ip"
+        },
+        {
+          "from_field": "dst_ip"
+        },
+        {
+          "from_field": "orig_prefix"
+        }
+      ]
+    },
     "eth_ipv4_icmp.udp_rx": {
       "kind": "lookup_chain",
       "attempts": [
@@ -889,7 +907,9 @@
           "target": "dhcpv4_client",
           "in_states": [
             "SELECTING",
-            "REQUESTING"
+            "REQUESTING",
+            "RENEWING",
+            "REBINDING"
           ],
           "when_field_eq": [
             {
@@ -2132,6 +2152,51 @@
         "out_id": "DHCP_BOUND"
       }
     ],
+    "dhcpv4_client.lease_expired": [
+      {
+        "kind": "singleton",
+        "target": "eth_ipv4_icmp",
+        "event": "cfg.set_ip",
+        "args": [
+          {
+            "from_field": "ip"
+          },
+          {
+            "from_field": "mask"
+          },
+          {
+            "from_field": "gw"
+          },
+          {
+            "from_field": "dns_ip"
+          }
+        ]
+      },
+      {
+        "kind": "host_out",
+        "out_id": "DHCP_EXPIRED"
+      }
+    ],
+    "dns_resolver.dns_parsed": {
+      "kind": "lookup_chain",
+      "attempts": [
+        {
+          "kind": "match",
+          "target": "dns_resolver",
+          "in_states": [
+            "QUERYING"
+          ],
+          "match_vars": [
+            {
+              "var": "txid",
+              "from_field": "txid"
+            }
+          ],
+          "event": "dns.rx_parsed",
+          "args": []
+        }
+      ]
+    },
     "udp_endpoint.app_rx": {
       "kind": "host_out",
       "out_id": "UDP_RX"
@@ -2218,6 +2283,14 @@
           "type": "int"
         }
       ],
+      "is_api": true
+    },
+    {
+      "name": "send_garp",
+      "target": "eth_ipv4_icmp",
+      "slot_mode": "singleton",
+      "event": "cfg.send_garp",
+      "params": [],
       "is_api": true
     },
     {
@@ -2609,6 +2682,22 @@
           "type": "int"
         }
       ],
+      "is_api": true
+    },
+    {
+      "name": "dhcp_release",
+      "target": "dhcpv4_client",
+      "slot_mode": "singleton",
+      "event": "dhcp.release",
+      "params": [],
+      "is_api": true
+    },
+    {
+      "name": "dhcp_decline",
+      "target": "dhcpv4_client",
+      "slot_mode": "singleton",
+      "event": "dhcp.decline",
+      "params": [],
       "is_api": true
     },
     {

@@ -370,6 +370,11 @@ static void on_stack_output(void *raw_ctx, int out_id, uint16_t src_slot,
             host_notify_app(st);
             break;
         }
+        case TCPIP_STACK_OUT_DHCP_EXPIRED: {
+            memset(&st->dhcp, 0, sizeof(st->dhcp));
+            host_notify_app(st);
+            break;
+        }
         case TCPIP_STACK_OUT_DNS_RESOLVED: {
 #if TCPIP_STACK_ENABLE_DNS_RESOLVER
             if (src_slot >= (uint16_t)TCPIP_STACK_CAP_DNS_RESOLVER || nfields < 3) break;
@@ -726,6 +731,15 @@ void fsa_host_get_if_config(fsa_host_stack_t *st,
     host_unlock(st);
 }
 
+uint16_t fsa_host_get_if_mtu(fsa_host_stack_t *st) {
+    int64_t mtu;
+    if (!st) return 0U;
+    host_lock(st);
+    mtu = tcpip_stack_get_eth_ipv4_icmp_var_int(&st->sys, 0, FSA_ETH_IP_SVAR_MTU);
+    host_unlock(st);
+    return (mtu > 0 && mtu <= 65535) ? (uint16_t)mtu : 0U;
+}
+
 /* ---- Interface, RX, Timers ---- */
 
 int fsa_host_init_if(fsa_host_stack_t *st, int64_t now_ms,
@@ -736,6 +750,17 @@ int fsa_host_init_if(fsa_host_stack_t *st, int64_t now_ms,
     host_lock(st);
     now_ms = resolve_now_ms(st, now_ms);
     rc = tcpip_stack_init_if(&st->sys, now_ms, ip, 4U, mask, 4U, gw, 4U, mac, 6U, (int64_t)mtu);
+    flush_tx_locked(st, now_ms);
+    host_unlock(st);
+    return rc;
+}
+
+int fsa_host_send_garp(fsa_host_stack_t *st, int64_t now_ms) {
+    int rc;
+    if (!st) return -1;
+    host_lock(st);
+    now_ms = resolve_now_ms(st, now_ms);
+    rc = tcpip_stack_send_garp(&st->sys, now_ms);
     flush_tx_locked(st, now_ms);
     host_unlock(st);
     return rc;
@@ -1562,6 +1587,38 @@ int fsa_host_dhcp_start(fsa_host_stack_t *st, int64_t now_ms, const uint8_t mac[
 #endif
 }
 
+int fsa_host_dhcp_release(fsa_host_stack_t *st, int64_t now_ms) {
+#if TCPIP_STACK_ENABLE_DHCPV4_CLIENT
+    int rc;
+    if (!st) return -1;
+    host_lock(st);
+    now_ms = resolve_now_ms(st, now_ms);
+    rc = tcpip_stack_dhcp_release(&st->sys, now_ms);
+    flush_tx_locked(st, now_ms);
+    host_unlock(st);
+    return rc;
+#else
+    (void)st; (void)now_ms;
+    return -1;
+#endif
+}
+
+int fsa_host_dhcp_decline(fsa_host_stack_t *st, int64_t now_ms) {
+#if TCPIP_STACK_ENABLE_DHCPV4_CLIENT
+    int rc;
+    if (!st) return -1;
+    host_lock(st);
+    now_ms = resolve_now_ms(st, now_ms);
+    rc = tcpip_stack_dhcp_decline(&st->sys, now_ms);
+    flush_tx_locked(st, now_ms);
+    host_unlock(st);
+    return rc;
+#else
+    (void)st; (void)now_ms;
+    return -1;
+#endif
+}
+
 int fsa_host_dhcp_poll(fsa_host_stack_t *st, fsa_host_dhcp_info_t *out) {
 #if TCPIP_STACK_ENABLE_DHCPV4_CLIENT
     int bound;
@@ -1609,7 +1666,22 @@ int fsa_host_dns_query6(fsa_host_stack_t *st, int64_t now_ms,
     qlen = fsa_host_dns_encode_qname(hostname, qwire, sizeof(qwire));
     if (qlen == 0U) return -1;
     host_lock(st);
-    slot = tcpip_stack_alloc_dns_resolver(&st->sys);
+    slot = -1;
+    for (int i = 0; i < TCPIP_STACK_CAP_DNS_RESOLVER; i++) {
+        if (tcpip_stack_get_dns_resolver_state(&st->sys, i) == FSA_DNS_STATE_CACHED &&
+            tcpip_stack_get_dns_resolver_var_int(&st->sys, i, FSA_DNS_SVAR_QTYPE) == (int64_t)qtype) {
+            uint8_t cached_qwire[256];
+            uint16_t cached_qlen = tcpip_stack_get_dns_resolver_var_bytes(
+                &st->sys, i, FSA_DNS_BVAR_QNAME_WIRE, cached_qwire, sizeof(cached_qwire));
+            if (cached_qlen == qlen && memcmp(cached_qwire, qwire, qlen) == 0) {
+                slot = i;
+                break;
+            }
+        }
+    }
+    if (slot < 0) {
+        slot = tcpip_stack_alloc_dns_resolver(&st->sys);
+    }
     if (slot < 0 || slot >= TCPIP_STACK_CAP_DNS_RESOLVER) {
         host_unlock(st);
         return -1;

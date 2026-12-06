@@ -23,9 +23,9 @@
 #define FSA_REASS_NUM_BYTE_VARS 6
 #define FSA_REASS_NUM_EVENTS 2
 #define FSA_REASS_NUM_TIMERS 1
-#define FSA_REASS_NUM_MESSAGES 1
+#define FSA_REASS_NUM_MESSAGES 2
 #define FSA_REASS_NUM_STRINGS 0
-#define FSA_REASS_NUM_RULES 5
+#define FSA_REASS_NUM_RULES 9
 
 #ifndef FSA_REASS_CHECK_CONFLICTS
 #ifdef FSA_STRICT
@@ -65,6 +65,7 @@ enum {
 /* Messages */
 enum {
     FSA_REASS_MSG_REASSEMBLED = 0,
+    FSA_REASS_MSG_REASS_TMO = 1,
 };
 
 /* Timers */
