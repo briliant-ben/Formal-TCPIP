@@ -149,6 +149,31 @@ static uint16_t build_eth_ip6_frame(uint8_t *out, const uint8_t dmac[6], const u
     return (uint16_t)(54U + l4len);
 }
 
+static uint16_t build_eth_ip4_frame(uint8_t *out, const uint8_t dmac[6], const uint8_t smac[6],
+                                    const uint8_t sip[4], const uint8_t dip[4],
+                                    uint8_t proto, const uint8_t *l4, size_t l4len) {
+    uint16_t tot = (uint16_t)(20U + l4len);
+    uint16_t csum;
+    memcpy(out + 0, dmac, 6U);
+    memcpy(out + 6, smac, 6U);
+    out[12] = 0x08U;
+    out[13] = 0x00U;
+    memset(out + 14, 0, 20U);
+    out[14] = 0x45U;
+    out[16] = (uint8_t)(tot >> 8);
+    out[17] = (uint8_t)(tot & 0xFFU);
+    out[19] = 1U;
+    out[22] = 64U;
+    out[23] = proto;
+    memcpy(out + 26, sip, 4U);
+    memcpy(out + 30, dip, 4U);
+    csum = inet_csum16(out + 14, 20U);
+    out[24] = (uint8_t)(csum >> 8);
+    out[25] = (uint8_t)(csum & 0xFFU);
+    if (l4len > 0U && l4) memcpy(out + 34, l4, l4len);
+    return (uint16_t)(34U + l4len);
+}
+
 /* 1. Software-architecture state machines: sys_port, frame_pool, stack_actor. */
 static int test_arch_accounting(void) {
     static const uint8_t ip_a[4] = {10, 0, 0, 2};
@@ -4476,6 +4501,372 @@ static int test_raw_ipv4_ipv6_sockets_icmp_and_custom_proto(void) {
     return 0;
 }
 
+/* 37. POSIX socket parity: poll, select, fcntl O_NONBLOCK, EAGAIN/EINPROGRESS, shutdown, names, timeouts. */
+static int test_posix_poll_select_nonblock_shutdown_names(void) {
+    static const uint8_t ip_a[4] = {10, 90, 0, 1};
+    static const uint8_t ip_b[4] = {10, 90, 0, 2};
+    static const uint8_t ip6_a[16] = {0xfd, 0x90, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1};
+    static const uint8_t ip6_b[16] = {0xfd, 0x90, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2};
+    static const uint8_t mask[4] = {255, 255, 255, 0};
+    static const uint8_t gw[4] = {10, 90, 0, 254};
+    static const uint8_t gw6[16] = {0xfd, 0x90, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0xFE};
+    static const uint8_t mac_a[6] = {0x02, 0x00, 0x00, 0x00, 0x90, 0x01};
+    static const uint8_t mac_b[6] = {0x02, 0x00, 0x00, 0x00, 0x90, 0x02};
+    fsa_host_veth_link_t veth;
+    fsa_host_stack_t *ha = fsa_host_create(fsa_host_veth_tx_fn_a(), &veth, NULL);
+    fsa_host_stack_t *hb = fsa_host_create(fsa_host_veth_tx_fn_b(), &veth, NULL);
+    tcpip_sock_ctx_t ca, cb;
+    tcpip_sockaddr_t addr4, peer4, name4;
+    tcpip_sockaddr6_t addr6, peer6, name6;
+    tcpip_pollfd_t pfds[3];
+    tcpip_fd_set_t rfds, wfds, efds;
+    int srv4, cli4, acc4, srv6, cli6, acc6, u_a, u_b, r_a;
+    int tmo_v = 25, neg_v = -5;
+    size_t optlen = sizeof(tmo_v);
+    uint8_t buf[64];
+    int64_t now = 60000;
+
+    CHECK(ha != NULL && hb != NULL, "create veth stacks F3 posix");
+    fsa_host_veth_init(&veth, NULL);
+    fsa_host_veth_attach(&veth, ha, hb);
+    CHECK(fsa_host_init_if(ha, now, ip_a, mask, gw, mac_a, 1500U) == FSA_OK, "init A4");
+    CHECK(fsa_host_init_if(hb, now, ip_b, mask, gw, mac_b, 1500U) == FSA_OK, "init B4");
+    CHECK(fsa_host_init_if6(ha, now, ip6_a, 64U, gw6, mac_a, 1500U) == FSA_OK, "init A6");
+    CHECK(fsa_host_init_if6(hb, now, ip6_b, 64U, gw6, mac_b, 1500U) == FSA_OK, "init B6");
+    CHECK(tcpip_sock_init(&ca, ha) == 0 && tcpip_sock_init(&cb, hb) == 0, "sock_init F3");
+
+    /* fcntl, sockopt timeouts & error paths */
+    srv4 = tcpip_socket_af(&cb, TCPIP_AF_INET, TCPIP_SOCK_STREAM);
+    cli4 = tcpip_socket_af(&ca, TCPIP_AF_INET, TCPIP_SOCK_STREAM);
+    CHECK(srv4 >= 0 && cli4 >= 0, "open stream4");
+    CHECK(tcpip_fcntl(&ca, cli4, TCPIP_F_GETFL, 0) == 0, "initial fl == 0");
+    CHECK(tcpip_fcntl(&ca, cli4, TCPIP_F_SETFL, TCPIP_O_NONBLOCK) == 0, "set O_NONBLOCK");
+    CHECK((tcpip_fcntl(&ca, cli4, TCPIP_F_GETFL, 0) & TCPIP_O_NONBLOCK) != 0, "get O_NONBLOCK");
+    CHECK(tcpip_fcntl(&ca, 999, TCPIP_F_GETFL, 0) < 0 && tcpip_sock_errno(&ca) == TCPIP_EBADF, "fcntl EBADF");
+    CHECK(tcpip_fcntl(&ca, cli4, 999, 0) < 0 && tcpip_sock_errno(&ca) == TCPIP_EINVAL, "fcntl EINVAL");
+    CHECK(tcpip_setsockopt(&cb, srv4, TCPIP_SOL_SOCKET, TCPIP_SO_RCVTIMEO, &tmo_v, sizeof(tmo_v), now) == 0, "SO_RCVTIMEO set");
+    CHECK(tcpip_setsockopt(&cb, srv4, TCPIP_SOL_SOCKET, TCPIP_SO_SNDTIMEO, &tmo_v, sizeof(tmo_v), now) == 0, "SO_SNDTIMEO set");
+    CHECK(tcpip_setsockopt(&cb, srv4, TCPIP_SOL_SOCKET, TCPIP_SO_RCVTIMEO, &neg_v, sizeof(neg_v), now) < 0, "SO_RCVTIMEO neg reject");
+    tmo_v = 0; optlen = sizeof(tmo_v);
+    CHECK(tcpip_getsockopt(&cb, srv4, TCPIP_SOL_SOCKET, TCPIP_SO_RCVTIMEO, &tmo_v, &optlen) == 0 && tmo_v == 25, "SO_RCVTIMEO get");
+    tmo_v = 0; optlen = sizeof(tmo_v);
+    CHECK(tcpip_getsockopt(&cb, srv4, TCPIP_SOL_SOCKET, TCPIP_SO_SNDTIMEO, &tmo_v, &optlen) == 0 && tmo_v == 25, "SO_SNDTIMEO get");
+    CHECK(tcpip_getpeername(&ca, cli4, &name4) < 0 && tcpip_sock_errno(&ca) == TCPIP_ENOTCONN, "getpeername ENOTCONN");
+    CHECK(tcpip_shutdown(&ca, cli4, TCPIP_SHUT_WR, now) < 0 && tcpip_sock_errno(&ca) == TCPIP_ENOTCONN, "shutdown ENOTCONN");
+    CHECK(tcpip_shutdown(&ca, cli4, 99, now) < 0 && tcpip_sock_errno(&ca) == TCPIP_EINVAL, "shutdown EINVAL");
+
+    /* Listen nonblock accept -> EAGAIN; POLLNVAL check */
+    CHECK(tcpip_fcntl(&cb, srv4, TCPIP_F_SETFL, TCPIP_O_NONBLOCK) == 0, "srv4 O_NONBLOCK");
+    memset(&addr4, 0, sizeof(addr4));
+    memcpy(addr4.ip, ip_b, 4U);
+    addr4.port = 9101U;
+    CHECK(tcpip_bind(&cb, srv4, &addr4, now) == 0 && tcpip_listen(&cb, srv4, 4, now) == 0, "listen srv4");
+    CHECK(tcpip_accept(&cb, srv4, NULL, 10U) < 0 && tcpip_sock_errno(&cb) == TCPIP_EAGAIN, "nonblock accept EAGAIN");
+    pfds[0].fd = srv4; pfds[0].events = TCPIP_POLLIN; pfds[0].revents = 0;
+    pfds[1].fd = 999; pfds[1].events = TCPIP_POLLIN; pfds[1].revents = 0;
+    CHECK(tcpip_poll(&cb, pfds, 2U, 0) == 1 && pfds[0].revents == 0 && pfds[1].revents == TCPIP_POLLNVAL, "POLLNVAL");
+
+    /* Nonblock connect -> EINPROGRESS, pump veth -> poll/select ready -> getsockname/getpeername */
+    memset(&peer4, 0, sizeof(peer4));
+    memcpy(peer4.ip, ip_b, 4U);
+    peer4.port = 9101U;
+    CHECK(tcpip_connect(&ca, cli4, &peer4, now, 50U) < 0 && tcpip_sock_errno(&ca) == TCPIP_EINPROGRESS, "nonblock connect EINPROGRESS");
+    CHECK(fsa_host_veth_step_until_quiescent(&veth, now + 10, 16) > 0, "pump TCP4 handshake");
+
+    pfds[0].fd = cli4; pfds[0].events = TCPIP_POLLIN | TCPIP_POLLOUT; pfds[0].revents = 0;
+    CHECK(tcpip_poll(&ca, pfds, 1U, 0) == 1 && (pfds[0].revents & TCPIP_POLLOUT) != 0 && (pfds[0].revents & TCPIP_POLLIN) == 0,
+          "cli4 poll POLLOUT");
+    CHECK(tcpip_recv(&ca, cli4, buf, sizeof(buf), now + 15, 0U) < 0 && tcpip_sock_errno(&ca) == TCPIP_EAGAIN, "nonblock recv EAGAIN");
+
+    TCPIP_FD_ZERO(&rfds); TCPIP_FD_ZERO(&wfds); TCPIP_FD_ZERO(&efds);
+    TCPIP_FD_SET(srv4, &rfds); TCPIP_FD_SET(srv4, &efds);
+    CHECK(tcpip_select(&cb, srv4 + 1, &rfds, NULL, &efds, 0) >= 1 && TCPIP_FD_ISSET(srv4, &rfds), "select srv4 ready");
+    acc4 = tcpip_accept(&cb, srv4, &peer4, 0U);
+    CHECK(acc4 >= 0 && memcmp(peer4.ip, ip_a, 4U) == 0, "accept4 after select");
+    CHECK(tcpip_getsockname(&ca, cli4, &name4) == 0 && memcmp(name4.ip, ip_a, 4U) == 0 && name4.port >= 49152U, "getsockname4 cli");
+    CHECK(tcpip_getpeername(&ca, cli4, &name4) == 0 && memcmp(name4.ip, ip_b, 4U) == 0 && name4.port == 9101U, "getpeername4 cli");
+    CHECK(tcpip_getsockname(&cb, acc4, &name4) == 0 && memcmp(name4.ip, ip_b, 4U) == 0 && name4.port == 9101U, "getsockname4 acc");
+    CHECK(tcpip_getpeername(&cb, acc4, &name4) == 0 && memcmp(name4.ip, ip_a, 4U) == 0, "getpeername4 acc");
+
+    /* TCP half-close (SHUT_WR -> EPIPE on further send, peer still sends & receives EOF cleanly) */
+    CHECK(tcpip_send(&ca, cli4, "PING", 4U, now + 20) == 4, "cli4 send PING");
+    CHECK(fsa_host_veth_step_until_quiescent(&veth, now + 25, 16) > 0, "pump PING");
+    CHECK(tcpip_shutdown(&ca, cli4, TCPIP_SHUT_WR, now + 30) == 0, "cli4 SHUT_WR");
+    CHECK(tcpip_send(&ca, cli4, "NOPE", 4U, now + 31) < 0 && tcpip_sock_errno(&ca) == TCPIP_EPIPE, "post-SHUT_WR EPIPE");
+    CHECK(fsa_host_veth_step_until_quiescent(&veth, now + 35, 16) > 0, "pump FIN to B");
+    CHECK(tcpip_recv(&cb, acc4, buf, sizeof(buf), now + 40, 0U) == 4 && memcmp(buf, "PING", 4U) == 0, "acc4 recv PING");
+    CHECK(tcpip_send(&cb, acc4, "HALFCLOSE_OK", 12U, now + 45) == 12, "acc4 send HALFCLOSE_OK after peer FIN");
+    CHECK(tcpip_shutdown(&cb, acc4, TCPIP_SHUT_WR, now + 46) == 0, "acc4 SHUT_WR");
+    CHECK(fsa_host_veth_step_until_quiescent(&veth, now + 50, 16) > 0, "pump HALFCLOSE_OK + FIN");
+    CHECK(tcpip_recv(&ca, cli4, buf, sizeof(buf), now + 55, 0U) == 12 && memcmp(buf, "HALFCLOSE_OK", 12U) == 0, "cli4 recv HALFCLOSE_OK");
+    CHECK(tcpip_recv(&ca, cli4, buf, sizeof(buf), now + 56, 0U) == 0, "cli4 EOF after acc4 FIN");
+    CHECK(tcpip_shutdown(&ca, cli4, TCPIP_SHUT_RD, now + 57) == 0 && tcpip_recv(&ca, cli4, buf, sizeof(buf), now + 58, 0U) == 0, "SHUT_RD -> 0");
+
+    /* IPv6 getsockname6 / getpeername6 & select write */
+    srv6 = tcpip_socket_af(&cb, TCPIP_AF_INET6, TCPIP_SOCK_STREAM);
+    cli6 = tcpip_socket_af(&ca, TCPIP_AF_INET6, TCPIP_SOCK_STREAM);
+    CHECK(srv6 >= 0 && cli6 >= 0, "open stream6");
+    memset(&addr6, 0, sizeof(addr6));
+    memcpy(addr6.ip, ip6_b, 16U); addr6.port = 9106U;
+    CHECK(tcpip_bind6(&cb, srv6, &addr6, now + 60) == 0 && tcpip_listen(&cb, srv6, 4, now + 60) == 0, "listen6 F3");
+    memset(&peer6, 0, sizeof(peer6));
+    memcpy(peer6.ip, ip6_b, 16U); peer6.port = 9106U;
+    CHECK(tcpip_fcntl(&ca, cli6, TCPIP_F_SETFL, TCPIP_O_NONBLOCK) == 0, "cli6 O_NONBLOCK");
+    CHECK(tcpip_connect6(&ca, cli6, &peer6, now + 65, 0U) < 0 && tcpip_sock_errno(&ca) == TCPIP_EINPROGRESS, "connect6 EINPROGRESS");
+    CHECK(fsa_host_veth_step_until_quiescent(&veth, now + 75, 16) > 0, "pump TCP6 handshake");
+    acc6 = tcpip_accept6(&cb, srv6, NULL, 0U);
+    CHECK(acc6 >= 0, "accept6");
+    CHECK(tcpip_getsockname6(&ca, cli6, &name6) == 0 && memcmp(name6.ip, ip6_a, 16U) == 0, "getsockname6 cli");
+    CHECK(tcpip_getpeername6(&ca, cli6, &name6) == 0 && memcmp(name6.ip, ip6_b, 16U) == 0 && name6.port == 9106U, "getpeername6 cli");
+    CHECK(tcpip_getsockname(&ca, cli6, &name4) < 0 && tcpip_sock_errno(&ca) == TCPIP_EINVAL, "getsockname4 on AF_INET6 EINVAL");
+    CHECK(tcpip_getsockname6(&ca, cli4, &name6) < 0 && tcpip_sock_errno(&ca) == TCPIP_EINVAL, "getsockname6 on AF_INET EINVAL");
+
+    /* UDP & RAW poll/select */
+    u_a = tcpip_socket_af(&ca, TCPIP_AF_INET, TCPIP_SOCK_DGRAM);
+    u_b = tcpip_socket_af(&cb, TCPIP_AF_INET, TCPIP_SOCK_DGRAM);
+    r_a = tcpip_socket_proto(&ca, TCPIP_AF_INET, TCPIP_SOCK_RAW, 253);
+    CHECK(u_a >= 0 && u_b >= 0 && r_a >= 0, "open udp/raw for poll");
+    addr4.ip[0] = ip_b[0]; addr4.ip[1] = ip_b[1]; addr4.ip[2] = ip_b[2]; addr4.ip[3] = ip_b[3]; addr4.port = 9102U;
+    CHECK(tcpip_bind(&cb, u_b, &addr4, now + 80) == 0, "bind u_b");
+    CHECK(tcpip_sendto(&ca, u_a, "UDP_POLL", 8U, &addr4, now + 82) == 8, "send udp poll");
+    CHECK(fsa_host_veth_step_until_quiescent(&veth, now + 85, 16) > 0, "pump udp poll");
+    TCPIP_FD_ZERO(&rfds); TCPIP_FD_ZERO(&wfds);
+    TCPIP_FD_SET(u_b, &rfds); TCPIP_FD_SET(r_a, &wfds);
+    CHECK(tcpip_select(&cb, u_b + 1, &rfds, NULL, NULL, 0) == 1 && TCPIP_FD_ISSET(u_b, &rfds), "select udp POLLIN");
+    pfds[0].fd = r_a; pfds[0].events = TCPIP_POLLOUT | TCPIP_POLLIN; pfds[0].revents = 0;
+    CHECK(tcpip_poll(&ca, pfds, 1U, 0) == 1 && pfds[0].revents == TCPIP_POLLOUT, "poll raw POLLOUT");
+    CHECK(tcpip_recvfrom(&ca, r_a, buf, sizeof(buf), NULL, 0U) < 0 && tcpip_sock_errno(&ca) == TCPIP_EAGAIN, "raw empty EAGAIN");
+
+    (void)tcpip_close(&ca, r_a, now + 90);
+    (void)tcpip_close(&ca, u_a, now + 90);
+    (void)tcpip_close(&cb, u_b, now + 90);
+    (void)tcpip_close(&ca, cli6, now + 90);
+    (void)tcpip_close(&cb, acc6, now + 90);
+    (void)tcpip_close(&cb, srv6, now + 90);
+    (void)tcpip_close(&ca, cli4, now + 90);
+    (void)tcpip_close(&cb, acc4, now + 90);
+    (void)tcpip_close(&cb, srv4, now + 90);
+    fsa_host_destroy(ha, now + 95);
+    fsa_host_destroy(hb, now + 95);
+    return 0;
+}
+
+typedef struct lo_wire_cap {
+    int count;
+    uint16_t last_len;
+} lo_wire_cap_t;
+
+static void lo_wire_cap_fn(void *ctx, const uint8_t *frame, uint16_t len, int64_t now_ms) {
+    lo_wire_cap_t *c = (lo_wire_cap_t *)ctx;
+    (void)frame; (void)now_ms;
+    c->count++;
+    c->last_len = len;
+}
+
+/* 38. Built-in 127.0.0.1 / ::1 loopback (TCP, UDP, RAW/ICMP, zero external wire leak). */
+static int test_builtin_loopback_v4_v6(void) {
+    static const uint8_t lo4[4] = {127, 0, 0, 1};
+    static const uint8_t lo6[16] = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1};
+    static const uint8_t if4[4] = {10, 91, 0, 2};
+    static const uint8_t mask4[4] = {255, 255, 255, 0};
+    static const uint8_t gw4[4] = {10, 91, 0, 1};
+    static const uint8_t if6[16] = {0xfd, 0x91, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2};
+    static const uint8_t gw6[16] = {0xfd, 0x91, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1};
+    static const uint8_t mac[6] = {0x02, 0x00, 0x00, 0x00, 0x91, 0x02};
+    lo_wire_cap_t cap;
+    fsa_host_stack_t *st;
+    tcpip_sock_ctx_t ctx;
+    tcpip_sockaddr_t a4, p4, src4;
+    tcpip_sockaddr6_t a6, p6, src6;
+    uint8_t buf[64], icmp4[16];
+    int u_srv4, u_cli4, u_srv6, u_cli6, t_srv4, t_cli4, t_acc4, t_srv6, t_cli6, t_acc6, r_icmp;
+    int64_t now = 70000;
+
+    /* Part A: works out of the box even before init_if / init_if6 */
+    memset(&cap, 0, sizeof(cap));
+    st = fsa_host_create(lo_wire_cap_fn, &cap, NULL);
+    CHECK(st != NULL && tcpip_sock_init(&ctx, st) == 0, "create loopback stack A");
+    u_srv4 = tcpip_socket_af(&ctx, TCPIP_AF_INET, TCPIP_SOCK_DGRAM);
+    u_cli4 = tcpip_socket_af(&ctx, TCPIP_AF_INET, TCPIP_SOCK_DGRAM);
+    memset(&a4, 0, sizeof(a4)); memcpy(a4.ip, lo4, 4U); a4.port = 7701U;
+    CHECK(tcpip_bind(&ctx, u_srv4, &a4, now) == 0, "bind lo4 pre-init");
+    CHECK(tcpip_sendto(&ctx, u_cli4, "LO4_PRE", 7U, &a4, now + 1) == 7, "send lo4 pre-init");
+    CHECK(tcpip_recvfrom(&ctx, u_srv4, buf, sizeof(buf), &src4, 0U) == 7 && memcmp(buf, "LO4_PRE", 7U) == 0, "recv lo4 pre-init");
+    CHECK(cap.count == 0 && fsa_host_get_loopback_frames(st) == 1ULL, "zero external wire frames pre-init");
+
+    u_srv6 = tcpip_socket_af(&ctx, TCPIP_AF_INET6, TCPIP_SOCK_DGRAM);
+    u_cli6 = tcpip_socket_af(&ctx, TCPIP_AF_INET6, TCPIP_SOCK_DGRAM);
+    memset(&a6, 0, sizeof(a6)); memcpy(a6.ip, lo6, 16U); a6.port = 7702U;
+    CHECK(tcpip_bind6(&ctx, u_srv6, &a6, now + 2) == 0, "bind lo6 pre-init");
+    CHECK(tcpip_sendto6(&ctx, u_cli6, "LO6_PRE", 7U, &a6, now + 3) == 7, "send lo6 pre-init");
+    CHECK(tcpip_recvfrom6(&ctx, u_srv6, buf, sizeof(buf), &src6, 0U) == 7 && memcmp(buf, "LO6_PRE", 7U) == 0, "recv lo6 pre-init");
+    CHECK(cap.count == 0 && fsa_host_get_loopback_frames(st) == 2ULL, "zero external wire frames v6 pre-init");
+    (void)tcpip_close(&ctx, u_cli6, now + 4); (void)tcpip_close(&ctx, u_srv6, now + 4);
+    (void)tcpip_close(&ctx, u_cli4, now + 4); (void)tcpip_close(&ctx, u_srv4, now + 4);
+    fsa_host_destroy(st, now + 5);
+
+    /* Part B: full TCPv4, TCPv6, UDPv4, UDPv6, RAW/ICMPv4 after init_if/init_if6 + toggle disable */
+    memset(&cap, 0, sizeof(cap));
+    st = fsa_host_create(lo_wire_cap_fn, &cap, NULL);
+    CHECK(st != NULL && tcpip_sock_init(&ctx, st) == 0, "create loopback stack B");
+    CHECK(fsa_host_init_if(st, now, if4, mask4, gw4, mac, 1500U) == FSA_OK, "init_if4 lo");
+    CHECK(fsa_host_init_if6(st, now, if6, 64U, gw6, mac, 1500U) == FSA_OK, "init_if6 lo");
+
+    t_srv4 = tcpip_socket_af(&ctx, TCPIP_AF_INET, TCPIP_SOCK_STREAM);
+    t_cli4 = tcpip_socket_af(&ctx, TCPIP_AF_INET, TCPIP_SOCK_STREAM);
+    memset(&a4, 0, sizeof(a4)); memcpy(a4.ip, lo4, 4U); a4.port = 8801U;
+    CHECK(tcpip_bind(&ctx, t_srv4, &a4, now) == 0 && tcpip_listen(&ctx, t_srv4, 4, now) == 0, "listen lo4 tcp");
+    CHECK(tcpip_connect(&ctx, t_cli4, &a4, now + 2, 0U) == 0, "connect lo4 tcp synchronous");
+    t_acc4 = tcpip_accept(&ctx, t_srv4, &p4, 0U);
+    CHECK(t_acc4 >= 0 && tcpip_send(&ctx, t_cli4, "LOOPBACK_TCP4", 13U, now + 4) == 13, "send lo4 tcp");
+    CHECK(tcpip_recv(&ctx, t_acc4, buf, sizeof(buf), now + 5, 0U) == 13 && memcmp(buf, "LOOPBACK_TCP4", 13U) == 0, "recv lo4 tcp");
+    CHECK(cap.count == 0, "zero external wire on lo4 tcp");
+
+    t_srv6 = tcpip_socket_af(&ctx, TCPIP_AF_INET6, TCPIP_SOCK_STREAM);
+    t_cli6 = tcpip_socket_af(&ctx, TCPIP_AF_INET6, TCPIP_SOCK_STREAM);
+    memset(&a6, 0, sizeof(a6)); memcpy(a6.ip, lo6, 16U); a6.port = 8802U;
+    CHECK(tcpip_bind6(&ctx, t_srv6, &a6, now + 6) == 0 && tcpip_listen(&ctx, t_srv6, 4, now + 6) == 0, "listen lo6 tcp");
+    CHECK(tcpip_connect6(&ctx, t_cli6, &a6, now + 7, 0U) == 0, "connect lo6 tcp synchronous");
+    t_acc6 = tcpip_accept6(&ctx, t_srv6, &p6, 0U);
+    CHECK(t_acc6 >= 0 && tcpip_send(&ctx, t_cli6, "LOOPBACK_TCP6", 13U, now + 8) == 13, "send lo6 tcp");
+    CHECK(tcpip_recv(&ctx, t_acc6, buf, sizeof(buf), now + 9, 0U) == 13 && memcmp(buf, "LOOPBACK_TCP6", 13U) == 0, "recv lo6 tcp");
+    CHECK(cap.count == 0, "zero external wire on lo6 tcp");
+
+    /* ICMPv4 Echo over loopback captured by RAW socket */
+    r_icmp = tcpip_socket_proto(&ctx, TCPIP_AF_INET, TCPIP_SOCK_RAW, 1);
+    CHECK(r_icmp >= 0, "open raw icmp for lo");
+    memset(icmp4, 0, sizeof(icmp4));
+    icmp4[0] = 8U; icmp4[4] = 0xABU; icmp4[5] = 0xCDU; icmp4[7] = 1U;
+    memcpy(icmp4 + 8, "LO_PING!", 8U);
+    {
+        uint16_t ic = inet_csum16(icmp4, sizeof(icmp4));
+        icmp4[2] = (uint8_t)(ic >> 8); icmp4[3] = (uint8_t)(ic & 0xFFU);
+    }
+    CHECK(tcpip_sendto(&ctx, r_icmp, icmp4, sizeof(icmp4), &a4, now + 10) == (int)sizeof(icmp4), "send raw icmp4 lo");
+    CHECK(tcpip_recvfrom(&ctx, r_icmp, buf, sizeof(buf), &src4, 0U) == (int)sizeof(icmp4) && buf[0] == 8U, "raw saw lo echo req");
+    CHECK(tcpip_recvfrom(&ctx, r_icmp, buf, sizeof(buf), &src4, 0U) == (int)sizeof(icmp4) && buf[0] == 0U, "raw saw lo echo rep");
+    CHECK(cap.count == 0 && fsa_host_get_loopback_frames(st) > 6ULL, "zero wire after icmp lo");
+
+    /* Toggle loopback off -> traffic goes to external wire */
+    CHECK(fsa_host_set_loopback(st, 0) == 0, "disable loopback");
+    CHECK(fsa_host_tx_ip(st, now + 15, if4, lo4, 253U, (const uint8_t *)"EXT", 3U) == FSA_OK, "tx when lo off");
+    CHECK(cap.count > 0 && fsa_host_set_loopback(st, 1) == 0, "disabled loopback sent externally");
+
+    (void)tcpip_close(&ctx, r_icmp, now + 20);
+    (void)tcpip_close(&ctx, t_cli6, now + 20);
+    (void)tcpip_close(&ctx, t_acc6, now + 20);
+    (void)tcpip_close(&ctx, t_srv6, now + 20);
+    (void)tcpip_close(&ctx, t_cli4, now + 20);
+    (void)tcpip_close(&ctx, t_acc4, now + 20);
+    (void)tcpip_close(&ctx, t_srv4, now + 20);
+    fsa_host_destroy(st, now + 25);
+    return 0;
+}
+
+typedef struct multi_nif_cap {
+    int count;
+    uint8_t last_frame[1600];
+    uint16_t last_len;
+} multi_nif_cap_t;
+
+static void nif_cap_fn(void *ctx, const uint8_t *frame, uint16_t len, int64_t now_ms) {
+    multi_nif_cap_t *c = (multi_nif_cap_t *)ctx;
+    (void)now_ms;
+    c->count++;
+    if (len <= sizeof(c->last_frame)) {
+        memcpy(c->last_frame, frame, len);
+        c->last_len = len;
+    }
+}
+
+/* 39. Multi-Netif (up to 4 netifs): subnet-based egress dispatch, MAC rewrite, default netif, per-IF RX. */
+static int test_multi_netif_routing_and_dispatch(void) {
+    static const uint8_t ip0[4] = {10, 10, 0, 2};
+    static const uint8_t ip1[4] = {10, 20, 0, 2};
+    static const uint8_t ip2[4] = {10, 30, 0, 2};
+    static const uint8_t ip3[4] = {10, 40, 0, 2};
+    static const uint8_t mask[4] = {255, 255, 255, 0};
+    static const uint8_t zero4[4] = {0, 0, 0, 0};
+    static const uint8_t gw0[4] = {10, 10, 0, 1};
+    static const uint8_t ip6_0[16] = {0xfd, 0x10, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2};
+    static const uint8_t ip6_1[16] = {0xfd, 0x20, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2};
+    static const uint8_t ip6_2[16] = {0xfd, 0x30, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2};
+    static const uint8_t gw6_0[16] = {0xfd, 0x10, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1};
+    static const uint8_t mac0[6] = {0x02, 0x00, 0x00, 0x00, 0x10, 0x02};
+    static const uint8_t mac1[6] = {0x02, 0x00, 0x00, 0x00, 0x20, 0x02};
+    static const uint8_t mac2[6] = {0x02, 0x00, 0x00, 0x00, 0x30, 0x02};
+    static const uint8_t mac3[6] = {0x02, 0x00, 0x00, 0x00, 0x40, 0x02};
+    static const uint8_t peer1_ip[4] = {10, 20, 0, 99};
+    static const uint8_t peer1_mac[6] = {0x02, 0x00, 0x00, 0x00, 0x20, 0x99};
+    static const uint8_t peer2_ip[4] = {10, 30, 0, 88};
+    static const uint8_t peer1_ip6[16] = {0xfd, 0x20, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x99};
+    multi_nif_cap_t c0, c1, c2, c3;
+    fsa_host_stack_t *st;
+    fsa_host_netif_t info;
+    fsa_host_udp_dgram_t dg;
+    int idx0, idx1, idx2, idx3, idx4, ufd;
+    int64_t now = 80000;
+
+    memset(&c0, 0, sizeof(c0)); memset(&c1, 0, sizeof(c1));
+    memset(&c2, 0, sizeof(c2)); memset(&c3, 0, sizeof(c3));
+    st = fsa_host_create(nif_cap_fn, &c0, NULL);
+    CHECK(st != NULL, "create multi-netif stack");
+
+    idx0 = fsa_host_netif_add(st, now, "eth0", ip0, mask, gw0, ip6_0, 64U, gw6_0, mac0, 1500U, nif_cap_fn, &c0);
+    idx1 = fsa_host_netif_add(st, now, "eth1", ip1, mask, zero4, ip6_1, 64U, NULL, mac1, 1500U, nif_cap_fn, &c1);
+    idx2 = fsa_host_netif_add(st, now, "eth2", ip2, mask, zero4, ip6_2, 64U, NULL, mac2, 1500U, nif_cap_fn, &c2);
+    idx3 = fsa_host_netif_add(st, now, "eth3", ip3, mask, zero4, NULL, 0U, NULL, mac3, 1500U, nif_cap_fn, &c3);
+    idx4 = fsa_host_netif_add(st, now, "eth4", ip3, mask, zero4, NULL, 0U, NULL, mac3, 1500U, nif_cap_fn, &c3);
+    CHECK(idx0 == 0 && idx1 == 1 && idx2 == 2 && idx3 == 3 && idx4 < 0, "netif_add up to 4 max");
+    CHECK(fsa_host_netif_count(st) == 4, "netif_count == 4");
+    CHECK(fsa_host_netif_get(st, 1, &info) == 0 && strcmp(info.name, "eth1") == 0 && info.prefix_len4 == 24U, "netif_get eth1");
+
+    /* UDPv4 to 10.20.0.99 routes out eth1 (ARP request goes to eth1 with eth1 src MAC) */
+    ufd = fsa_host_udp_open(st);
+    CHECK(ufd >= 0 && fsa_host_udp_bind(st, now, ufd, NULL, 7400U) == FSA_OK, "udp bind multi-netif");
+    CHECK(fsa_host_udp_sendto(st, now + 2, ufd, ip0, peer1_ip, 7401U, (const uint8_t *)"NIF1", 4U) == FSA_OK, "send to eth1 subnet");
+    CHECK(c1.count == 1 && c0.count == 0 && c2.count == 0 && memcmp(c1.last_frame + 6, mac1, 6U) == 0,
+          "ARP for 10.20.0.99 dispatched solely on eth1 w/ eth1 src MAC");
+
+    /* Feed ARP reply + UDP reply on eth1 via fsa_host_netif_input -> per-IF rx_frames & UDP delivery */
+    {
+        uint8_t arp_rep[60], udp_pkt[32], f[80];
+        uint16_t flen;
+        memset(arp_rep, 0, sizeof(arp_rep));
+        memcpy(arp_rep, mac1, 6U); memcpy(arp_rep + 6, peer1_mac, 6U);
+        arp_rep[12] = 0x08U; arp_rep[13] = 0x06U;
+        arp_rep[15] = 1U; arp_rep[16] = 0x08U; arp_rep[18] = 6U; arp_rep[19] = 4U; arp_rep[21] = 2U;
+        memcpy(arp_rep + 22, peer1_mac, 6U); memcpy(arp_rep + 28, peer1_ip, 4U);
+        memcpy(arp_rep + 32, mac1, 6U); memcpy(arp_rep + 38, ip0, 4U);
+        CHECK(fsa_host_netif_input(st, 1, now + 5, arp_rep, 60U) == FSA_OK, "arp reply rx on eth1");
+        CHECK(c1.count == 2 && memcmp(c1.last_frame + 6, mac1, 6U) == 0, "queued UDPv4 flushed out eth1");
+
+        memset(udp_pkt, 0, sizeof(udp_pkt));
+        udp_pkt[0] = (uint8_t)(7401U >> 8); udp_pkt[1] = (uint8_t)(7401U & 0xFFU);
+        udp_pkt[2] = (uint8_t)(7400U >> 8); udp_pkt[3] = (uint8_t)(7400U & 0xFFU);
+        udp_pkt[5] = 16U; memcpy(udp_pkt + 8, "ETH1_RX!", 8U);
+        flen = build_eth_ip4_frame(f, mac1, peer1_mac, peer1_ip, ip0, 17U, udp_pkt, 16U);
+        CHECK(fsa_host_netif_input(st, 1, now + 10, f, flen) == FSA_OK, "udp reply rx on eth1");
+        CHECK(fsa_host_udp_recv(st, ufd, &dg, 0U) == 8 && memcmp(dg.data, "ETH1_RX!", 8U) == 0, "delivered from eth1");
+    }
+
+    /* UDPv4 to 10.30.0.88 -> eth2; UDPv6 to fd20::99 -> eth1 */
+    CHECK(fsa_host_udp_sendto(st, now + 12, ufd, ip0, peer2_ip, 7402U, (const uint8_t *)"NIF2", 4U) == FSA_OK, "send to eth2 subnet");
+    CHECK(c2.count == 1 && c0.count == 0, "eth2 subnet dispatched on eth2");
+
+    CHECK(fsa_host_udp6_sendto(st, now + 14, ufd, ip6_0, peer1_ip6, 7403U, (const uint8_t *)"V6N1", 4U) == FSA_OK, "send v6 to eth1 prefix");
+    CHECK(c1.count == 3, "IPv6 fd20::99 NDP/IP dispatched on eth1");
+
+    /* Default netif switch & per-netif counters */
+    CHECK(fsa_host_netif_set_default(st, 2) == 0 && fsa_host_netif_set_default(st, 9) < 0, "set_default eth2");
+    CHECK(fsa_host_netif_get(st, 1, &info) == 0 && info.rx_frames == 2ULL && info.tx_frames == 3ULL, "eth1 rx/tx counters");
+    CHECK(fsa_host_netif_input(st, 9, now + 16, mac0, 6U) < 0, "invalid if_idx reject");
+
+    (void)fsa_host_udp_close(st, now + 20, ufd);
+    fsa_host_destroy(st, now + 25);
+    return 0;
+}
+
 int main(void) {
     struct {
         const char *name;
@@ -4517,6 +4908,9 @@ int main(void) {
         {"sntp_rfc4330_v4_v6_sync_kod_reject_and_timeout", test_sntp_rfc4330_v4_v6_sync_kod_reject_and_timeout},
         {"vlan_8021q_tagging_and_filtering_v4_v6", test_vlan_8021q_tagging_and_filtering_v4_v6},
         {"raw_ipv4_ipv6_sockets_icmp_and_custom_proto", test_raw_ipv4_ipv6_sockets_icmp_and_custom_proto},
+        {"posix_poll_select_nonblock_shutdown_names", test_posix_poll_select_nonblock_shutdown_names},
+        {"builtin_loopback_v4_v6", test_builtin_loopback_v4_v6},
+        {"multi_netif_routing_and_dispatch", test_multi_netif_routing_and_dispatch},
 #if !FSA_HOST_NO_SYS
         {"posix_multithreaded_actor", test_posix_multithreaded_actor},
 #endif

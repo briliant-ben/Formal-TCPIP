@@ -83,6 +83,20 @@ struct fsa_host_stack {
     uint16_t raw6_open_cnt;
     fsa_host_stats_t stats;
 
+    int loopback_enabled;
+    int lo_arp_seeded;
+    uint8_t lo_arp_ip[4];
+    int lo_ndp_seeded;
+    uint8_t lo_ndp_ip[16];
+    int lo_draining;
+    fsa_host_frame_item_t lo_q[FSA_HOST_LO_QUEUE_CAP];
+    uint16_t lo_head;
+    uint16_t lo_count;
+    uint64_t loopback_frames;
+
+    fsa_host_netif_t netifs[FSA_HOST_MAX_NETIFS];
+    int default_netif;
+
     int actor_running;
     int actor_stop_req;
     int64_t last_now_ms;
@@ -503,6 +517,333 @@ static void on_stack_output(void *raw_ctx, int out_id, uint16_t src_slot,
     }
 }
 
+static int hr_is_zero_4(const uint8_t ip[4]) {
+    return (ip[0] | ip[1] | ip[2] | ip[3]) == 0U;
+}
+
+static int hr_is_zero_6(const uint8_t mac[6]) {
+    return (mac[0] | mac[1] | mac[2] | mac[3] | mac[4] | mac[5]) == 0U;
+}
+
+static int hr_is_loopback_ip4(const uint8_t ip[4]) {
+    return ip && ip[0] == 127U;
+}
+
+static uint8_t hr_prefix_len_from_mask4(const uint8_t mask[4]) {
+    uint32_t m = ((uint32_t)mask[0] << 24) | ((uint32_t)mask[1] << 16) |
+                 ((uint32_t)mask[2] << 8) | (uint32_t)mask[3];
+    uint8_t plen = 0U;
+    while (plen < 32U && ((m & UINT32_C(0x80000000)) != 0U)) {
+        plen++;
+        m <<= 1;
+    }
+    return plen;
+}
+
+static int hr_ip4_prefix_match(const uint8_t a[4], const uint8_t b[4], const uint8_t mask[4]) {
+    int i;
+    for (i = 0; i < 4; i++) {
+        if ((a[i] & mask[i]) != (b[i] & mask[i])) return 0;
+    }
+    return 1;
+}
+
+#if TCPIP_STACK_ENABLE_IPV6_ICMPV6
+static int hr_is_zero_16(const uint8_t ip[16]) {
+    uint8_t acc = 0U;
+    int i;
+    for (i = 0; i < 16; i++) acc |= ip[i];
+    return acc == 0U;
+}
+
+static int hr_is_loopback_ip6(const uint8_t ip[16]) {
+    int i;
+    if (!ip || ip[15] != 1U) return 0;
+    for (i = 0; i < 15; i++) {
+        if (ip[i] != 0U) return 0;
+    }
+    return 1;
+}
+
+static int hr_ip6_prefix_match(const uint8_t a[16], const uint8_t b[16], uint8_t plen) {
+    uint8_t full = (uint8_t)(plen / 8U);
+    uint8_t rem = (uint8_t)(plen % 8U);
+    if (plen == 0U || plen > 128U) return 0;
+    if (full > 0U && memcmp(a, b, full) != 0) return 0;
+    if (rem > 0U) {
+        uint8_t mask = (uint8_t)(0xFFU << (8U - rem));
+        if ((a[full] & mask) != (b[full] & mask)) return 0;
+    }
+    return 1;
+}
+#endif
+
+static int lo_resolve_ip4_locked(fsa_host_stack_t *st, const uint8_t ip_in[4], uint8_t ip_out[4]) {
+    uint8_t local_ip[4];
+    if (!ip_in || !hr_is_loopback_ip4(ip_in)) {
+        if (ip_in) memcpy(ip_out, ip_in, 4U);
+        else memset(ip_out, 0, 4U);
+        return 0;
+    }
+    memset(local_ip, 0, sizeof(local_ip));
+    (void)tcpip_stack_get_eth_ipv4_icmp_var_bytes(&st->sys, 0, FSA_ETH_IP_BVAR_LOCAL_IP, local_ip, 4U);
+    if (!hr_is_zero_4(local_ip)) {
+        memcpy(ip_out, local_ip, 4U);
+    } else {
+        ip_out[0] = 127U; ip_out[1] = 0U; ip_out[2] = 0U; ip_out[3] = 1U;
+    }
+    return 1;
+}
+
+static void lo_ensure_neigh4_locked(fsa_host_stack_t *st, int64_t now_ms, const uint8_t target_ip[4]) {
+    uint8_t local_mac[6];
+    uint8_t f[48];
+    uint16_t off = 12U;
+    uint16_t arp_b;
+    if (!target_ip || hr_is_zero_4(target_ip)) return;
+    if (st->lo_arp_seeded && memcmp(st->lo_arp_ip, target_ip, 4U) == 0) return;
+    memset(local_mac, 0, sizeof(local_mac));
+    (void)tcpip_stack_get_eth_ipv4_icmp_var_bytes(&st->sys, 0, FSA_ETH_IP_BVAR_LOCAL_MAC, local_mac, 6U);
+    if (hr_is_zero_6(local_mac)) {
+        local_mac[0] = 2U; local_mac[5] = 1U;
+    }
+    memset(f, 0, sizeof(f));
+    memcpy(f + 0, local_mac, 6U);
+    memcpy(f + 6, local_mac, 6U);
+    if (st->vlan_tci != 0U) {
+        f[off++] = 0x81U; f[off++] = 0x00U;
+        f[off++] = (uint8_t)(st->vlan_tci >> 8);
+        f[off++] = (uint8_t)(st->vlan_tci & 0xFFU);
+    }
+    f[off++] = 0x08U; f[off++] = 0x06U;
+    arp_b = off;
+    f[arp_b + 0] = 0U; f[arp_b + 1] = 1U;
+    f[arp_b + 2] = 0x08U; f[arp_b + 3] = 0x00U;
+    f[arp_b + 4] = 6U; f[arp_b + 5] = 4U;
+    f[arp_b + 6] = 0U; f[arp_b + 7] = 2U; /* ARP Reply */
+    memcpy(f + arp_b + 8, local_mac, 6U);
+    memcpy(f + arp_b + 14, target_ip, 4U);
+    memcpy(f + arp_b + 18, local_mac, 6U);
+    memcpy(f + arp_b + 24, target_ip, 4U);
+    (void)tcpip_stack_rx_frame(&st->sys, now_ms, f, (uint16_t)(arp_b + 28U));
+    st->lo_arp_seeded = 1;
+    memcpy(st->lo_arp_ip, target_ip, 4U);
+}
+
+#if TCPIP_STACK_ENABLE_IPV6_ICMPV6
+static void lo_ensure_if6_locked(fsa_host_stack_t *st, int64_t now_ms) {
+    static const uint8_t zeros16[16] = {0};
+    uint8_t ll[16], gua[16], mac[6];
+    int64_t dad = tcpip_stack_get_ipv6_icmpv6_var_int(&st->sys, 0, FSA_IP6_SVAR_DAD_STATE);
+    memset(ll, 0, sizeof(ll));
+    memset(gua, 0, sizeof(gua));
+    (void)tcpip_stack_get_ipv6_icmpv6_var_bytes(&st->sys, 0, FSA_IP6_BVAR_LL_IP, ll, 16U);
+    (void)tcpip_stack_get_ipv6_icmpv6_var_bytes(&st->sys, 0, FSA_IP6_BVAR_GUA_IP, gua, 16U);
+    if (dad == 2 && (!hr_is_zero_16(ll) || !hr_is_zero_16(gua))) return;
+    memset(mac, 0, sizeof(mac));
+    (void)tcpip_stack_get_eth_ipv4_icmp_var_bytes(&st->sys, 0, FSA_ETH_IP_BVAR_LOCAL_MAC, mac, 6U);
+    if (hr_is_zero_6(mac)) {
+        mac[0] = 2U; mac[5] = 1U;
+    }
+    (void)tcpip_stack_init_if6(&st->sys, now_ms, zeros16, 16U, 0, zeros16, 16U, mac, 6U, 1500);
+}
+
+static int lo_resolve_ip6_locked(fsa_host_stack_t *st, int64_t now_ms, const uint8_t ip_in[16], uint8_t ip_out[16]) {
+    uint8_t ll[16], gua[16];
+    if (!ip_in || !hr_is_loopback_ip6(ip_in)) {
+        if (ip_in) memcpy(ip_out, ip_in, 16U);
+        else memset(ip_out, 0, 16U);
+        return 0;
+    }
+    lo_ensure_if6_locked(st, now_ms);
+    memset(ll, 0, sizeof(ll));
+    memset(gua, 0, sizeof(gua));
+    (void)tcpip_stack_get_ipv6_icmpv6_var_bytes(&st->sys, 0, FSA_IP6_BVAR_LL_IP, ll, 16U);
+    (void)tcpip_stack_get_ipv6_icmpv6_var_bytes(&st->sys, 0, FSA_IP6_BVAR_GUA_IP, gua, 16U);
+    if (!hr_is_zero_16(ll)) memcpy(ip_out, ll, 16U);
+    else memcpy(ip_out, gua, 16U);
+    return 1;
+}
+
+static uint16_t hr_icmp6_csum(const uint8_t src[16], const uint8_t dst[16],
+                              uint8_t nh, const uint8_t *pay, uint16_t plen) {
+    uint32_t sum = (uint32_t)nh + (uint32_t)plen;
+    uint16_t i;
+    for (i = 0U; i < 16U; i += 2U) {
+        sum += ((uint32_t)src[i] << 8) | (uint32_t)src[i + 1U];
+        sum += ((uint32_t)dst[i] << 8) | (uint32_t)dst[i + 1U];
+    }
+    for (i = 0U; i + 1U < plen; i += 2U) {
+        sum += ((uint32_t)pay[i] << 8) | (uint32_t)pay[i + 1U];
+    }
+    if ((plen & 1U) != 0U) {
+        sum += ((uint32_t)pay[plen - 1U] << 8);
+    }
+    while ((sum >> 16) != 0U) {
+        sum = (sum & 0xFFFFU) + (sum >> 16);
+    }
+    return (uint16_t)(~sum & 0xFFFFU);
+}
+
+static void lo_ensure_neigh6_locked(fsa_host_stack_t *st, int64_t now_ms, const uint8_t target_ip[16]) {
+    uint8_t local_mac[6];
+    uint8_t f[96];
+    uint16_t off = 12U;
+    uint16_t chk;
+    if (!target_ip || hr_is_zero_16(target_ip)) return;
+    if (st->lo_ndp_seeded && memcmp(st->lo_ndp_ip, target_ip, 16U) == 0) return;
+    memset(local_mac, 0, sizeof(local_mac));
+    (void)tcpip_stack_get_ipv6_icmpv6_var_bytes(&st->sys, 0, FSA_IP6_BVAR_LOCAL_MAC, local_mac, 6U);
+    if (hr_is_zero_6(local_mac)) {
+        (void)tcpip_stack_get_eth_ipv4_icmp_var_bytes(&st->sys, 0, FSA_ETH_IP_BVAR_LOCAL_MAC, local_mac, 6U);
+    }
+    if (hr_is_zero_6(local_mac)) {
+        local_mac[0] = 2U; local_mac[5] = 1U;
+    }
+    memset(f, 0, sizeof(f));
+    memcpy(f + 0, local_mac, 6U);
+    memcpy(f + 6, local_mac, 6U);
+    if (st->vlan_tci != 0U) {
+        f[off++] = 0x81U; f[off++] = 0x00U;
+        f[off++] = (uint8_t)(st->vlan_tci >> 8);
+        f[off++] = (uint8_t)(st->vlan_tci & 0xFFU);
+    }
+    f[off++] = 0x86U; f[off++] = 0xDDU;
+    f[off + 0] = 0x60U;
+    f[off + 4] = 0U; f[off + 5] = 32U;
+    f[off + 6] = 58U; f[off + 7] = 255U;
+    memcpy(f + off + 8, target_ip, 16U);
+    memcpy(f + off + 24, target_ip, 16U);
+    f[off + 40] = 136U; f[off + 41] = 0U; /* NA */
+    f[off + 44] = 0x60U; /* Solicited + Override */
+    memcpy(f + off + 48, target_ip, 16U);
+    f[off + 64] = 2U; f[off + 65] = 1U;
+    memcpy(f + off + 66, local_mac, 6U);
+    chk = hr_icmp6_csum(target_ip, target_ip, 58U, f + off + 40U, 32U);
+    f[off + 42] = (uint8_t)(chk >> 8);
+    f[off + 43] = (uint8_t)(chk & 0xFFU);
+    (void)tcpip_stack_rx_frame(&st->sys, now_ms, f, (uint16_t)(off + 72U));
+    (void)tcpip_stack_rx_frame(&st->sys, now_ms, f, (uint16_t)(off + 72U));
+    st->lo_ndp_seeded = 1;
+    memcpy(st->lo_ndp_ip, target_ip, 16U);
+}
+#endif
+
+static int is_self_loopback_frame_locked(fsa_host_stack_t *st, const uint8_t *frame, uint16_t len) {
+    uint16_t off = 12U;
+    uint16_t et;
+    uint16_t ipb;
+    if (!st || !frame || len < 34U) return 0;
+    et = (uint16_t)(((uint16_t)frame[12] << 8) | (uint16_t)frame[13]);
+    if (et == 0x8100U) {
+        if (len < 38U) return 0;
+        off = 16U;
+        et = (uint16_t)(((uint16_t)frame[16] << 8) | (uint16_t)frame[17]);
+    }
+    ipb = (uint16_t)(off + 2U);
+    if (et == 0x0800U && len >= (uint16_t)(ipb + 20U)) {
+        const uint8_t *sip = frame + ipb + 12U;
+        const uint8_t *dip = frame + ipb + 16U;
+        uint8_t local_ip[4];
+        if (memcmp(sip, dip, 4U) != 0) return 0;
+        if (hr_is_loopback_ip4(dip)) return 1;
+        memset(local_ip, 0, sizeof(local_ip));
+        (void)tcpip_stack_get_eth_ipv4_icmp_var_bytes(&st->sys, 0, FSA_ETH_IP_BVAR_LOCAL_IP, local_ip, 4U);
+        if (!hr_is_zero_4(local_ip) && memcmp(dip, local_ip, 4U) == 0) return 1;
+        return 0;
+    }
+#if TCPIP_STACK_ENABLE_IPV6_ICMPV6
+    if (et == 0x86DDU && len >= (uint16_t)(ipb + 40U)) {
+        const uint8_t *sip6 = frame + ipb + 8U;
+        const uint8_t *dip6 = frame + ipb + 24U;
+        uint8_t ll[16], gua[16], gua2[16];
+        if (memcmp(sip6, dip6, 16U) != 0) return 0;
+        if (hr_is_loopback_ip6(dip6)) return 1;
+        memset(ll, 0, sizeof(ll));
+        memset(gua, 0, sizeof(gua));
+        memset(gua2, 0, sizeof(gua2));
+        (void)tcpip_stack_get_ipv6_icmpv6_var_bytes(&st->sys, 0, FSA_IP6_BVAR_LL_IP, ll, 16U);
+        (void)tcpip_stack_get_ipv6_icmpv6_var_bytes(&st->sys, 0, FSA_IP6_BVAR_GUA_IP, gua, 16U);
+        (void)tcpip_stack_get_ipv6_icmpv6_var_bytes(&st->sys, 0, FSA_IP6_BVAR_GUA2_IP, gua2, 16U);
+        if ((!hr_is_zero_16(ll) && memcmp(dip6, ll, 16U) == 0) ||
+            (!hr_is_zero_16(gua) && memcmp(dip6, gua, 16U) == 0) ||
+            (!hr_is_zero_16(gua2) && memcmp(dip6, gua2, 16U) == 0)) {
+            return 1;
+        }
+        return 0;
+    }
+#endif
+    return 0;
+}
+
+static int select_egress_netif_locked(const fsa_host_stack_t *st, const uint8_t *frame, uint16_t len) {
+    uint16_t off = 12U;
+    uint16_t et, ipb;
+    int best = -1;
+    uint8_t best_plen = 0U;
+    int i;
+    int any_used = 0;
+    for (i = 0; i < (int)FSA_HOST_MAX_NETIFS; i++) {
+        if (st->netifs[i].used) {
+            any_used = 1;
+            break;
+        }
+    }
+    if (!any_used) return -1;
+    if (len >= 18U) {
+        et = (uint16_t)(((uint16_t)frame[12] << 8) | (uint16_t)frame[13]);
+        if (et == 0x8100U && len >= 22U) {
+            off = 16U;
+            et = (uint16_t)(((uint16_t)frame[16] << 8) | (uint16_t)frame[17]);
+        }
+        ipb = (uint16_t)(off + 2U);
+        if ((et == 0x0800U && len >= (uint16_t)(ipb + 20U)) ||
+            (et == 0x0806U && len >= (uint16_t)(ipb + 28U))) {
+            const uint8_t *t4 = (et == 0x0800U) ? (frame + ipb + 16U) : (frame + ipb + 24U);
+            for (i = 0; i < (int)FSA_HOST_MAX_NETIFS; i++) {
+                const fsa_host_netif_t *nf = &st->netifs[i];
+                if (!nf->used || hr_is_zero_4(nf->ip4)) continue;
+                if (hr_ip4_prefix_match(t4, nf->ip4, nf->mask4)) {
+                    if (best < 0 || nf->prefix_len4 > best_plen) {
+                        best = i;
+                        best_plen = nf->prefix_len4;
+                    }
+                }
+            }
+        }
+#if TCPIP_STACK_ENABLE_IPV6_ICMPV6
+        else if (et == 0x86DDU && len >= (uint16_t)(ipb + 40U)) {
+            const uint8_t *t6 = frame + ipb + 24U;
+            if (frame[ipb + 6U] == 58U && t6[0] == 0xFFU &&
+                len >= (uint16_t)(ipb + 64U) && frame[ipb + 40U] == 135U) {
+                t6 = frame + ipb + 48U; /* ICMPv6 NS target address */
+            }
+            for (i = 0; i < (int)FSA_HOST_MAX_NETIFS; i++) {
+                const fsa_host_netif_t *nf = &st->netifs[i];
+                if (!nf->used || nf->plen6 == 0U || hr_is_zero_16(nf->ip6)) continue;
+                if (hr_ip6_prefix_match(t6, nf->ip6, nf->plen6)) {
+                    if (best < 0 || nf->plen6 > best_plen) {
+                        best = i;
+                        best_plen = nf->plen6;
+                    }
+                }
+            }
+        }
+#endif
+    }
+    if (best >= 0) return best;
+    if (st->default_netif >= 0 && st->default_netif < (int)FSA_HOST_MAX_NETIFS &&
+        st->netifs[st->default_netif].used) {
+        return st->default_netif;
+    }
+    for (i = 0; i < (int)FSA_HOST_MAX_NETIFS; i++) {
+        if (st->netifs[i].used) return i;
+    }
+    return -1;
+}
+
+static int process_one_rx_locked(fsa_host_stack_t *st, int64_t now_ms, const uint8_t *frame, uint16_t len);
+
 /* Flush staged outgoing wire frames outside drain_bus and exercise frame_pool accounting. */
 static void flush_tx_locked(fsa_host_stack_t *st, int64_t now_ms) {
     while (st->tx_out_count > 0U) {
@@ -517,14 +858,48 @@ static void flush_tx_locked(fsa_host_stack_t *st, int64_t now_ms) {
         if (st->pcap) {
             (void)fsa_host_pcap_write(st->pcap, local.data, local.len, now_ms);
         }
-        st->stats.wire_tx_frames++;
-        st->stats.wire_tx_bytes += (uint64_t)local.len;
-        if (st->tx_fn) {
-            st->tx_fn(st->tx_ctx, local.data, local.len, now_ms);
+        if (st->loopback_enabled && is_self_loopback_frame_locked(st, local.data, local.len)) {
+            if (st->lo_count < FSA_HOST_LO_QUEUE_CAP) {
+                uint16_t tail = (uint16_t)((st->lo_head + st->lo_count) % FSA_HOST_LO_QUEUE_CAP);
+                st->lo_q[tail] = local;
+                st->lo_count++;
+                st->loopback_frames++;
+            }
+        } else {
+            int nif = select_egress_netif_locked(st, local.data, local.len);
+            fsa_host_wire_tx_fn out_fn = st->tx_fn;
+            void *out_ctx = st->tx_ctx;
+            st->stats.wire_tx_frames++;
+            st->stats.wire_tx_bytes += (uint64_t)local.len;
+            if (nif >= 0) {
+                if (nif != 0 && local.len >= 12U && !hr_is_zero_6(st->netifs[nif].mac)) {
+                    memcpy(local.data + 6, st->netifs[nif].mac, 6U);
+                }
+                st->netifs[nif].tx_frames++;
+                if (st->netifs[nif].tx_fn) {
+                    out_fn = st->netifs[nif].tx_fn;
+                    out_ctx = st->netifs[nif].tx_ctx;
+                }
+            }
+            if (out_fn) {
+                out_fn(out_ctx, local.data, local.len, now_ms);
+            }
         }
         if (pool_ok && tcpip_stack_pool_free(&st->sys, now_ms) == FSA_OK) {
             st->stats.pool_free_ops++;
         }
+    }
+    if (!st->lo_draining && st->lo_count > 0U) {
+        int guard = 0;
+        st->lo_draining = 1;
+        while (st->lo_count > 0U && guard < 64) {
+            fsa_host_frame_item_t lo = st->lo_q[st->lo_head];
+            st->lo_head = (uint16_t)((st->lo_head + 1U) % FSA_HOST_LO_QUEUE_CAP);
+            st->lo_count--;
+            (void)process_one_rx_locked(st, now_ms, lo.data, lo.len);
+            guard++;
+        }
+        st->lo_draining = 0;
     }
 }
 
@@ -626,6 +1001,7 @@ fsa_host_stack_t *fsa_host_create(fsa_host_wire_tx_fn tx_fn, void *tx_ctx, fsa_h
     st->tx_fn = tx_fn;
     st->tx_ctx = tx_ctx;
     st->pcap = pcap;
+    st->loopback_enabled = 1;
     if (tcpip_stack_init(&st->sys, on_stack_output, st) != FSA_OK) {
         free(st);
         return NULL;
@@ -832,7 +1208,266 @@ int fsa_host_init_if(fsa_host_stack_t *st, int64_t now_ms,
     host_lock(st);
     now_ms = resolve_now_ms(st, now_ms);
     rc = tcpip_stack_init_if(&st->sys, now_ms, ip, 4U, mask, 4U, gw, 4U, mac, 6U, (int64_t)mtu);
+    if (rc == FSA_OK) {
+        fsa_host_netif_t *nf = &st->netifs[0];
+        nf->used = 1;
+        (void)snprintf(nf->name, sizeof(nf->name), "eth0");
+        memcpy(nf->ip4, ip, 4U);
+        memcpy(nf->mask4, mask, 4U);
+        memcpy(nf->gw4, gw, 4U);
+        nf->prefix_len4 = hr_prefix_len_from_mask4(mask);
+        memcpy(nf->mac, mac, 6U);
+        nf->mtu = mtu;
+        nf->tx_fn = st->tx_fn;
+        nf->tx_ctx = st->tx_ctx;
+        st->lo_arp_seeded = 0;
+    }
     flush_tx_locked(st, now_ms);
+    host_unlock(st);
+    return rc;
+}
+
+int fsa_host_is_actor_running(fsa_host_stack_t *st) {
+    int running;
+    if (!st) return 0;
+    host_lock(st);
+    running = st->actor_running;
+    host_unlock(st);
+    return running;
+}
+
+int fsa_host_wait_event(fsa_host_stack_t *st, uint32_t timeout_ms) {
+    if (!st) return -1;
+#if !FSA_HOST_NO_SYS && !defined(FSA_HOST_FREERTOS)
+    host_lock(st);
+    if (timeout_ms > 0U && st->actor_running) {
+        struct timespec dl;
+        (void)clock_gettime(CLOCK_REALTIME, &dl);
+        dl.tv_sec += (time_t)(timeout_ms / 1000U);
+        dl.tv_nsec += (long)(timeout_ms % 1000U) * 1000000L;
+        if (dl.tv_nsec >= 1000000000L) {
+            dl.tv_sec += 1;
+            dl.tv_nsec -= 1000000000L;
+        }
+        (void)pthread_cond_timedwait(&st->app_cv, &st->lock, &dl);
+    }
+    host_unlock(st);
+    return 0;
+#else
+    (void)timeout_ms;
+    return 0;
+#endif
+}
+
+int fsa_host_tcp_poll_events(fsa_host_stack_t *st, int slot, int listening) {
+    int ev = 0;
+    if (!st || slot < 0 || slot >= TCPIP_STACK_CAP_TCP_CONNECTION) return 0;
+    host_lock(st);
+    {
+        const fsa_host_tcp_slot_t *ts = &st->tcp_slots[slot];
+        if (listening) {
+            if (ts->accept_count > 0U) ev |= 0x01;
+        } else {
+            if (ts->rx_len > 0U || ts->peer_eof || ts->closed) ev |= 0x01;
+            if (ts->connected && !ts->closed) {
+                uint32_t snd_cap = (uint32_t)fsa_tcp_bvar_cap(FSA_TCP_BVAR_SND_BUF);
+                uint16_t cur_blen = st->sys.m_tcp_connection[slot].blen[FSA_TCP_BVAR_SND_BUF];
+                if ((uint32_t)cur_blen < snd_cap) ev |= 0x04;
+            }
+            if (ts->peer_eof || ts->closed) ev |= 0x10;
+        }
+    }
+    host_unlock(st);
+    return ev;
+}
+
+int fsa_host_udp_poll_events(fsa_host_stack_t *st, int slot) {
+    int ev = 0;
+    if (!st || slot < 0 || slot >= TCPIP_STACK_CAP_UDP_ENDPOINT) return 0;
+    host_lock(st);
+    if (st->udp_slots[slot].reserved) {
+        if (st->udp_slots[slot].count > 0U) ev |= 0x01;
+        ev |= 0x04;
+    }
+    host_unlock(st);
+    return ev;
+}
+
+int fsa_host_raw_poll_events(fsa_host_stack_t *st, int handle) {
+    int ev = 0;
+    if (!st || handle < 0 || handle >= (int)FSA_HOST_RAW_CAP) return 0;
+    host_lock(st);
+    if (st->raw_slots[handle].used) {
+        if (st->raw_slots[handle].count > 0U) ev |= 0x01;
+        ev |= 0x04;
+    }
+    host_unlock(st);
+    return ev;
+}
+
+int fsa_host_set_loopback(fsa_host_stack_t *st, int enabled) {
+    if (!st) return -1;
+    host_lock(st);
+    st->loopback_enabled = enabled ? 1 : 0;
+    host_unlock(st);
+    return 0;
+}
+
+uint64_t fsa_host_get_loopback_frames(fsa_host_stack_t *st) {
+    uint64_t cnt;
+    if (!st) return 0ULL;
+    host_lock(st);
+    cnt = st->loopback_frames;
+    host_unlock(st);
+    return cnt;
+}
+
+int fsa_host_netif_add(fsa_host_stack_t *st, int64_t now_ms, const char *name,
+                       const uint8_t ip4[4], const uint8_t mask4[4], const uint8_t gw4[4],
+                       const uint8_t ip6[16], uint8_t plen6, const uint8_t gw6[16],
+                       const uint8_t mac[6], uint16_t mtu,
+                       fsa_host_wire_tx_fn tx_fn, void *tx_ctx) {
+    static const uint8_t zero4[4] = {0, 0, 0, 0};
+    int idx = -1;
+    int i;
+    if (!st || !mac || mtu < 256U) return -1;
+    host_lock(st);
+    now_ms = resolve_now_ms(st, now_ms);
+    for (i = 0; i < (int)FSA_HOST_MAX_NETIFS; i++) {
+        if (!st->netifs[i].used) {
+            idx = i;
+            break;
+        }
+    }
+    if (idx < 0) {
+        host_unlock(st);
+        return -1;
+    }
+    {
+        fsa_host_netif_t *nf = &st->netifs[idx];
+        memset(nf, 0, sizeof(*nf));
+        nf->used = 1;
+        (void)snprintf(nf->name, sizeof(nf->name), "%s", (name && name[0]) ? name : "netif");
+        if (ip4) memcpy(nf->ip4, ip4, 4U);
+        if (mask4) {
+            memcpy(nf->mask4, mask4, 4U);
+            nf->prefix_len4 = hr_prefix_len_from_mask4(mask4);
+        }
+        if (gw4) memcpy(nf->gw4, gw4, 4U);
+        if (ip6) memcpy(nf->ip6, ip6, 16U);
+        nf->plen6 = plen6;
+        if (gw6) memcpy(nf->gw6, gw6, 16U);
+        memcpy(nf->mac, mac, 6U);
+        nf->mtu = mtu;
+        nf->tx_fn = tx_fn ? tx_fn : st->tx_fn;
+        nf->tx_ctx = tx_fn ? tx_ctx : st->tx_ctx;
+
+        if (idx == 0) {
+            const uint8_t def_mask[4] = {255, 255, 255, 0};
+            (void)tcpip_stack_init_if(&st->sys, now_ms,
+                                      ip4 ? ip4 : zero4, 4U,
+                                      mask4 ? mask4 : def_mask, 4U,
+                                      gw4 ? gw4 : zero4, 4U,
+                                      mac, 6U, (int64_t)mtu);
+#if TCPIP_STACK_ENABLE_IPV6_ICMPV6
+            if (ip6 && !hr_is_zero_16(ip6)) {
+                static const uint8_t z16[16] = {0};
+                (void)tcpip_stack_init_if6(&st->sys, now_ms, ip6, 16U, (int64_t)plen6,
+                                           gw6 ? gw6 : z16, 16U, mac, 6U, (int64_t)mtu);
+            }
+#endif
+        } else {
+            if (ip4 && mask4 && !hr_is_zero_4(ip4)) {
+                uint8_t net4[4];
+                for (i = 0; i < 4; i++) net4[i] = (uint8_t)(ip4[i] & mask4[i]);
+                (void)tcpip_stack_add_route(&st->sys, now_ms, net4, 4U, mask4, 4U,
+                                            zero4, 4U, (int64_t)nf->prefix_len4);
+            }
+#if TCPIP_STACK_ENABLE_IPV6_ICMPV6
+            if (ip6 && plen6 > 0U && !hr_is_zero_16(ip6)) {
+                static const uint8_t z16[16] = {0};
+                uint8_t net6[16];
+                uint8_t full = (uint8_t)(plen6 / 8U);
+                uint8_t rem = (uint8_t)(plen6 % 8U);
+                memset(net6, 0, sizeof(net6));
+                if (full > 0U && full <= 16U) memcpy(net6, ip6, full);
+                if (rem > 0U && full < 16U) {
+                    net6[full] = (uint8_t)(ip6[full] & (uint8_t)(0xFFU << (8U - rem)));
+                }
+                (void)tcpip_stack_add_route6(&st->sys, now_ms, net6, 16U, (int64_t)plen6, z16, 16U);
+            }
+#endif
+        }
+    }
+    flush_tx_locked(st, now_ms);
+    host_unlock(st);
+    return idx;
+}
+
+int fsa_host_netif_set_default(fsa_host_stack_t *st, int if_idx) {
+    if (!st || if_idx < 0 || if_idx >= (int)FSA_HOST_MAX_NETIFS) return -1;
+    host_lock(st);
+    if (!st->netifs[if_idx].used) {
+        host_unlock(st);
+        return -1;
+    }
+    st->default_netif = if_idx;
+    host_unlock(st);
+    return 0;
+}
+
+int fsa_host_netif_count(fsa_host_stack_t *st) {
+    int cnt = 0;
+    int i;
+    if (!st) return 0;
+    host_lock(st);
+    for (i = 0; i < (int)FSA_HOST_MAX_NETIFS; i++) {
+        if (st->netifs[i].used) cnt++;
+    }
+    host_unlock(st);
+    return cnt;
+}
+
+int fsa_host_netif_get(fsa_host_stack_t *st, int if_idx, fsa_host_netif_t *out) {
+    if (!st || if_idx < 0 || if_idx >= (int)FSA_HOST_MAX_NETIFS || !out) return -1;
+    host_lock(st);
+    if (!st->netifs[if_idx].used) {
+        host_unlock(st);
+        return -1;
+    }
+    *out = st->netifs[if_idx];
+    host_unlock(st);
+    return 0;
+}
+
+int fsa_host_netif_input(fsa_host_stack_t *st, int if_idx, int64_t now_ms,
+                         const uint8_t *frame, uint16_t len) {
+    int rc = 0;
+    if (!st || if_idx < 0 || if_idx >= (int)FSA_HOST_MAX_NETIFS ||
+        !frame || len == 0U || len > FSA_HOST_MAX_FRAME_LEN) {
+        return -1;
+    }
+    host_lock(st);
+    if (!st->netifs[if_idx].used) {
+        host_unlock(st);
+        return -1;
+    }
+    now_ms = resolve_now_ms(st, now_ms);
+    st->netifs[if_idx].rx_frames++;
+    if (st->actor_running) {
+        if (st->rx_in_count < FSA_HOST_RX_MBOX_CAP) {
+            uint16_t tail = (uint16_t)((st->rx_in_head + st->rx_in_count) % FSA_HOST_RX_MBOX_CAP);
+            st->rx_in_q[tail].len = len;
+            st->rx_in_q[tail].ts_ms = now_ms;
+            memcpy(st->rx_in_q[tail].data, frame, len);
+            st->rx_in_count++;
+            host_notify_actor(st);
+        } else {
+            rc = -1;
+        }
+    } else {
+        rc = process_one_rx_locked(st, now_ms, frame, len);
+    }
     host_unlock(st);
     return rc;
 }
@@ -1122,6 +1757,23 @@ int fsa_host_init_if6(fsa_host_stack_t *st, int64_t now_ms,
     rc = tcpip_stack_init_if6(&st->sys, now_ms,
                               ip6 ? ip6 : zeros16, 16U, (int64_t)plen,
                               gw6 ? gw6 : zeros16, 16U, mac, 6U, (int64_t)mtu);
+#if TCPIP_STACK_ENABLE_IPV6_ICMPV6
+    if (rc == FSA_OK) {
+        fsa_host_netif_t *nf = &st->netifs[0];
+        if (!nf->used) {
+            nf->used = 1;
+            (void)snprintf(nf->name, sizeof(nf->name), "eth0");
+            nf->tx_fn = st->tx_fn;
+            nf->tx_ctx = st->tx_ctx;
+        }
+        memcpy(nf->ip6, ip6 ? ip6 : zeros16, 16U);
+        nf->plen6 = plen;
+        memcpy(nf->gw6, gw6 ? gw6 : zeros16, 16U);
+        if (hr_is_zero_6(nf->mac)) memcpy(nf->mac, mac, 6U);
+        if (nf->mtu == 0U) nf->mtu = mtu;
+        st->lo_ndp_seeded = 0;
+    }
+#endif
     flush_tx_locked(st, now_ms);
     host_unlock(st);
     return rc;
@@ -1177,11 +1829,28 @@ int fsa_host_set_dns6(fsa_host_stack_t *st, int64_t now_ms, const uint8_t dns_ip
 int fsa_host_tx_ip(fsa_host_stack_t *st, int64_t now_ms,
                    const uint8_t src_ip[4], const uint8_t dst_ip[4],
                    uint8_t proto, const uint8_t *payload, uint16_t len) {
-    int rc;
+    uint8_t s4[4], d4[4], local4[4];
+    int rc, is_lo = 0;
     if (!st || !src_ip || !dst_ip || (!payload && len > 0U)) return -1;
     host_lock(st);
     now_ms = resolve_now_ms(st, now_ms);
-    rc = tcpip_stack_tx_ip(&st->sys, now_ms, src_ip, 4U, dst_ip, 4U, (int64_t)proto, payload, len);
+    if (st->loopback_enabled) {
+        is_lo = lo_resolve_ip4_locked(st, dst_ip, d4);
+        if (hr_is_zero_4(src_ip) && is_lo) {
+            memcpy(s4, d4, 4U);
+        } else {
+            (void)lo_resolve_ip4_locked(st, src_ip, s4);
+        }
+        memset(local4, 0, sizeof(local4));
+        (void)tcpip_stack_get_eth_ipv4_icmp_var_bytes(&st->sys, 0, FSA_ETH_IP_BVAR_LOCAL_IP, local4, 4U);
+        if (is_lo || (!hr_is_zero_4(local4) && memcmp(d4, local4, 4U) == 0)) {
+            lo_ensure_neigh4_locked(st, now_ms, d4);
+        }
+    } else {
+        memcpy(s4, src_ip, 4U);
+        memcpy(d4, dst_ip, 4U);
+    }
+    rc = tcpip_stack_tx_ip(&st->sys, now_ms, s4, 4U, d4, 4U, (int64_t)proto, payload, len);
     flush_tx_locked(st, now_ms);
     host_unlock(st);
     return rc;
@@ -1191,12 +1860,39 @@ int fsa_host_tx_ip6(fsa_host_stack_t *st, int64_t now_ms,
                     const uint8_t src_ip[16], const uint8_t dst_ip[16],
                     uint8_t proto, const uint8_t *payload, uint16_t len) {
     static const uint8_t zeros16[16] = {0};
+    uint8_t s6[16], d6[16];
     int rc;
     if (!st || !dst_ip || (!payload && len > 0U)) return -1;
     host_lock(st);
     now_ms = resolve_now_ms(st, now_ms);
+#if TCPIP_STACK_ENABLE_IPV6_ICMPV6
+    if (st->loopback_enabled) {
+        int is_lo = lo_resolve_ip6_locked(st, now_ms, dst_ip, d6);
+        if (src_ip) {
+            (void)lo_resolve_ip6_locked(st, now_ms, src_ip, s6);
+        } else {
+            memcpy(s6, is_lo ? d6 : zeros16, 16U);
+        }
+        {
+            uint8_t ll[16], gua[16];
+            memset(ll, 0, sizeof(ll));
+            memset(gua, 0, sizeof(gua));
+            (void)tcpip_stack_get_ipv6_icmpv6_var_bytes(&st->sys, 0, FSA_IP6_BVAR_LL_IP, ll, 16U);
+            (void)tcpip_stack_get_ipv6_icmpv6_var_bytes(&st->sys, 0, FSA_IP6_BVAR_GUA_IP, gua, 16U);
+            if (is_lo ||
+                (!hr_is_zero_16(ll) && memcmp(d6, ll, 16U) == 0) ||
+                (!hr_is_zero_16(gua) && memcmp(d6, gua, 16U) == 0)) {
+                lo_ensure_neigh6_locked(st, now_ms, d6);
+            }
+        }
+    } else
+#endif
+    {
+        memcpy(s6, src_ip ? src_ip : zeros16, 16U);
+        memcpy(d6, dst_ip, 16U);
+    }
     rc = tcpip_stack_tx_ip6(&st->sys, now_ms,
-                            src_ip ? src_ip : zeros16, 16U, dst_ip, 16U,
+                            s6, 16U, d6, 16U,
                             (int64_t)proto, payload, len);
     flush_tx_locked(st, now_ms);
     host_unlock(st);
@@ -1225,11 +1921,26 @@ int fsa_host_udp_open(fsa_host_stack_t *st) {
 static int udp_bind_len(fsa_host_stack_t *st, int64_t now_ms, int slot,
                         const uint8_t *ip, uint16_t ip_len, uint16_t local_port) {
     static const uint8_t zero4[4] = {0, 0, 0, 0};
+    uint8_t resolved[16];
+    const uint8_t *use_ip = ip ? ip : zero4;
+    uint16_t use_len = ip ? ip_len : 0U;
     int rc;
     if (!st || slot < 0 || slot >= TCPIP_STACK_CAP_UDP_ENDPOINT) return -1;
     host_lock(st);
     now_ms = resolve_now_ms(st, now_ms);
-    rc = tcpip_stack_udp_bind(&st->sys, now_ms, slot, ip ? ip : zero4, ip ? ip_len : 0U, (int64_t)local_port);
+    if (st->loopback_enabled && ip) {
+        if (ip_len == 4U && hr_is_loopback_ip4(ip)) {
+            (void)lo_resolve_ip4_locked(st, ip, resolved);
+            use_ip = resolved;
+        }
+#if TCPIP_STACK_ENABLE_IPV6_ICMPV6
+        else if (ip_len == 16U && hr_is_loopback_ip6(ip)) {
+            (void)lo_resolve_ip6_locked(st, now_ms, ip, resolved);
+            use_ip = resolved;
+        }
+#endif
+    }
+    rc = tcpip_stack_udp_bind(&st->sys, now_ms, slot, use_ip, use_len, (int64_t)local_port);
     flush_tx_locked(st, now_ms);
     host_unlock(st);
     return rc;
@@ -1247,11 +1958,27 @@ int fsa_host_udp6_bind(fsa_host_stack_t *st, int64_t now_ms, int slot,
 
 static int udp_connect_len(fsa_host_stack_t *st, int64_t now_ms, int slot,
                            const uint8_t *remote_ip, uint16_t ip_len, uint16_t remote_port) {
+    uint8_t resolved[16];
+    const uint8_t *use_ip = remote_ip;
     int rc;
     if (!st || slot < 0 || slot >= TCPIP_STACK_CAP_UDP_ENDPOINT || !remote_ip) return -1;
     host_lock(st);
     now_ms = resolve_now_ms(st, now_ms);
-    rc = tcpip_stack_udp_connect(&st->sys, now_ms, slot, remote_ip, ip_len, (int64_t)remote_port);
+    if (st->loopback_enabled) {
+        if (ip_len == 4U && hr_is_loopback_ip4(remote_ip)) {
+            (void)lo_resolve_ip4_locked(st, remote_ip, resolved);
+            lo_ensure_neigh4_locked(st, now_ms, resolved);
+            use_ip = resolved;
+        }
+#if TCPIP_STACK_ENABLE_IPV6_ICMPV6
+        else if (ip_len == 16U && hr_is_loopback_ip6(remote_ip)) {
+            (void)lo_resolve_ip6_locked(st, now_ms, remote_ip, resolved);
+            lo_ensure_neigh6_locked(st, now_ms, resolved);
+            use_ip = resolved;
+        }
+#endif
+    }
+    rc = tcpip_stack_udp_connect(&st->sys, now_ms, slot, use_ip, ip_len, (int64_t)remote_port);
     flush_tx_locked(st, now_ms);
     host_unlock(st);
     return rc;
@@ -1270,11 +1997,46 @@ int fsa_host_udp6_connect(fsa_host_stack_t *st, int64_t now_ms, int slot,
 static int udp_sendto_len(fsa_host_stack_t *st, int64_t now_ms, int slot,
                           const uint8_t *src_ip, const uint8_t *dst_ip, uint16_t ip_len,
                           uint16_t dst_port, const uint8_t *data, uint16_t len) {
+    uint8_t s_res[16], d_res[16];
+    const uint8_t *use_src = src_ip, *use_dst = dst_ip;
     int rc;
     if (!st || slot < 0 || slot >= TCPIP_STACK_CAP_UDP_ENDPOINT || !src_ip || !dst_ip) return -1;
     host_lock(st);
     now_ms = resolve_now_ms(st, now_ms);
-    rc = tcpip_stack_udp_sendto(&st->sys, now_ms, slot, src_ip, ip_len, dst_ip, ip_len,
+    if (st->loopback_enabled) {
+        if (ip_len == 4U) {
+            uint8_t local4[4];
+            int is_lo = lo_resolve_ip4_locked(st, dst_ip, d_res);
+            use_dst = d_res;
+            if (hr_is_zero_4(src_ip) && is_lo) memcpy(s_res, d_res, 4U);
+            else (void)lo_resolve_ip4_locked(st, src_ip, s_res);
+            use_src = s_res;
+            memset(local4, 0, sizeof(local4));
+            (void)tcpip_stack_get_eth_ipv4_icmp_var_bytes(&st->sys, 0, FSA_ETH_IP_BVAR_LOCAL_IP, local4, 4U);
+            if (is_lo || (!hr_is_zero_4(local4) && memcmp(d_res, local4, 4U) == 0)) {
+                lo_ensure_neigh4_locked(st, now_ms, d_res);
+            }
+        }
+#if TCPIP_STACK_ENABLE_IPV6_ICMPV6
+        else if (ip_len == 16U) {
+            uint8_t ll[16], gua[16];
+            int is_lo = lo_resolve_ip6_locked(st, now_ms, dst_ip, d_res);
+            use_dst = d_res;
+            if (hr_is_zero_16(src_ip) && is_lo) memcpy(s_res, d_res, 16U);
+            else (void)lo_resolve_ip6_locked(st, now_ms, src_ip, s_res);
+            use_src = s_res;
+            memset(ll, 0, sizeof(ll));
+            memset(gua, 0, sizeof(gua));
+            (void)tcpip_stack_get_ipv6_icmpv6_var_bytes(&st->sys, 0, FSA_IP6_BVAR_LL_IP, ll, 16U);
+            (void)tcpip_stack_get_ipv6_icmpv6_var_bytes(&st->sys, 0, FSA_IP6_BVAR_GUA_IP, gua, 16U);
+            if (is_lo || (!hr_is_zero_16(ll) && memcmp(d_res, ll, 16U) == 0) ||
+                (!hr_is_zero_16(gua) && memcmp(d_res, gua, 16U) == 0)) {
+                lo_ensure_neigh6_locked(st, now_ms, d_res);
+            }
+        }
+#endif
+    }
+    rc = tcpip_stack_udp_sendto(&st->sys, now_ms, slot, use_src, ip_len, use_dst, ip_len,
                                 (int64_t)dst_port, data, len);
     flush_tx_locked(st, now_ms);
     host_unlock(st);
@@ -1295,11 +2057,25 @@ int fsa_host_udp6_sendto(fsa_host_stack_t *st, int64_t now_ms, int slot,
 
 static int udp_send_len(fsa_host_stack_t *st, int64_t now_ms, int slot,
                         const uint8_t *src_ip, uint16_t ip_len, const uint8_t *data, uint16_t len) {
+    uint8_t s_res[16];
+    const uint8_t *use_src = src_ip;
     int rc;
     if (!st || slot < 0 || slot >= TCPIP_STACK_CAP_UDP_ENDPOINT || !src_ip) return -1;
     host_lock(st);
     now_ms = resolve_now_ms(st, now_ms);
-    rc = tcpip_stack_udp_send(&st->sys, now_ms, slot, src_ip, ip_len, data, len);
+    if (st->loopback_enabled) {
+        if (ip_len == 4U && hr_is_loopback_ip4(src_ip)) {
+            (void)lo_resolve_ip4_locked(st, src_ip, s_res);
+            use_src = s_res;
+        }
+#if TCPIP_STACK_ENABLE_IPV6_ICMPV6
+        else if (ip_len == 16U && hr_is_loopback_ip6(src_ip)) {
+            (void)lo_resolve_ip6_locked(st, now_ms, src_ip, s_res);
+            use_src = s_res;
+        }
+#endif
+    }
+    rc = tcpip_stack_udp_send(&st->sys, now_ms, slot, use_src, ip_len, data, len);
     flush_tx_locked(st, now_ms);
     host_unlock(st);
     return rc;
@@ -1411,13 +2187,28 @@ int fsa_host_tcp_state(fsa_host_stack_t *st, int slot) {
 static int tcp_listen_len(fsa_host_stack_t *st, int64_t now_ms, int slot,
                           const uint8_t *ip, uint16_t ip_len, uint16_t local_port) {
     static const uint8_t zero4[4] = {0, 0, 0, 0};
+    uint8_t resolved[16];
+    const uint8_t *use_ip = ip ? ip : zero4;
+    uint16_t use_len = ip ? ip_len : 0U;
     int rc;
     if (!st || slot < 0 || slot >= TCPIP_STACK_CAP_TCP_CONNECTION) return -1;
     host_lock(st);
     now_ms = resolve_now_ms(st, now_ms);
     memset(&st->tcp_slots[slot], 0, sizeof(st->tcp_slots[slot]));
     st->tcp_slots[slot].reserved = 1;
-    rc = tcpip_stack_tcp_listen(&st->sys, now_ms, slot, ip ? ip : zero4, ip ? ip_len : 0U, (int64_t)local_port);
+    if (st->loopback_enabled && ip) {
+        if (ip_len == 4U && hr_is_loopback_ip4(ip)) {
+            (void)lo_resolve_ip4_locked(st, ip, resolved);
+            use_ip = resolved;
+        }
+#if TCPIP_STACK_ENABLE_IPV6_ICMPV6
+        else if (ip_len == 16U && hr_is_loopback_ip6(ip)) {
+            (void)lo_resolve_ip6_locked(st, now_ms, ip, resolved);
+            use_ip = resolved;
+        }
+#endif
+    }
+    rc = tcpip_stack_tcp_listen(&st->sys, now_ms, slot, use_ip, use_len, (int64_t)local_port);
     flush_tx_locked(st, now_ms);
     host_unlock(st);
     return rc;
@@ -1463,14 +2254,49 @@ int fsa_host_tcp_accept(fsa_host_stack_t *st, int listen_slot, fsa_host_accept_i
 static int tcp_connect_len(fsa_host_stack_t *st, int64_t now_ms, int slot,
                            const uint8_t *local_ip, uint16_t ip_len, uint16_t local_port,
                            const uint8_t *remote_ip, uint16_t remote_port, uint32_t iss) {
+    uint8_t s_res[16], d_res[16];
+    const uint8_t *use_local = local_ip, *use_remote = remote_ip;
     int rc;
     if (!st || slot < 0 || slot >= TCPIP_STACK_CAP_TCP_CONNECTION || !local_ip || !remote_ip) return -1;
     host_lock(st);
     now_ms = resolve_now_ms(st, now_ms);
     memset(&st->tcp_slots[slot], 0, sizeof(st->tcp_slots[slot]));
     st->tcp_slots[slot].reserved = 1;
-    rc = tcpip_stack_tcp_connect(&st->sys, now_ms, slot, local_ip, ip_len, (int64_t)local_port,
-                                 remote_ip, ip_len, (int64_t)remote_port, iss);
+    if (st->loopback_enabled) {
+        if (ip_len == 4U) {
+            uint8_t local4[4];
+            int is_lo = lo_resolve_ip4_locked(st, remote_ip, d_res);
+            use_remote = d_res;
+            if (hr_is_zero_4(local_ip) && is_lo) memcpy(s_res, d_res, 4U);
+            else (void)lo_resolve_ip4_locked(st, local_ip, s_res);
+            use_local = s_res;
+            memset(local4, 0, sizeof(local4));
+            (void)tcpip_stack_get_eth_ipv4_icmp_var_bytes(&st->sys, 0, FSA_ETH_IP_BVAR_LOCAL_IP, local4, 4U);
+            if (is_lo || (!hr_is_zero_4(local4) && memcmp(d_res, local4, 4U) == 0)) {
+                lo_ensure_neigh4_locked(st, now_ms, d_res);
+            }
+        }
+#if TCPIP_STACK_ENABLE_IPV6_ICMPV6
+        else if (ip_len == 16U) {
+            uint8_t ll[16], gua[16];
+            int is_lo = lo_resolve_ip6_locked(st, now_ms, remote_ip, d_res);
+            use_remote = d_res;
+            if (hr_is_zero_16(local_ip) && is_lo) memcpy(s_res, d_res, 16U);
+            else (void)lo_resolve_ip6_locked(st, now_ms, local_ip, s_res);
+            use_local = s_res;
+            memset(ll, 0, sizeof(ll));
+            memset(gua, 0, sizeof(gua));
+            (void)tcpip_stack_get_ipv6_icmpv6_var_bytes(&st->sys, 0, FSA_IP6_BVAR_LL_IP, ll, 16U);
+            (void)tcpip_stack_get_ipv6_icmpv6_var_bytes(&st->sys, 0, FSA_IP6_BVAR_GUA_IP, gua, 16U);
+            if (is_lo || (!hr_is_zero_16(ll) && memcmp(d_res, ll, 16U) == 0) ||
+                (!hr_is_zero_16(gua) && memcmp(d_res, gua, 16U) == 0)) {
+                lo_ensure_neigh6_locked(st, now_ms, d_res);
+            }
+        }
+#endif
+    }
+    rc = tcpip_stack_tcp_connect(&st->sys, now_ms, slot, use_local, ip_len, (int64_t)local_port,
+                                 use_remote, ip_len, (int64_t)remote_port, iss);
     flush_tx_locked(st, now_ms);
     host_unlock(st);
     return rc;
@@ -1997,8 +2823,8 @@ int fsa_host_raw_close(fsa_host_stack_t *st, int64_t now_ms, int handle) {
 
 int fsa_host_raw_sendto4(fsa_host_stack_t *st, int64_t now_ms, int handle,
                          const uint8_t dst_ip[4], const uint8_t *payload, uint16_t len) {
-    uint8_t src_ip[4];
-    int rc;
+    uint8_t src_ip[4], d4[4], local4[4];
+    int rc, is_lo = 0;
     uint8_t proto;
     if (!st || handle < 0 || handle >= (int)FSA_HOST_RAW_CAP || !dst_ip || (!payload && len > 0U)) {
         return -1;
@@ -2009,10 +2835,21 @@ int fsa_host_raw_sendto4(fsa_host_stack_t *st, int64_t now_ms, int handle,
         return -1;
     }
     proto = st->raw_slots[handle].proto ? st->raw_slots[handle].proto : 255U;
-    memset(src_ip, 0, sizeof(src_ip));
-    (void)tcpip_stack_get_eth_ipv4_icmp_var_bytes(&st->sys, 0, FSA_ETH_IP_BVAR_LOCAL_IP, src_ip, 4);
     now_ms = resolve_now_ms(st, now_ms);
-    rc = tcpip_stack_tx_ip(&st->sys, now_ms, src_ip, 4U, dst_ip, 4U, (int64_t)proto, payload, len);
+    memset(local4, 0, sizeof(local4));
+    (void)tcpip_stack_get_eth_ipv4_icmp_var_bytes(&st->sys, 0, FSA_ETH_IP_BVAR_LOCAL_IP, local4, 4U);
+    if (st->loopback_enabled) {
+        is_lo = lo_resolve_ip4_locked(st, dst_ip, d4);
+        if (hr_is_zero_4(local4) && is_lo) memcpy(src_ip, d4, 4U);
+        else memcpy(src_ip, local4, 4U);
+        if (is_lo || (!hr_is_zero_4(local4) && memcmp(d4, local4, 4U) == 0)) {
+            lo_ensure_neigh4_locked(st, now_ms, d4);
+        }
+    } else {
+        memcpy(src_ip, local4, 4U);
+        memcpy(d4, dst_ip, 4U);
+    }
+    rc = tcpip_stack_tx_ip(&st->sys, now_ms, src_ip, 4U, d4, 4U, (int64_t)proto, payload, len);
     flush_tx_locked(st, now_ms);
     host_unlock(st);
     return rc == FSA_OK ? (int)len : -1;
@@ -2021,10 +2858,10 @@ int fsa_host_raw_sendto4(fsa_host_stack_t *st, int64_t now_ms, int handle,
 int fsa_host_raw_sendto6(fsa_host_stack_t *st, int64_t now_ms, int handle,
                          const uint8_t dst_ip[16], const uint8_t *payload, uint16_t len) {
 #if TCPIP_STACK_ENABLE_IPV6_ICMPV6
-    uint8_t ll[16], gua[16], src_ip[16];
+    uint8_t ll[16], gua[16], src_ip[16], d6[16];
     uint8_t gua_zero = 1U;
     int dst_ll;
-    int rc;
+    int rc, is_lo = 0;
     uint8_t proto;
     size_t i;
     if (!st || handle < 0 || handle >= (int)FSA_HOST_RAW_CAP || !dst_ip || (!payload && len > 0U)) {
@@ -2036,6 +2873,12 @@ int fsa_host_raw_sendto6(fsa_host_stack_t *st, int64_t now_ms, int handle,
         return -1;
     }
     proto = st->raw_slots[handle].proto ? st->raw_slots[handle].proto : 255U;
+    now_ms = resolve_now_ms(st, now_ms);
+    if (st->loopback_enabled) {
+        is_lo = lo_resolve_ip6_locked(st, now_ms, dst_ip, d6);
+    } else {
+        memcpy(d6, dst_ip, 16U);
+    }
     memset(ll, 0, sizeof(ll));
     memset(gua, 0, sizeof(gua));
     (void)tcpip_stack_get_ipv6_icmpv6_var_bytes(&st->sys, 0, FSA_IP6_BVAR_LL_IP, ll, 16);
@@ -2046,10 +2889,14 @@ int fsa_host_raw_sendto6(fsa_host_stack_t *st, int64_t now_ms, int handle,
             break;
         }
     }
-    dst_ll = (dst_ip[0] == 0xFEU && (dst_ip[1] & 0xC0U) == 0x80U);
+    dst_ll = (d6[0] == 0xFEU && (d6[1] & 0xC0U) == 0x80U);
     memcpy(src_ip, (dst_ll || gua_zero) ? ll : gua, 16U);
-    now_ms = resolve_now_ms(st, now_ms);
-    rc = tcpip_stack_tx_ip6(&st->sys, now_ms, src_ip, 16U, dst_ip, 16U, (int64_t)proto, payload, len);
+    if (st->loopback_enabled && (is_lo ||
+        (!hr_is_zero_16(ll) && memcmp(d6, ll, 16U) == 0) ||
+        (!hr_is_zero_16(gua) && memcmp(d6, gua, 16U) == 0))) {
+        lo_ensure_neigh6_locked(st, now_ms, d6);
+    }
+    rc = tcpip_stack_tx_ip6(&st->sys, now_ms, src_ip, 16U, d6, 16U, (int64_t)proto, payload, len);
     flush_tx_locked(st, now_ms);
     host_unlock(st);
     return rc == FSA_OK ? (int)len : -1;

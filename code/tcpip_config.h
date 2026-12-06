@@ -96,6 +96,9 @@
 #ifndef FSA_HOST_ACCEPT_CAP
 #define FSA_HOST_ACCEPT_CAP 2U
 #endif
+#ifndef FSA_HOST_LO_QUEUE_CAP
+#define FSA_HOST_LO_QUEUE_CAP 4U
+#endif
 
 #endif /* TCPIP_PROFILE_TINY */
 

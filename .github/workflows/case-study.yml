@@ -134,14 +134,15 @@ jobs:
         run: |
           set -o pipefail
           make stack-fuzz CC=gcc OUT=/tmp/tcpip-ci-stack 2>&1 | tee -a stack-c99.log
-      - name: Ensure Clang & LLVM coverage tools are installed
+      - name: Ensure Clang, LLVM coverage tools, OpenSSL, and curl are installed
         run: |
-          if ! command -v llvm-cov >/dev/null 2>&1 || ! command -v llvm-profdata >/dev/null 2>&1 || ! command -v clang >/dev/null 2>&1; then
+          if ! command -v llvm-cov >/dev/null 2>&1 || ! command -v llvm-profdata >/dev/null 2>&1 || ! command -v clang >/dev/null 2>&1 || ! command -v curl >/dev/null 2>&1 || [ ! -f /usr/include/openssl/ssl.h ]; then
             sudo apt-get update
-            sudo apt-get install -y --no-install-recommends clang llvm
+            sudo apt-get install -y --no-install-recommends clang llvm libssl-dev curl
           fi
           clang --version
           llvm-cov --version
+          curl --version | head -n 1
       - name: Run Clang libFuzzer (50,000 runs, ASan/UBSan + FSA_STRICT)
         run: |
           set -o pipefail
@@ -165,6 +166,7 @@ jobs:
             tcpdump -nn -r /tmp/tcpip-ci-stack/demo/stack-live.pcap 2>&1 | tee -a stack-c99.log
           fi
           sudo -E "$(command -v python3)" demo/tap_interop.py --out /tmp/tcpip-ci-tap --require-tap --netns 2>&1 | tee -a stack-c99.log
+          sudo -E "$(command -v python3)" demo/http_tls_interop.py --out /tmp/tcpip-ci-http-tls --require-tap --netns 2>&1 | tee -a stack-c99.log
       - name: Publish stack build & test summary
         if: always()
         run: |
@@ -188,6 +190,8 @@ jobs:
             /tmp/tcpip-ci-libfuzzer/libfuzzer-summary.json
             /tmp/tcpip-ci-tap/tap-summary.json
             /tmp/tcpip-ci-tap/tap_capture.pcap
+            /tmp/tcpip-ci-http-tls/http-tls-summary.json
+            /tmp/tcpip-ci-http-tls/http_tls_capture.pcap
           if-no-files-found: warn
   tcpip-stack-formal:
     runs-on: ubuntu-24.04

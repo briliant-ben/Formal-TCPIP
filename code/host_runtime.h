@@ -57,6 +57,12 @@
 #ifndef FSA_HOST_VETH_QUEUE_CAP
 #define FSA_HOST_VETH_QUEUE_CAP     256U
 #endif
+#ifndef FSA_HOST_LO_QUEUE_CAP
+#define FSA_HOST_LO_QUEUE_CAP       16U
+#endif
+#ifndef FSA_HOST_MAX_NETIFS
+#define FSA_HOST_MAX_NETIFS         4U
+#endif
 
 typedef void (*fsa_host_wire_tx_fn)(void *ctx, const uint8_t *frame, uint16_t len, int64_t now_ms);
 
@@ -174,6 +180,45 @@ void fsa_host_get_arch_snapshot(fsa_host_stack_t *st,
 void fsa_host_get_if_config(fsa_host_stack_t *st,
                             uint8_t ip_out[4], uint8_t mask_out[4], uint8_t gw_out[4], uint8_t dns_out[4]);
 uint16_t fsa_host_get_if_mtu(fsa_host_stack_t *st);
+
+/* Actor readiness & poll bitmasks (0x01=IN, 0x04=OUT, 0x10=HUP). */
+int fsa_host_is_actor_running(fsa_host_stack_t *st);
+int fsa_host_wait_event(fsa_host_stack_t *st, uint32_t timeout_ms);
+int fsa_host_tcp_poll_events(fsa_host_stack_t *st, int slot, int listening);
+int fsa_host_udp_poll_events(fsa_host_stack_t *st, int slot);
+int fsa_host_raw_poll_events(fsa_host_stack_t *st, int handle);
+
+/* Built-in loopback (127.0.0.1 / ::1) & Multi-Netif (up to FSA_HOST_MAX_NETIFS interfaces). */
+typedef struct fsa_host_netif {
+    int used;
+    char name[16];
+    uint8_t ip4[4];
+    uint8_t mask4[4];
+    uint8_t gw4[4];
+    uint8_t prefix_len4;
+    uint8_t ip6[16];
+    uint8_t plen6;
+    uint8_t gw6[16];
+    uint8_t mac[6];
+    uint16_t mtu;
+    fsa_host_wire_tx_fn tx_fn;
+    void *tx_ctx;
+    uint64_t rx_frames;
+    uint64_t tx_frames;
+} fsa_host_netif_t;
+
+int fsa_host_set_loopback(fsa_host_stack_t *st, int enabled);
+uint64_t fsa_host_get_loopback_frames(fsa_host_stack_t *st);
+int fsa_host_netif_add(fsa_host_stack_t *st, int64_t now_ms, const char *name,
+                       const uint8_t ip4[4], const uint8_t mask4[4], const uint8_t gw4[4],
+                       const uint8_t ip6[16], uint8_t plen6, const uint8_t gw6[16],
+                       const uint8_t mac[6], uint16_t mtu,
+                       fsa_host_wire_tx_fn tx_fn, void *tx_ctx);
+int fsa_host_netif_set_default(fsa_host_stack_t *st, int if_idx);
+int fsa_host_netif_count(fsa_host_stack_t *st);
+int fsa_host_netif_get(fsa_host_stack_t *st, int if_idx, fsa_host_netif_t *out);
+int fsa_host_netif_input(fsa_host_stack_t *st, int if_idx, int64_t now_ms,
+                         const uint8_t *frame, uint16_t len);
 
 /* Interface, RX wire input, routing, multicast, and timer advancement. */
 int fsa_host_init_if(fsa_host_stack_t *st, int64_t now_ms,

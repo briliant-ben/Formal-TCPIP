@@ -1,5 +1,5 @@
 .DEFAULT_GOAL := help
-.PHONY: help run live formal demo test stack-build stack-tiny stack-cortex-m stack-test stack-asan stack-tsan stack-fuzz stack-libfuzzer stack-cov stack-demo stack-bench stack-tap stack-composition stack-regen stack-formal clean
+.PHONY: help run live formal demo test stack-build stack-tiny stack-cortex-m stack-test stack-asan stack-tsan stack-fuzz stack-libfuzzer stack-cov stack-demo stack-bench stack-tap stack-http-tls stack-composition stack-regen stack-formal clean
 
 PYTHON ?= python3
 LEAN ?= lean
@@ -25,7 +25,7 @@ help:
 	@echo "  make formal FRAMEWORK=../Formal-Spec-Agent LEAN=$(LEAN) OUT=/tmp/tcpip-lean-proof"
 	@echo "  make demo"
 	@echo ""
-	@echo "16-module generated C99 Dual-Stack TCP/IP (v4+v6) targets (out-of-tree OUT=$(OUT)):"
+	@echo "18-module generated C99 Dual-Stack TCP/IP (v4+v6) targets (out-of-tree OUT=$(OUT)):"
 	@echo "  make stack-build    OUT=/tmp/tcpip-stack-out"
 	@echo "  make stack-tiny     OUT=/tmp/tcpip-stack-out"
 	@echo "  make stack-cortex-m OUT=/tmp/tcpip-stack-out"
@@ -37,7 +37,8 @@ help:
 	@echo "  make stack-cov       OUT=/tmp/tcpip-stack-out"
 	@echo "  make stack-demo   OUT=/tmp/tcpip-stack-out"
 	@echo "  make stack-bench  OUT=/tmp/tcpip-stack-out"
-	@echo "  make stack-tap    OUT=/tmp/tcpip-stack-out"
+	@echo "  make stack-tap      OUT=/tmp/tcpip-stack-out"
+	@echo "  make stack-http-tls OUT=/tmp/tcpip-stack-out"
 	@echo "  make stack-composition"
 	@echo "  make stack-regen  FRAMEWORK=../Formal-Spec-Agent"
 	@echo "  make stack-formal FRAMEWORK=../Formal-Spec-Agent LEAN=$(LEAN) OUT=/tmp/tcpip-stack-out"
@@ -113,6 +114,9 @@ stack-cov:
 
 stack-tap:
 	$(PYTHON) demo/tap_interop.py --out "$(OUT)/tap"
+
+stack-http-tls:
+	$(PYTHON) demo/http_tls_interop.py --out "$(OUT)/http-tls"
 
 stack-composition:
 	$(PYTHON) formal/stack/verify_system_composition.py
