@@ -259,7 +259,7 @@ typedef struct {
     uint8_t nargs;
 } tcpip_stack_route_entry_t;
 
-static const tcpip_stack_route_entry_t tcpip_stack_route_tbl[50] = {
+static const tcpip_stack_route_entry_t tcpip_stack_route_tbl[51] = {
     { 255U, 0U, 0U, 0U },
     { 0U, (uint16_t)TCPIP_STACK_OUT_WIRE_TX, 0U, 0U },
 #if TCPIP_STACK_ENABLE_IPV6_ICMPV6
@@ -267,6 +267,7 @@ static const tcpip_stack_route_entry_t tcpip_stack_route_tbl[50] = {
 #else
     { 255U, 0U, 0U, 0U },
 #endif
+    { 1U, (uint16_t)TCPIP_STACK_MOD_ETH_IPV4_ICMP, (uint16_t)FSA_ETH_IP_EV_NET_RX_UNTAGGED, 1U },
     { 2U, 0U, 0U, 0U },
     { 2U, 1U, 0U, 0U },
 #if TCPIP_STACK_ENABLE_AUTOIP_CLIENT
@@ -360,25 +361,25 @@ static const uint8_t tcpip_stack_mod_msg_route[TCPIP_STACK_NUM_MODULES][12] = {
     { 0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U },
     { 0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U },
     { 0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U },
-    { 1U, 2U, 3U, 5U, 4U, 7U, 9U, 8U, 6U, 10U, 0U, 0U },
+    { 1U, 3U, 2U, 4U, 6U, 5U, 8U, 10U, 9U, 7U, 11U, 0U },
     { 1U, 0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U },
 #if TCPIP_STACK_ENABLE_IPV4_REASS
-    { 11U, 12U, 0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U },
+    { 12U, 13U, 0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U },
 #else
     { 0U },
 #endif
 #if TCPIP_STACK_ENABLE_IPV6_ICMPV6
-    { 1U, 17U, 18U, 19U, 20U, 14U, 15U, 16U, 13U, 22U, 21U, 23U },
+    { 1U, 18U, 19U, 20U, 21U, 15U, 16U, 17U, 14U, 23U, 22U, 24U },
 #else
     { 0U },
 #endif
 #if TCPIP_STACK_ENABLE_MLDV2_HOST
-    { 24U, 25U, 0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U },
+    { 25U, 26U, 0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U },
 #else
     { 0U },
 #endif
 #if TCPIP_STACK_ENABLE_DHCPV6_CLIENT
-    { 26U, 27U, 28U, 0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U },
+    { 27U, 28U, 29U, 0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U },
 #else
     { 0U },
 #endif
@@ -388,34 +389,34 @@ static const uint8_t tcpip_stack_mod_msg_route[TCPIP_STACK_NUM_MODULES][12] = {
     { 0U },
 #endif
 #if TCPIP_STACK_ENABLE_IPV6_REASS
-    { 29U, 30U, 0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U },
+    { 30U, 31U, 0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U },
 #else
     { 0U },
 #endif
-    { 31U, 32U, 0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U },
-    { 31U, 33U, 34U, 35U, 36U, 37U, 0U, 0U, 0U, 0U, 0U, 0U },
+    { 32U, 33U, 0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U },
+    { 32U, 34U, 35U, 36U, 37U, 38U, 0U, 0U, 0U, 0U, 0U, 0U },
 #if TCPIP_STACK_ENABLE_DHCPV4_CLIENT
-    { 38U, 39U, 40U, 0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U },
+    { 39U, 40U, 41U, 0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U },
 #else
     { 0U },
 #endif
 #if TCPIP_STACK_ENABLE_DNS_RESOLVER
-    { 31U, 41U, 42U, 43U, 0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U },
+    { 32U, 42U, 43U, 44U, 0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U },
 #else
     { 0U },
 #endif
 #if TCPIP_STACK_ENABLE_IGMPV2_HOST
-    { 38U, 44U, 0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U },
+    { 39U, 45U, 0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U },
 #else
     { 0U },
 #endif
 #if TCPIP_STACK_ENABLE_AUTOIP_CLIENT
-    { 1U, 45U, 46U, 47U, 0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U },
+    { 1U, 46U, 47U, 48U, 0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U },
 #else
     { 0U },
 #endif
 #if TCPIP_STACK_ENABLE_SNTP_CLIENT
-    { 31U, 48U, 49U, 0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U },
+    { 32U, 49U, 50U, 0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U },
 #else
     { 0U },
 #endif

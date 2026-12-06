@@ -681,6 +681,16 @@
       "event": "cfg.dhcp6_release",
       "args": []
     },
+    "eth_ipv4_icmp.eth_rx_clean": {
+      "kind": "singleton",
+      "target": "eth_ipv4_icmp",
+      "event": "net.rx_untagged",
+      "args": [
+        {
+          "from_field": "frame"
+        }
+      ]
+    },
     "eth_ipv4_icmp.arp_learn": {
       "kind": "upsert",
       "target": "arp_neighbor",

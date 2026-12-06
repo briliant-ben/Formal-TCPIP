@@ -38,7 +38,7 @@
       "id": "stack/eth_ipv4_icmp",
       "model": "model/stack/eth_ipv4_icmp.json",
       "manifest": "formal/stack/stack/eth_ipv4_icmp/manifest.json",
-      "proof_manifest_sha256": "de1db0f0b0a83da2b16e50f865d22a0219d88c9839018903f768732c739d824c"
+      "proof_manifest_sha256": "7a603a29449a35591531c6919c520bbc760c8ac65dfd7763e352a10cb4dd15f1"
     },
     {
       "id": "stack/ipv6_icmpv6",

@@ -946,218 +946,209 @@ def build_eth_ipv4_icmp(B):
     reass_icmp_reply = _ipv4_build_pkt(B, B.b_slice(B.ev("dst_ip"), 0, 4), B.b_slice(B.ev("src_ip"), 0, 4), B.var("ip_id"), 0, 1,
                                        _icmp_echo_reply(B, B.ev("payload")))
 
-    def make_rx_rules(vlan_tagged):
-        off = 4 if vlan_tagged else 0
-        sfx = "_V" if vlan_tagged else ""
-        et_off = 12 + off
-        ipb = 14 + off
-        v_guard = (B.and_(B.gt_(B.var("vlan_id"), 0), is_vlan_tag, B.eq_(rx_vid, B.var("vlan_id")))
-                   if vlan_tagged else
-                   B.and_(B.eq_(B.var("vlan_id"), 0), B.not_(is_vlan_tag)))
-        ethtype = B.u16be(f, et_off)
-        arp_op = B.u16be(f, ipb + 6)
-        arp_sha = B.b_slice(f, ipb + 8, 6)
-        arp_spa = B.b_slice(f, ipb + 14, 4)
-        arp_tpa = B.b_slice(f, ipb + 24, 4)
-        is_arp = B.and_(
-            B.ge_(flen, ipb + 28), B.eq_(ethtype, 0x0806),
-            B.eq_(B.u16be(f, ipb), 1), B.eq_(B.u16be(f, ipb + 2), 0x0800),
-            B.eq_(B.u8(f, ipb + 4), 6), B.eq_(B.u8(f, ipb + 5), 4),
-        )
-        ip_ihl = _u8_low_nibble(B, B.u8(f, ipb))
-        ip_hlen = B.mul_(ip_ihl, 4)
-        ip_tot = B.u16be(f, ipb + 2)
-        ip_proto = B.u8(f, ipb + 9)
-        ip_src = B.b_slice(f, ipb + 12, 4)
-        ip_dst = B.b_slice(f, ipb + 16, 4)
-        ip_f6 = B.u8(f, ipb + 6)
-        ip_fo_hi = B.sub_(ip_f6, B.mul_(32, B.b_at(B.pack16be(B.mul_(ip_f6, 8)), 0)))
-        ip_mf = _u8_has_bit(B, ip_f6, 32)
-        ip_frag_off = B.mul_(B.add_(B.mul_(ip_fo_hi, 256), B.u8(f, ipb + 7)), 8)
-        is_frag = B.or_(ip_mf, B.gt_(ip_frag_off, 0))
-        ip_valid_common = B.and_(
-            B.ge_(flen, ipb + 20),
-            B.eq_(ethtype, 0x0800),
-            B.eq_(B.u8_hi_nibble(B.u8(f, ipb)), 4),
-            B.ge_(ip_hlen, 20), B.le_(ip_hlen, 60),
-            B.ge_(ip_tot, ip_hlen), B.le_(ip_tot, B.sub_(flen, ipb)),
-            B.eq_(B.csum16(B.b_slice(f, ipb, ip_hlen)), 0),
-            B.or_(
-                B.eq_(ip_dst, B.var("local_ip")),
-                B.eq_(ip_dst, bcast_ip),
-                B.eq_(B.var("local_ip"), zero_ip),
-                is_mcast_joined(ip_dst),
-            ),
-        )
-        ip_pay = B.b_slice(f, B.add_(ipb, ip_hlen), B.sub_(ip_tot, ip_hlen))
-        ip_prefix = B.b_slice(f, ipb, B.min_(ip_tot, B.add_(ip_hlen, 8)))
-        icmp_base = B.and_(ip_valid_common, B.not_(is_frag), B.eq_(ip_proto, 1), B.ge_(B.b_len(ip_pay), 8), B.eq_(B.csum16(ip_pay), 0))
-        icmp_echo_ok = B.and_(icmp_base, B.eq_(B.u8(ip_pay, 0), 8), B.eq_(B.u8(ip_pay, 1), 0))
-        nh_mtu = B.u16be(ip_pay, 6)
-        clamped_nh = B.ite_(B.ge_(nh_mtu, 576), B.min_(1500, nh_mtu), 576)
-        icmp_ptb_ok = B.and_(icmp_base, B.ge_(B.b_len(ip_pay), 36), B.eq_(B.u8(ip_pay, 0), 3), B.eq_(B.u8(ip_pay, 1), 4))
-        redir_gw = B.b_slice(ip_pay, 4, 4)
-        redir_dst = B.b_slice(ip_pay, 24, 4)
-        icmp_redir_ok = B.and_(
-            icmp_base, B.ge_(B.b_len(ip_pay), 36),
-            B.le_(B.add_(4, 4), B.b_len(ip_pay)),
-            B.le_(B.add_(24, 4), B.b_len(ip_pay)),
-            B.eq_(B.u8(ip_pay, 0), 5),
-            B.or_(B.eq_(B.u8(ip_pay, 1), 0), B.eq_(B.u8(ip_pay, 1), 1)),
-            B.or_(B.eq_(ip_src, B.var("gateway")), B.eq_(B.var("gateway"), zero_ip)),
-            B.eq_(B.u8_hi_nibble(B.u8(ip_pay, 8)), 4),
-            B.ne_(redir_gw, zero_ip), B.ne_(redir_dst, zero_ip), B.not_(is_mcast(redir_dst)),
-        )
-        icmp_rx_reply = _ipv4_build_pkt(B, B.b_slice(ip_dst, 0, 4), ip_src, B.var("ip_id"), 0, 1, _icmp_echo_reply(B, ip_pay))
-        raw_on = B.eq_(B.var("raw_enabled"), 1)
-        raw_bad_icmp = B.and_(raw_on, B.ge_(B.b_len(ip_pay), 8), B.eq_(B.csum16(ip_pay), 0))
-        vlan_reqs = ["L2.VLAN"] if vlan_tagged else []
-        untag_frame = (B.b_concat(B.b_slice(f, 0, 12), B.b_slice(f, 16, B.sub_(flen, 16))) if vlan_tagged else f)
-        return [
-            B.rule(f"ETH.RX_ARP_REQ_ME{sfx}", "READY", "READY", "net.rx_frame",
-                   B.and_(v_guard, is_arp, B.eq_(arp_op, 1), B.ne_(B.var("local_ip"), zero_ip), B.eq_(arp_tpa, B.var("local_ip"))),
-                   [B.act_set("rx_frames", B.add_(B.var("rx_frames"), 1)),
-                    B.act_emit("arp_learn", ip=arp_spa, mac=arp_sha),
-                    B.act_emit("arp_obs", op=arp_op, spa=arp_spa, tpa=arp_tpa, sha=arp_sha),
-                    B.act_emit("wire_tx", frame=_arp_frame(B, 2, B.var("local_mac"), B.var("local_ip"), arp_sha, arp_spa, arp_sha, vlan_tci=vlan_tci))],
-                   ["L2.ETH", *vlan_reqs]),
-            B.rule(f"ETH.RX_ARP_REQ_OTHER{sfx}", "READY", "READY", "net.rx_frame",
-                   B.and_(v_guard, is_arp, B.eq_(arp_op, 1), B.not_(B.and_(B.ne_(B.var("local_ip"), zero_ip), B.eq_(arp_tpa, B.var("local_ip"))))),
-                   [B.act_set("rx_frames", B.add_(B.var("rx_frames"), 1)),
-                    B.act_emit("arp_learn", ip=arp_spa, mac=arp_sha),
-                    B.act_emit("arp_obs", op=arp_op, spa=arp_spa, tpa=arp_tpa, sha=arp_sha)],
-                   ["L2.ETH", *vlan_reqs]),
-            B.rule(f"ETH.RX_ARP_REP{sfx}", "READY", "READY", "net.rx_frame",
-                   B.and_(v_guard, is_arp, B.eq_(arp_op, 2)),
-                   [B.act_set("rx_frames", B.add_(B.var("rx_frames"), 1)),
-                    B.act_emit("arp_learn", ip=arp_spa, mac=arp_sha),
-                    B.act_emit("arp_obs", op=arp_op, spa=arp_spa, tpa=arp_tpa, sha=arp_sha)],
-                   ["L2.ETH", *vlan_reqs]),
-            B.rule(f"ETH.RX_IPV6{sfx}", "READY", "READY", "net.rx_frame",
-                   B.and_(v_guard, B.eq_(ethtype, 0x86DD), B.ge_(flen, ipb + 40)),
-                   [B.act_set("rx_frames", B.add_(B.var("rx_frames"), 1)),
-                    B.act_emit("ipv6_rx", frame=untag_frame)],
-                   ["L2.ETH", "L2.VLAN"]),
-            B.rule(f"ETH.RX_IP_FRAG{sfx}", "READY", "READY", "net.rx_frame",
-                   B.and_(v_guard, ip_valid_common, is_frag),
-                   [B.act_set("rx_frames", B.add_(B.var("rx_frames"), 1)),
-                    B.act_emit("frag_in", src_ip=ip_src, dst_ip=ip_dst, ip_id=B.u16be(f, ipb + 4),
-                               proto=ip_proto, frag_off=ip_frag_off, mf=ip_mf,
-                               hdr=B.b_slice(f, ipb, ip_hlen), payload=ip_pay)],
-                   ["L3.IP4", *vlan_reqs]),
-            B.rule(f"ETH.RX_ICMP_ECHO{sfx}", "READY", "READY", "net.rx_frame",
-                   B.and_(v_guard, icmp_echo_ok, B.not_(raw_on)),
-                   [B.act_set("rx_frames", B.add_(B.var("rx_frames"), 1)),
-                    B.act_set("ip_id", B.ite_(B.ge_(B.var("ip_id"), 65535), 1, B.add_(B.var("ip_id"), 1))),
-                    *emit_ip_or_bcast(ip_dst, ip_src, icmp_rx_reply)],
-                   ["L3.IP4", *vlan_reqs]),
-            B.rule(f"ETH.RX_ICMP_ECHO_RAW{sfx}", "READY", "READY", "net.rx_frame",
-                   B.and_(v_guard, icmp_echo_ok, raw_on),
-                   [B.act_set("rx_frames", B.add_(B.var("rx_frames"), 1)),
-                    B.act_set("ip_id", B.ite_(B.ge_(B.var("ip_id"), 65535), 1, B.add_(B.var("ip_id"), 1))),
-                    B.act_emit("raw_rx", src_ip=ip_src, dst_ip=ip_dst, proto=ip_proto, data=ip_pay,
-                               ip_pkt=B.b_slice(f, ipb, ip_tot)),
-                    *emit_ip_or_bcast(ip_dst, ip_src, icmp_rx_reply)],
-                   ["L3.IP4", "L3.RAW", *vlan_reqs]),
-            B.rule(f"ETH.RX_ICMP_FRAG_NEEDED{sfx}", "READY", "READY", "net.rx_frame",
-                   B.and_(v_guard, icmp_ptb_ok),
-                   [B.act_set("rx_frames", B.add_(B.var("rx_frames"), 1)),
-                    B.act_set("mtu", B.min_(B.var("mtu"), clamped_nh))],
-                   ["L3.IP4", *vlan_reqs]),
-            B.rule(f"ETH.RX_ICMP_REDIRECT{sfx}", "READY", "READY", "net.rx_frame",
-                   B.and_(v_guard, icmp_redir_ok),
-                   [B.act_set("rx_frames", B.add_(B.var("rx_frames"), 1)),
-                    *[x for k in range(4) for x in (
-                        B.act_set(f"rt{k}_net", B.ite_(B.eq_(B.var("rt_next"), k), redir_dst, B.var(f"rt{k}_net"))),
-                        B.act_set(f"rt{k}_mask", B.ite_(B.eq_(B.var("rt_next"), k), bcast_ip, B.var(f"rt{k}_mask"))),
-                        B.act_set(f"rt{k}_gw", B.ite_(B.eq_(B.var("rt_next"), k), redir_gw, B.var(f"rt{k}_gw"))),
-                        B.act_set(f"rt{k}_plen", B.ite_(B.eq_(B.var("rt_next"), k), 32, B.var(f"rt{k}_plen"))),
-                        *[B.act_set(f"rt{k}_sh{i}", B.ite_(B.eq_(B.var("rt_next"), k), 256, B.var(f"rt{k}_sh{i}"))) for i in range(4)],
-                    )],
-                    B.act_set("rt_next", B.ite_(B.ge_(B.var("rt_next"), 3), 0, B.add_(B.var("rt_next"), 1)))],
-                   ["L3.IP4", *vlan_reqs]),
-            B.rule(f"ETH.RX_IGMP{sfx}", "READY", "READY", "net.rx_frame",
-                   B.and_(v_guard, ip_valid_common, B.not_(is_frag), B.eq_(ip_proto, 2),
-                          B.ge_(B.b_len(ip_pay), 8), B.eq_(B.csum16(ip_pay), 0)),
-                   [B.act_set("rx_frames", B.add_(B.var("rx_frames"), 1)),
-                    B.act_emit("igmp_rx", msg_type=B.u8(ip_pay, 0), max_resp_ds=B.u8(ip_pay, 1),
-                               group_ip=B.b_slice(ip_pay, 4, 4))],
-                   ["L3.IP4", *vlan_reqs]),
-            B.rule(f"ETH.RX_UDP{sfx}", "READY", "READY", "net.rx_frame",
-                   B.and_(v_guard, ip_valid_common, B.not_(is_frag), B.eq_(ip_proto, 17),
-                          udp_valid(ip_src, ip_dst, ip_pay), B.not_(raw_on)),
-                   [B.act_set("rx_frames", B.add_(B.var("rx_frames"), 1)),
-                    B.act_emit("udp_rx", src_ip=ip_src, dst_ip=ip_dst,
-                               src_port=B.u16be(ip_pay, 0), dst_port=B.u16be(ip_pay, 2),
-                               data=B.b_slice(ip_pay, 8, B.sub_(udp_ulen(ip_pay), 8)),
-                               orig_prefix=ip_prefix)],
-                   ["L3.IP4", *vlan_reqs]),
-            B.rule(f"ETH.RX_UDP_RAW{sfx}", "READY", "READY", "net.rx_frame",
-                   B.and_(v_guard, ip_valid_common, B.not_(is_frag), B.eq_(ip_proto, 17),
-                          udp_valid(ip_src, ip_dst, ip_pay), raw_on),
-                   [B.act_set("rx_frames", B.add_(B.var("rx_frames"), 1)),
-                    B.act_emit("raw_rx", src_ip=ip_src, dst_ip=ip_dst, proto=ip_proto, data=ip_pay,
-                               ip_pkt=B.b_slice(f, ipb, ip_tot)),
-                    B.act_emit("udp_rx", src_ip=ip_src, dst_ip=ip_dst,
-                               src_port=B.u16be(ip_pay, 0), dst_port=B.u16be(ip_pay, 2),
-                               data=B.b_slice(ip_pay, 8, B.sub_(udp_ulen(ip_pay), 8)),
-                               orig_prefix=ip_prefix)],
-                   ["L3.IP4", "L3.RAW", *vlan_reqs]),
-            B.rule(f"ETH.RX_TCP{sfx}", "READY", "READY", "net.rx_frame",
-                   B.and_(v_guard, ip_valid_common, B.not_(is_frag), B.eq_(ip_proto, 6), tcp_valid(ip_src, ip_dst, ip_pay)),
-                   [B.act_set("rx_frames", B.add_(B.var("rx_frames"), 1)),
-                    *scan_tcp_opts_buf(f, B.add_(ipb, ip_hlen), B.add_(ipb, ip_tot)),
-                    emit_tcp_rx_at(f, ip_src, ip_dst)],
-                   ["L3.IP4", *vlan_reqs]),
-            B.rule(f"ETH.RX_DROP_NONIP_ARP{sfx}", "READY", "READY", "net.rx_frame",
-                   B.and_(v_guard,
-                          B.not_(B.and_(is_arp, B.or_(B.eq_(arp_op, 1), B.eq_(arp_op, 2)))),
-                          B.not_(B.and_(B.eq_(ethtype, 0x86DD), B.ge_(flen, ipb + 40))),
-                          B.not_(ip_valid_common)),
-                   [B.act_set("rx_frames", B.add_(B.var("rx_frames"), 1))],
-                   ["L2.ETH", *vlan_reqs]),
-            B.rule(f"ETH.RX_DROP_BAD_ICMP{sfx}", "READY", "READY", "net.rx_frame",
-                   B.and_(v_guard, ip_valid_common, B.not_(is_frag), B.eq_(ip_proto, 1),
-                          B.not_(B.or_(icmp_echo_ok, icmp_ptb_ok, icmp_redir_ok)),
-                          B.not_(raw_bad_icmp)),
-                   [B.act_set("rx_frames", B.add_(B.var("rx_frames"), 1))],
-                   ["L3.IP4", *vlan_reqs]),
-            B.rule(f"ETH.RX_BAD_ICMP_RAW{sfx}", "READY", "READY", "net.rx_frame",
-                   B.and_(v_guard, ip_valid_common, B.not_(is_frag), B.eq_(ip_proto, 1),
-                          B.not_(B.or_(icmp_echo_ok, icmp_ptb_ok, icmp_redir_ok)),
-                          raw_bad_icmp),
-                   [B.act_set("rx_frames", B.add_(B.var("rx_frames"), 1)),
-                    B.act_emit("raw_rx", src_ip=ip_src, dst_ip=ip_dst, proto=ip_proto, data=ip_pay,
-                               ip_pkt=B.b_slice(f, ipb, ip_tot))],
-                   ["L3.IP4", "L3.RAW", *vlan_reqs]),
-            B.rule(f"ETH.RX_DROP_BAD_IGMP{sfx}", "READY", "READY", "net.rx_frame",
-                   B.and_(v_guard, ip_valid_common, B.not_(is_frag), B.eq_(ip_proto, 2),
-                          B.not_(B.and_(B.ge_(B.b_len(ip_pay), 8), B.eq_(B.csum16(ip_pay), 0)))),
-                   [B.act_set("rx_frames", B.add_(B.var("rx_frames"), 1))],
-                   ["L3.IP4", *vlan_reqs]),
-            B.rule(f"ETH.RX_DROP_BAD_UDP{sfx}", "READY", "READY", "net.rx_frame",
-                   B.and_(v_guard, ip_valid_common, B.not_(is_frag), B.eq_(ip_proto, 17), B.not_(udp_valid(ip_src, ip_dst, ip_pay))),
-                   [B.act_set("rx_frames", B.add_(B.var("rx_frames"), 1))],
-                   ["L3.IP4", *vlan_reqs]),
-            B.rule(f"ETH.RX_DROP_BAD_TCP{sfx}", "READY", "READY", "net.rx_frame",
-                   B.and_(v_guard, ip_valid_common, B.not_(is_frag), B.eq_(ip_proto, 6), B.not_(tcp_valid(ip_src, ip_dst, ip_pay))),
-                   [B.act_set("rx_frames", B.add_(B.var("rx_frames"), 1))],
-                   ["L3.IP4", *vlan_reqs]),
-            B.rule(f"ETH.RX_DROP_OTHER_PROTO{sfx}", "READY", "READY", "net.rx_frame",
-                   B.and_(v_guard, ip_valid_common, B.not_(is_frag),
-                          B.ne_(ip_proto, 1), B.ne_(ip_proto, 2), B.ne_(ip_proto, 17), B.ne_(ip_proto, 6),
-                          B.not_(raw_on)),
-                   [B.act_set("rx_frames", B.add_(B.var("rx_frames"), 1))],
-                   ["L3.IP4", *vlan_reqs]),
-            B.rule(f"ETH.RX_OTHER_PROTO_RAW{sfx}", "READY", "READY", "net.rx_frame",
-                   B.and_(v_guard, ip_valid_common, B.not_(is_frag),
-                          B.ne_(ip_proto, 1), B.ne_(ip_proto, 2), B.ne_(ip_proto, 17), B.ne_(ip_proto, 6),
-                          raw_on),
-                   [B.act_set("rx_frames", B.add_(B.var("rx_frames"), 1)),
-                    B.act_emit("raw_rx", src_ip=ip_src, dst_ip=ip_dst, proto=ip_proto, data=ip_pay,
-                               ip_pkt=B.b_slice(f, ipb, ip_tot))],
-                   ["L3.IP4", "L3.RAW", *vlan_reqs]),
-        ]
+    et_off = 12
+    ipb = 14
+    ethtype = B.u16be(f, et_off)
+    arp_op = B.u16be(f, ipb + 6)
+    arp_sha = B.b_slice(f, ipb + 8, 6)
+    arp_spa = B.b_slice(f, ipb + 14, 4)
+    arp_tpa = B.b_slice(f, ipb + 24, 4)
+    is_arp = B.and_(
+        B.ge_(flen, ipb + 28), B.eq_(ethtype, 0x0806),
+        B.eq_(B.u16be(f, ipb), 1), B.eq_(B.u16be(f, ipb + 2), 0x0800),
+        B.eq_(B.u8(f, ipb + 4), 6), B.eq_(B.u8(f, ipb + 5), 4),
+    )
+    ip_ihl = _u8_low_nibble(B, B.u8(f, ipb))
+    ip_hlen = B.mul_(ip_ihl, 4)
+    ip_tot = B.u16be(f, ipb + 2)
+    ip_proto = B.u8(f, ipb + 9)
+    ip_src = B.b_slice(f, ipb + 12, 4)
+    ip_dst = B.b_slice(f, ipb + 16, 4)
+    ip_f6 = B.u8(f, ipb + 6)
+    ip_fo_hi = B.sub_(ip_f6, B.mul_(32, B.b_at(B.pack16be(B.mul_(ip_f6, 8)), 0)))
+    ip_mf = _u8_has_bit(B, ip_f6, 32)
+    ip_frag_off = B.mul_(B.add_(B.mul_(ip_fo_hi, 256), B.u8(f, ipb + 7)), 8)
+    is_frag = B.or_(ip_mf, B.gt_(ip_frag_off, 0))
+    ip_valid_common = B.and_(
+        B.ge_(flen, ipb + 20),
+        B.eq_(ethtype, 0x0800),
+        B.eq_(B.u8_hi_nibble(B.u8(f, ipb)), 4),
+        B.ge_(ip_hlen, 20), B.le_(ip_hlen, 60),
+        B.ge_(ip_tot, ip_hlen), B.le_(ip_tot, B.sub_(flen, ipb)),
+        B.eq_(B.csum16(B.b_slice(f, ipb, ip_hlen)), 0),
+        B.or_(
+            B.eq_(ip_dst, B.var("local_ip")),
+            B.eq_(ip_dst, bcast_ip),
+            B.eq_(B.var("local_ip"), zero_ip),
+            is_mcast_joined(ip_dst),
+        ),
+    )
+    ip_pay = B.b_slice(f, B.add_(ipb, ip_hlen), B.sub_(ip_tot, ip_hlen))
+    ip_prefix = B.b_slice(f, ipb, B.min_(ip_tot, B.add_(ip_hlen, 8)))
+    icmp_base = B.and_(ip_valid_common, B.not_(is_frag), B.eq_(ip_proto, 1), B.ge_(B.b_len(ip_pay), 8), B.eq_(B.csum16(ip_pay), 0))
+    icmp_echo_ok = B.and_(icmp_base, B.eq_(B.u8(ip_pay, 0), 8), B.eq_(B.u8(ip_pay, 1), 0))
+    nh_mtu = B.u16be(ip_pay, 6)
+    clamped_nh = B.ite_(B.ge_(nh_mtu, 576), B.min_(1500, nh_mtu), 576)
+    icmp_ptb_ok = B.and_(icmp_base, B.ge_(B.b_len(ip_pay), 36), B.eq_(B.u8(ip_pay, 0), 3), B.eq_(B.u8(ip_pay, 1), 4))
+    redir_gw = B.b_slice(ip_pay, 4, 4)
+    redir_dst = B.b_slice(ip_pay, 24, 4)
+    icmp_redir_ok = B.and_(
+        icmp_base, B.ge_(B.b_len(ip_pay), 36),
+        B.le_(B.add_(4, 4), B.b_len(ip_pay)),
+        B.le_(B.add_(24, 4), B.b_len(ip_pay)),
+        B.eq_(B.u8(ip_pay, 0), 5),
+        B.or_(B.eq_(B.u8(ip_pay, 1), 0), B.eq_(B.u8(ip_pay, 1), 1)),
+        B.or_(B.eq_(ip_src, B.var("gateway")), B.eq_(B.var("gateway"), zero_ip)),
+        B.eq_(B.u8_hi_nibble(B.u8(ip_pay, 8)), 4),
+        B.ne_(redir_gw, zero_ip), B.ne_(redir_dst, zero_ip), B.not_(is_mcast(redir_dst)),
+    )
+    icmp_rx_reply = _ipv4_build_pkt(B, B.b_slice(ip_dst, 0, 4), ip_src, B.var("ip_id"), 0, 1, _icmp_echo_reply(B, ip_pay))
+    raw_on = B.eq_(B.var("raw_enabled"), 1)
+    raw_bad_icmp = B.and_(raw_on, B.ge_(B.b_len(ip_pay), 8), B.eq_(B.csum16(ip_pay), 0))
+    rx_untagged_rules = [
+        B.rule("ETH.RX_ARP_REQ_ME", "READY", "READY", "net.rx_untagged",
+               B.and_(is_arp, B.eq_(arp_op, 1), B.ne_(B.var("local_ip"), zero_ip), B.eq_(arp_tpa, B.var("local_ip"))),
+               [B.act_set("rx_frames", B.add_(B.var("rx_frames"), 1)),
+                B.act_emit("arp_learn", ip=arp_spa, mac=arp_sha),
+                B.act_emit("arp_obs", op=arp_op, spa=arp_spa, tpa=arp_tpa, sha=arp_sha),
+                B.act_emit("wire_tx", frame=_arp_frame(B, 2, B.var("local_mac"), B.var("local_ip"), arp_sha, arp_spa, arp_sha, vlan_tci=vlan_tci))],
+               ["L2.ETH"]),
+        B.rule("ETH.RX_ARP_REQ_OTHER", "READY", "READY", "net.rx_untagged",
+               B.and_(is_arp, B.eq_(arp_op, 1), B.not_(B.and_(B.ne_(B.var("local_ip"), zero_ip), B.eq_(arp_tpa, B.var("local_ip"))))),
+               [B.act_set("rx_frames", B.add_(B.var("rx_frames"), 1)),
+                B.act_emit("arp_learn", ip=arp_spa, mac=arp_sha),
+                B.act_emit("arp_obs", op=arp_op, spa=arp_spa, tpa=arp_tpa, sha=arp_sha)],
+               ["L2.ETH"]),
+        B.rule("ETH.RX_ARP_REP", "READY", "READY", "net.rx_untagged",
+               B.and_(is_arp, B.eq_(arp_op, 2)),
+               [B.act_set("rx_frames", B.add_(B.var("rx_frames"), 1)),
+                B.act_emit("arp_learn", ip=arp_spa, mac=arp_sha),
+                B.act_emit("arp_obs", op=arp_op, spa=arp_spa, tpa=arp_tpa, sha=arp_sha)],
+               ["L2.ETH"]),
+        B.rule("ETH.RX_IPV6", "READY", "READY", "net.rx_untagged",
+               B.and_(B.eq_(ethtype, 0x86DD), B.ge_(flen, ipb + 40)),
+               [B.act_set("rx_frames", B.add_(B.var("rx_frames"), 1)),
+                B.act_emit("ipv6_rx", frame=f)],
+               ["L2.ETH"]),
+        B.rule("ETH.RX_IP_FRAG", "READY", "READY", "net.rx_untagged",
+               B.and_(ip_valid_common, is_frag),
+               [B.act_set("rx_frames", B.add_(B.var("rx_frames"), 1)),
+                B.act_emit("frag_in", src_ip=ip_src, dst_ip=ip_dst, ip_id=B.u16be(f, ipb + 4),
+                           proto=ip_proto, frag_off=ip_frag_off, mf=ip_mf,
+                           hdr=B.b_slice(f, ipb, ip_hlen), payload=ip_pay)],
+               ["L3.IP4"]),
+        B.rule("ETH.RX_ICMP_ECHO", "READY", "READY", "net.rx_untagged",
+               B.and_(icmp_echo_ok, B.not_(raw_on)),
+               [B.act_set("rx_frames", B.add_(B.var("rx_frames"), 1)),
+                B.act_set("ip_id", B.ite_(B.ge_(B.var("ip_id"), 65535), 1, B.add_(B.var("ip_id"), 1))),
+                *emit_ip_or_bcast(ip_dst, ip_src, icmp_rx_reply)],
+               ["L3.IP4"]),
+        B.rule("ETH.RX_ICMP_ECHO_RAW", "READY", "READY", "net.rx_untagged",
+               B.and_(icmp_echo_ok, raw_on),
+               [B.act_set("rx_frames", B.add_(B.var("rx_frames"), 1)),
+                B.act_set("ip_id", B.ite_(B.ge_(B.var("ip_id"), 65535), 1, B.add_(B.var("ip_id"), 1))),
+                B.act_emit("raw_rx", src_ip=ip_src, dst_ip=ip_dst, proto=ip_proto, data=ip_pay,
+                           ip_pkt=B.b_slice(f, ipb, ip_tot)),
+                *emit_ip_or_bcast(ip_dst, ip_src, icmp_rx_reply)],
+               ["L3.IP4", "L3.RAW"]),
+        B.rule("ETH.RX_ICMP_FRAG_NEEDED", "READY", "READY", "net.rx_untagged",
+               icmp_ptb_ok,
+               [B.act_set("rx_frames", B.add_(B.var("rx_frames"), 1)),
+                B.act_set("mtu", B.min_(B.var("mtu"), clamped_nh))],
+               ["L3.IP4"]),
+        B.rule("ETH.RX_ICMP_REDIRECT", "READY", "READY", "net.rx_untagged",
+               icmp_redir_ok,
+               [B.act_set("rx_frames", B.add_(B.var("rx_frames"), 1)),
+                *[x for k in range(4) for x in (
+                    B.act_set(f"rt{k}_net", B.ite_(B.eq_(B.var("rt_next"), k), redir_dst, B.var(f"rt{k}_net"))),
+                    B.act_set(f"rt{k}_mask", B.ite_(B.eq_(B.var("rt_next"), k), bcast_ip, B.var(f"rt{k}_mask"))),
+                    B.act_set(f"rt{k}_gw", B.ite_(B.eq_(B.var("rt_next"), k), redir_gw, B.var(f"rt{k}_gw"))),
+                    B.act_set(f"rt{k}_plen", B.ite_(B.eq_(B.var("rt_next"), k), 32, B.var(f"rt{k}_plen"))),
+                    *[B.act_set(f"rt{k}_sh{i}", B.ite_(B.eq_(B.var("rt_next"), k), 256, B.var(f"rt{k}_sh{i}"))) for i in range(4)],
+                )],
+                B.act_set("rt_next", B.ite_(B.ge_(B.var("rt_next"), 3), 0, B.add_(B.var("rt_next"), 1)))],
+               ["L3.IP4"]),
+        B.rule("ETH.RX_IGMP", "READY", "READY", "net.rx_untagged",
+               B.and_(ip_valid_common, B.not_(is_frag), B.eq_(ip_proto, 2),
+                      B.ge_(B.b_len(ip_pay), 8), B.eq_(B.csum16(ip_pay), 0)),
+               [B.act_set("rx_frames", B.add_(B.var("rx_frames"), 1)),
+                B.act_emit("igmp_rx", msg_type=B.u8(ip_pay, 0), max_resp_ds=B.u8(ip_pay, 1),
+                           group_ip=B.b_slice(ip_pay, 4, 4))],
+               ["L3.IP4"]),
+        B.rule("ETH.RX_UDP", "READY", "READY", "net.rx_untagged",
+               B.and_(ip_valid_common, B.not_(is_frag), B.eq_(ip_proto, 17),
+                      udp_valid(ip_src, ip_dst, ip_pay), B.not_(raw_on)),
+               [B.act_set("rx_frames", B.add_(B.var("rx_frames"), 1)),
+                B.act_emit("udp_rx", src_ip=ip_src, dst_ip=ip_dst,
+                           src_port=B.u16be(ip_pay, 0), dst_port=B.u16be(ip_pay, 2),
+                           data=B.b_slice(ip_pay, 8, B.sub_(udp_ulen(ip_pay), 8)),
+                           orig_prefix=ip_prefix)],
+               ["L3.IP4"]),
+        B.rule("ETH.RX_UDP_RAW", "READY", "READY", "net.rx_untagged",
+               B.and_(ip_valid_common, B.not_(is_frag), B.eq_(ip_proto, 17),
+                      udp_valid(ip_src, ip_dst, ip_pay), raw_on),
+               [B.act_set("rx_frames", B.add_(B.var("rx_frames"), 1)),
+                B.act_emit("raw_rx", src_ip=ip_src, dst_ip=ip_dst, proto=ip_proto, data=ip_pay,
+                           ip_pkt=B.b_slice(f, ipb, ip_tot)),
+                B.act_emit("udp_rx", src_ip=ip_src, dst_ip=ip_dst,
+                           src_port=B.u16be(ip_pay, 0), dst_port=B.u16be(ip_pay, 2),
+                           data=B.b_slice(ip_pay, 8, B.sub_(udp_ulen(ip_pay), 8)),
+                           orig_prefix=ip_prefix)],
+               ["L3.IP4", "L3.RAW"]),
+        B.rule("ETH.RX_TCP", "READY", "READY", "net.rx_untagged",
+               B.and_(ip_valid_common, B.not_(is_frag), B.eq_(ip_proto, 6), tcp_valid(ip_src, ip_dst, ip_pay)),
+               [B.act_set("rx_frames", B.add_(B.var("rx_frames"), 1)),
+                *scan_tcp_opts_buf(f, B.add_(ipb, ip_hlen), B.add_(ipb, ip_tot)),
+                emit_tcp_rx_at(f, ip_src, ip_dst)],
+               ["L3.IP4"]),
+        B.rule("ETH.RX_DROP_NONIP_ARP", "READY", "READY", "net.rx_untagged",
+               B.and_(B.not_(B.and_(is_arp, B.or_(B.eq_(arp_op, 1), B.eq_(arp_op, 2)))),
+                      B.not_(B.and_(B.eq_(ethtype, 0x86DD), B.ge_(flen, ipb + 40))),
+                      B.not_(ip_valid_common)),
+               [B.act_set("rx_frames", B.add_(B.var("rx_frames"), 1))],
+               ["L2.ETH"]),
+        B.rule("ETH.RX_DROP_BAD_ICMP", "READY", "READY", "net.rx_untagged",
+               B.and_(ip_valid_common, B.not_(is_frag), B.eq_(ip_proto, 1),
+                      B.not_(B.or_(icmp_echo_ok, icmp_ptb_ok, icmp_redir_ok)),
+                      B.not_(raw_bad_icmp)),
+               [B.act_set("rx_frames", B.add_(B.var("rx_frames"), 1))],
+               ["L3.IP4"]),
+        B.rule("ETH.RX_BAD_ICMP_RAW", "READY", "READY", "net.rx_untagged",
+               B.and_(ip_valid_common, B.not_(is_frag), B.eq_(ip_proto, 1),
+                      B.not_(B.or_(icmp_echo_ok, icmp_ptb_ok, icmp_redir_ok)),
+                      raw_bad_icmp),
+               [B.act_set("rx_frames", B.add_(B.var("rx_frames"), 1)),
+                B.act_emit("raw_rx", src_ip=ip_src, dst_ip=ip_dst, proto=ip_proto, data=ip_pay,
+                           ip_pkt=B.b_slice(f, ipb, ip_tot))],
+               ["L3.IP4", "L3.RAW"]),
+        B.rule("ETH.RX_DROP_BAD_IGMP", "READY", "READY", "net.rx_untagged",
+               B.and_(ip_valid_common, B.not_(is_frag), B.eq_(ip_proto, 2),
+                      B.not_(B.and_(B.ge_(B.b_len(ip_pay), 8), B.eq_(B.csum16(ip_pay), 0)))),
+               [B.act_set("rx_frames", B.add_(B.var("rx_frames"), 1))],
+               ["L3.IP4"]),
+        B.rule("ETH.RX_DROP_BAD_UDP", "READY", "READY", "net.rx_untagged",
+               B.and_(ip_valid_common, B.not_(is_frag), B.eq_(ip_proto, 17), B.not_(udp_valid(ip_src, ip_dst, ip_pay))),
+               [B.act_set("rx_frames", B.add_(B.var("rx_frames"), 1))],
+               ["L3.IP4"]),
+        B.rule("ETH.RX_DROP_BAD_TCP", "READY", "READY", "net.rx_untagged",
+               B.and_(ip_valid_common, B.not_(is_frag), B.eq_(ip_proto, 6), B.not_(tcp_valid(ip_src, ip_dst, ip_pay))),
+               [B.act_set("rx_frames", B.add_(B.var("rx_frames"), 1))],
+               ["L3.IP4"]),
+        B.rule("ETH.RX_DROP_OTHER_PROTO", "READY", "READY", "net.rx_untagged",
+               B.and_(ip_valid_common, B.not_(is_frag),
+                      B.ne_(ip_proto, 1), B.ne_(ip_proto, 2), B.ne_(ip_proto, 17), B.ne_(ip_proto, 6),
+                      B.not_(raw_on)),
+               [B.act_set("rx_frames", B.add_(B.var("rx_frames"), 1))],
+               ["L3.IP4"]),
+        B.rule("ETH.RX_OTHER_PROTO_RAW", "READY", "READY", "net.rx_untagged",
+               B.and_(ip_valid_common, B.not_(is_frag),
+                      B.ne_(ip_proto, 1), B.ne_(ip_proto, 2), B.ne_(ip_proto, 17), B.ne_(ip_proto, 6),
+                      raw_on),
+               [B.act_set("rx_frames", B.add_(B.var("rx_frames"), 1)),
+                B.act_emit("raw_rx", src_ip=ip_src, dst_ip=ip_dst, proto=ip_proto, data=ip_pay,
+                           ip_pkt=B.b_slice(f, ipb, ip_tot))],
+               ["L3.IP4", "L3.RAW"]),
+    ]
 
     # Unreachable & RST builders
     unreach_pkt = _ipv4_build_pkt(B, B.b_slice(B.ev("dst_ip"), 0, 4), B.b_slice(B.ev("src_ip"), 0, 4), B.var("ip_id"), 0, 1,
@@ -1256,6 +1247,7 @@ def build_eth_ipv4_icmp(B):
             "cfg.set_vlan": {"origin": "application", "fields": {"vlan_id": "int", "pcp": "int"}},
             "cfg.set_raw": {"origin": "application", "fields": {"enabled": "int"}},
             "net.rx_frame": {"origin": "network", "fields": {"frame": "bytes"}},
+            "net.rx_untagged": {"origin": "network", "fields": {"frame": "bytes"}},
             "l3.reassembled": {"origin": "network", "fields": {"src_ip": "bytes", "dst_ip": "bytes", "proto": "int", "payload": "bytes", "orig_hdr": "bytes"}},
             "l3.tx_ip": {"origin": "application", "fields": {"src_ip": "bytes", "dst_ip": "bytes", "proto": "int", "payload": "bytes"}},
             "l3.send_icmp_unreach": {"origin": "application", "fields": {"src_ip": "bytes", "dst_ip": "bytes", "orig_prefix": "bytes"}},
@@ -1267,6 +1259,7 @@ def build_eth_ipv4_icmp(B):
         },
         "messages": {
             "wire_tx": {"fields": {"frame": "bytes"}},
+            "eth_rx_clean": {"fields": {"frame": "bytes"}},
             "ipv6_rx": {"fields": {"frame": "bytes"}},
             "arp_learn": {"fields": {"ip": "bytes", "mac": "bytes"}},
             "arp_obs": {"fields": {"op": "int", "spa": "bytes", "tpa": "bytes", "sha": "bytes"}},
@@ -1347,16 +1340,23 @@ def build_eth_ipv4_icmp(B):
                    ["L2.ETH", "L2.VLAN"]),
             B.rule("ETH.SEND_GARP_NOOP", "READY", "READY", "cfg.send_garp",
                    B.eq_(B.var("local_ip"), zero_ip), [], ["L2.ETH"]),
-            *make_rx_rules(False),
-            *make_rx_rules(True),
+            B.rule("ETH.RX_VLAN_PASS", "READY", "READY", "net.rx_frame",
+                   B.and_(B.eq_(B.var("vlan_id"), 0), B.not_(is_vlan_tag)),
+                   [B.act_emit("eth_rx_clean", frame=f)],
+                   ["L2.ETH", "L2.VLAN"]),
             B.rule("ETH.RX_DROP_TAG_WHEN_UNTAGGED", "READY", "READY", "net.rx_frame",
                    B.and_(B.eq_(B.var("vlan_id"), 0), is_vlan_tag),
                    [B.act_set("rx_frames", B.add_(B.var("rx_frames"), 1))],
+                   ["L2.VLAN"]),
+            B.rule("ETH.RX_VLAN_STRIP", "READY", "READY", "net.rx_frame",
+                   B.and_(B.gt_(B.var("vlan_id"), 0), is_vlan_tag, B.eq_(rx_vid, B.var("vlan_id"))),
+                   [B.act_emit("eth_rx_clean", frame=B.b_concat(B.b_slice(f, 0, 12), B.b_slice(f, 16, B.sub_(flen, 16))))],
                    ["L2.VLAN"]),
             B.rule("ETH.RX_DROP_BAD_VLAN", "READY", "READY", "net.rx_frame",
                    B.and_(B.gt_(B.var("vlan_id"), 0), B.not_(B.and_(is_vlan_tag, B.eq_(rx_vid, B.var("vlan_id"))))),
                    [B.act_set("rx_frames", B.add_(B.var("rx_frames"), 1))],
                    ["L2.VLAN"]),
+            *rx_untagged_rules,
             B.rule("ETH.REASS_ICMP", "READY", "READY", "l3.reassembled",
                    B.and_(B.eq_(B.ev("proto"), 1), B.ge_(B.b_len(B.ev("payload")), 8),
                           B.eq_(B.u8(B.ev("payload"), 0), 8), B.eq_(B.u8(B.ev("payload"), 1), 0),
@@ -6051,6 +6051,12 @@ def build_system_recipe():
                 "target": "ipv6_icmpv6",
                 "event": "cfg.dhcp6_release",
                 "args": [],
+            },
+            "eth_ipv4_icmp.eth_rx_clean": {
+                "kind": "singleton",
+                "target": "eth_ipv4_icmp",
+                "event": "net.rx_untagged",
+                "args": [{"from_field": "frame"}],
             },
             "eth_ipv4_icmp.arp_learn": {
                 "kind": "upsert",
