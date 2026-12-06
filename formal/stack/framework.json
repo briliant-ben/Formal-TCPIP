@@ -68,13 +68,13 @@
       "id": "stack/tcp_connection",
       "model": "model/stack/tcp_connection.json",
       "manifest": "formal/stack/stack/tcp_connection/manifest.json",
-      "proof_manifest_sha256": "939f03cfbd34f05c5d3c15065faf751d142461a7c439ce392d80403afd6dbb52"
+      "proof_manifest_sha256": "f9d7c11b3f2e74c354799e8b6d52c3ba8906f0e1db509aa7727d1cfd586f29ff"
     },
     {
       "id": "stack/dhcpv4_client",
       "model": "model/stack/dhcpv4_client.json",
       "manifest": "formal/stack/stack/dhcpv4_client/manifest.json",
-      "proof_manifest_sha256": "af27699d2d7a41598d6b811dfb2079b5617d0926ca11302ec667f52b8710432c"
+      "proof_manifest_sha256": "62c478c0858293f5d09dc31078f2887a4878fc6bb55f0a5a93602d0f02ad5fe5"
     },
     {
       "id": "stack/dns_resolver",

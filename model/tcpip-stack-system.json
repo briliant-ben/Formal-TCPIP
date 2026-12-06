@@ -227,7 +227,11 @@
         "server_ip": 4,
         "netmask": 4,
         "gateway": 4,
-        "dns_ip": 4
+        "dns_ip": 4,
+        "_t_mask": 4,
+        "_t_gw": 4,
+        "_t_dns": 4,
+        "_t_srv": 4
       }
     },
     "dns_resolver": {
@@ -2304,6 +2308,34 @@
         "out_id": "DHCP_EXPIRED"
       }
     ],
+    "dhcpv4_client.rx_parsed": {
+      "kind": "singleton",
+      "target": "dhcpv4_client",
+      "event": "dhcp.rx_parsed",
+      "args": [
+        {
+          "from_field": "mtype"
+        },
+        {
+          "from_field": "yiaddr"
+        },
+        {
+          "from_field": "netmask"
+        },
+        {
+          "from_field": "gateway"
+        },
+        {
+          "from_field": "dns_ip"
+        },
+        {
+          "from_field": "lease_s"
+        },
+        {
+          "from_field": "server_ip"
+        }
+      ]
+    },
     "dns_resolver.dns_parsed": {
       "kind": "lookup_chain",
       "attempts": [

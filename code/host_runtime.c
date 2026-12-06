@@ -334,19 +334,24 @@ static void on_stack_output(void *raw_ctx, int out_id, uint16_t src_slot,
         case TCPIP_STACK_OUT_TCP_RX_DATA: {
             uint16_t dlen;
             fsa_host_tcp_slot_t *ts;
-            uint32_t space, take, i;
+            uint32_t space, take, pos, first;
             if (src_slot >= (uint16_t)TCPIP_STACK_CAP_TCP_CONNECTION || nfields < 1 || fields[0].kind != FSA_KIND_BYTES) break;
             dlen = fields[0].bytes.len;
             if (dlen == 0U || !fields[0].bytes.ptr) break;
             ts = &st->tcp_slots[src_slot];
             space = (uint32_t)FSA_HOST_TCP_RX_BUF_CAP - ts->rx_len;
             take = (uint32_t)dlen < space ? (uint32_t)dlen : space;
-            for (i = 0; i < take; i++) {
-                uint32_t pos = (ts->rx_head + ts->rx_len + i) % (uint32_t)FSA_HOST_TCP_RX_BUF_CAP;
-                ts->rx_buf[pos] = fields[0].bytes.ptr[i];
+            if (take > 0U) {
+                pos = (ts->rx_head + ts->rx_len) % (uint32_t)FSA_HOST_TCP_RX_BUF_CAP;
+                first = (uint32_t)FSA_HOST_TCP_RX_BUF_CAP - pos;
+                if (first > take) first = take;
+                memcpy(ts->rx_buf + pos, fields[0].bytes.ptr, first);
+                if (take > first) {
+                    memcpy(ts->rx_buf, fields[0].bytes.ptr + first, take - first);
+                }
+                ts->rx_len += take;
+                ts->total_rx_bytes += (uint64_t)take;
             }
-            ts->rx_len += take;
-            ts->total_rx_bytes += (uint64_t)take;
             host_notify_app(st);
             break;
         }
@@ -2400,7 +2405,7 @@ int fsa_host_tcp_pump(fsa_host_stack_t *st, int64_t now_ms, int slot) {
 
 int fsa_host_tcp_recv(fsa_host_stack_t *st, int64_t now_ms, int slot,
                       uint8_t *dst, uint32_t cap, int *eof_out, uint32_t timeout_ms) {
-    uint32_t take = 0U, i;
+    uint32_t take = 0U, first;
     if (!st || slot < 0 || slot >= TCPIP_STACK_CAP_TCP_CONNECTION || (!dst && cap > 0U)) return -1;
     host_lock(st);
 #if !FSA_HOST_NO_SYS && !defined(FSA_HOST_FREERTOS)
@@ -2418,11 +2423,16 @@ int fsa_host_tcp_recv(fsa_host_stack_t *st, int64_t now_ms, int slot,
     {
         fsa_host_tcp_slot_t *ts = &st->tcp_slots[slot];
         take = ts->rx_len < cap ? ts->rx_len : cap;
-        for (i = 0U; i < take; i++) {
-            dst[i] = ts->rx_buf[(ts->rx_head + i) % (uint32_t)FSA_HOST_TCP_RX_BUF_CAP];
+        if (take > 0U) {
+            first = (uint32_t)FSA_HOST_TCP_RX_BUF_CAP - ts->rx_head;
+            if (first > take) first = take;
+            memcpy(dst, ts->rx_buf + ts->rx_head, first);
+            if (take > first) {
+                memcpy(dst + first, ts->rx_buf, take - first);
+            }
+            ts->rx_head = (ts->rx_head + take) % (uint32_t)FSA_HOST_TCP_RX_BUF_CAP;
+            ts->rx_len -= take;
         }
-        ts->rx_head = (ts->rx_head + take) % (uint32_t)FSA_HOST_TCP_RX_BUF_CAP;
-        ts->rx_len -= take;
         if (eof_out) {
             *eof_out = (ts->rx_len == 0U && (ts->peer_eof || ts->closed)) ? 1 : 0;
         }

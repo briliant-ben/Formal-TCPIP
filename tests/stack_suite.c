@@ -71,6 +71,39 @@ static size_t build_dhcp_reply(uint8_t *out, uint8_t msg_type, uint32_t xid,
     return pos;
 }
 
+static size_t build_dhcp_reordered_reply(uint8_t *out, uint8_t msg_type, uint32_t xid,
+                                         const uint8_t yiaddr[4], const uint8_t srv_ip[4],
+                                         const uint8_t mask[4], const uint8_t gw[4],
+                                         const uint8_t dns_ip[4], const uint8_t mac[6]) {
+    size_t pos = 240U;
+    memset(out, 0, 340U);
+    out[0] = 2U;
+    out[1] = 1U;
+    out[2] = 6U;
+    out[4] = (uint8_t)((xid >> 24) & 0xFFU);
+    out[5] = (uint8_t)((xid >> 16) & 0xFFU);
+    out[6] = (uint8_t)((xid >> 8) & 0xFFU);
+    out[7] = (uint8_t)(xid & 0xFFU);
+    out[10] = 0x80U;
+    memcpy(out + 16, yiaddr, 4U);
+    memcpy(out + 28, mac, 6U);
+    out[236] = 99U;
+    out[237] = 130U;
+    out[238] = 83U;
+    out[239] = 99U;
+
+    /* Real home-router TLV order: Opt 54 -> Opt 51 -> Opt 125 (35B) -> Opt 1 -> Opt 3 -> Opt 6 -> Opt 53 (hop 6). */
+    out[pos++] = 54U; out[pos++] = 4U;  memcpy(out + pos, srv_ip, 4U); pos += 4U;
+    out[pos++] = 51U; out[pos++] = 4U;  out[pos++] = 0; out[pos++] = 1; out[pos++] = 0x51U; out[pos++] = 0x80U;
+    out[pos++] = 125U; out[pos++] = 35U; pos += 35U;
+    out[pos++] = 1U;  out[pos++] = 4U;  memcpy(out + pos, mask, 4U);   pos += 4U;
+    out[pos++] = 3U;  out[pos++] = 4U;  memcpy(out + pos, gw, 4U);     pos += 4U;
+    out[pos++] = 6U;  out[pos++] = 4U;  memcpy(out + pos, dns_ip, 4U); pos += 4U;
+    out[pos++] = 53U; out[pos++] = 1U;  out[pos++] = msg_type;
+    out[pos++] = 255U;
+    return pos;
+}
+
 static size_t build_dns_a_reply(uint8_t *out, const uint8_t *query, size_t qlen,
                                 const uint8_t ans_ip[4], uint32_t ttl_s) {
     size_t pos = 0U;
@@ -3473,8 +3506,22 @@ static int test_dhcpv4_renew_rebind_nak_release_decline(void) {
     CHECK(fsa_host_udp_recv(srv, srv_sock, &dg, 0U) >= 244 && dg.data[242] == 4U, "srv received DHCPDECLINE (type 4)");
     CHECK(fsa_host_dhcp_poll(cli, &info) == 0, "DHCPDECLINE reset cli to INIT");
 
-    fsa_host_destroy(cli, now + 20);
-    fsa_host_destroy(srv, now + 20);
+    /* 6) Real-router reordered TLV options (Opt 54, Opt 51, Opt 125 35B, Opt 1, Opt 3, Opt 6, Opt 53 at hop 6) */
+    CHECK(fsa_host_dhcp_start(cli, now + 20, mac_cli, 0x44440004U) == FSA_OK, "dhcp start #4 reordered");
+    (void)fsa_host_veth_step_until_quiescent(&veth, now + 20, 16);
+    CHECK(fsa_host_udp_recv(srv, srv_sock, &dg, 0U) >= 244, "rx disc #4");
+    rlen = build_dhcp_reordered_reply(reply, 2U, 0x44440004U, lease_ip, srv_ip, mask, srv_ip, srv_ip, mac_cli);
+    CHECK(fsa_host_udp_sendto(srv, now + 20, srv_sock, srv_ip, bcast_ip, 68U, reply, (uint16_t)rlen) == FSA_OK, "tx reordered offer");
+    (void)fsa_host_veth_step_until_quiescent(&veth, now + 20, 16);
+    CHECK(fsa_host_udp_recv(srv, srv_sock, &dg, 0U) >= 244, "rx req #4");
+    rlen = build_dhcp_reordered_reply(reply, 5U, 0x44440004U, lease_ip, srv_ip, mask, srv_ip, srv_ip, mac_cli);
+    CHECK(fsa_host_udp_sendto(srv, now + 20, srv_sock, srv_ip, bcast_ip, 68U, reply, (uint16_t)rlen) == FSA_OK, "tx reordered ack");
+    (void)fsa_host_veth_step_until_quiescent(&veth, now + 20, 16);
+    CHECK(fsa_host_dhcp_poll(cli, &info) == 1 && memcmp(info.ip, lease_ip, 4U) == 0 &&
+          memcmp(info.dns_ip, srv_ip, 4U) == 0, "BOUND with Opt 53 at hop 6");
+
+    fsa_host_destroy(cli, now + 25);
+    fsa_host_destroy(srv, now + 25);
     return 0;
 }
 

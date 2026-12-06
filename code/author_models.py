@@ -2585,14 +2585,17 @@ def build_tcp_connection(B):
             f"TCP.SEND_EMPTY_{st}", st, st, "app.send",
             B.eq_(B.b_len(B.ev("data")), 0), [], ["L4.TCP"],
         ))
+        c_len_post = B.min_(seg_mss, B.min_(avail_w, B.sub_(B.b_len(B.var("snd_buf")), u_off)))
+        c_bytes_post = B.b_slice(B.var("snd_buf"), u_off, c_len_post)
+        nxt1_post = B.seq_add_(B.var("snd_nxt"), c_len_post)
         transitions.append(B.rule(
             f"TCP.SEND_NOW_{st}", st, st, "app.send",
             B.and_(fit_nonempty, can_tx),
             [B.act_cancel("delack_timer"), B.act_set("ack_pending", False),
-             tx_seg(B.var("snd_nxt"), B.var("rcv_nxt"), 24, B.var("rcv_wnd"), None, c_bytes),
-             B.act_set("snd_nxt", nxt1),
              B.act_set("snd_buf", B.b_slice(sbuf_next, 0, 8192)),
              B.act_set("snd_lbb", B.seq_add_(B.var("snd_lbb"), B.b_len(B.ev("data")))),
+             tx_seg(B.var("snd_nxt"), B.var("rcv_nxt"), 24, B.var("rcv_wnd"), None, c_bytes_post),
+             B.act_set("snd_nxt", nxt1_post),
              B.act_arm("rtx_timer", B.var("rto_ms"))],
             ["L4.TCP"],
         ))
@@ -3109,59 +3112,94 @@ def build_dhcpv4_client(B):
         )
         return _udp_build_pkt(B, ciaddr, dst_ip, 68, 67, bootp)
 
-    # Parse DHCP message type from first 2 TLV hops in guard (O(1) AST);
-    # parse TLV options 1, 3, 6, 51, 54 sequentially in action steps using _opt_off.
+    # Parse DHCP options (1, 3, 6, 51, 53, 54) sequentially across up to 12 TLV hops in dhcp.rx,
+    # then emit dhcp.rx_parsed so real routers putting Opt 54/51/125/etc. before Opt 53 bind cleanly.
     p = B.ev("payload")
     yiaddr = B.b_slice(p, 16, 4)
 
-    def guard_mtype():
-        pos0 = 240
-        op0 = B.u8(p, pos0)
-        ol0 = B.u8(p, 241)
-        mt0 = B.ite_(B.and_(B.eq_(op0, 53), B.ge_(ol0, 1)), B.u8(p, 242), 0)
-        pos1 = B.add_(240, B.ite_(B.eq_(op0, 0), 1, B.ite_(B.eq_(op0, 255), 0, B.add_(2, ol0))))
-        op1 = B.u8(p, pos1)
-        ol1 = B.u8(p, B.add_(pos1, 1))
-        return B.ite_(B.and_(B.eq_(op1, 53), B.ge_(ol1, 1)), B.u8(p, B.add_(pos1, 2)), mt0)
-
-    def scan_tlv_acts(include_server_id):
-        acts = [B.act_set("_opt_off", 240), B.act_set("lease_s", 60)]
-        if include_server_id:
-            acts.append(B.act_set("server_ip", zero4))
+    def scan_tlv_acts():
+        acts = [
+            B.act_set("_opt_off", 240),
+            B.act_set("_mtype", 0),
+            B.act_set("_t_lease", 60),
+            B.act_set("_t_mask", B.var("netmask")),
+            B.act_set("_t_gw", B.var("gateway")),
+            B.act_set("_t_dns", B.var("dns_ip")),
+            B.act_set("_t_srv", zero4),
+        ]
         op_v = B.u8(p, B.var("_opt_off"))
         ol_v = B.u8(p, B.add_(B.var("_opt_off"), 1))
         vp_v = B.add_(B.var("_opt_off"), 2)
-        in_range = B.and_(B.ge_(ol_v, 4), B.ge_(vp_v, 0), B.le_(B.add_(vp_v, 4), B.b_len(p)))
+        in_range1 = B.and_(B.ge_(ol_v, 1), B.ge_(vp_v, 0), B.le_(B.add_(vp_v, 1), B.b_len(p)))
+        in_range4 = B.and_(B.ge_(ol_v, 4), B.ge_(vp_v, 0), B.le_(B.add_(vp_v, 4), B.b_len(p)))
         step_v = B.ite_(B.eq_(op_v, 0), 1, B.ite_(B.eq_(op_v, 255), 0, B.add_(2, ol_v)))
         raw_lt = B.u32be_int(p, vp_v)
         clamped_lt = B.ite_(B.ge_(raw_lt, 10), B.min_(86400, raw_lt), 10)
-        for _ in range(6):
-            acts.append(B.act_set("netmask", B.ite_(B.and_(B.eq_(op_v, 1), in_range), B.b_slice(p, vp_v, 4), B.var("netmask"))))
-            acts.append(B.act_set("gateway", B.ite_(B.and_(B.eq_(op_v, 3), in_range), B.b_slice(p, vp_v, 4), B.var("gateway"))))
-            acts.append(B.act_set("dns_ip", B.ite_(B.and_(B.eq_(op_v, 6), in_range), B.b_slice(p, vp_v, 4), B.var("dns_ip"))))
-            acts.append(B.act_set("lease_s", B.ite_(B.and_(B.eq_(op_v, 51), in_range),
-                                                   clamped_lt,
-                                                   B.var("lease_s"))))
-            if include_server_id:
-                acts.append(B.act_set("server_ip", B.ite_(B.and_(B.eq_(op_v, 54), in_range), B.b_slice(p, vp_v, 4), B.var("server_ip"))))
+        for _ in range(12):
+            acts.append(B.act_set("_mtype", B.ite_(B.and_(B.eq_(op_v, 53), in_range1, B.eq_(B.var("_mtype"), 0)),
+                                                   B.u8(p, vp_v), B.var("_mtype"))))
+            acts.append(B.act_set("_t_mask", B.ite_(B.and_(B.eq_(op_v, 1), in_range4),
+                                                    B.b_slice(p, vp_v, 4), B.var("_t_mask"))))
+            acts.append(B.act_set("_t_gw", B.ite_(B.and_(B.eq_(op_v, 3), in_range4),
+                                                  B.b_slice(p, vp_v, 4), B.var("_t_gw"))))
+            acts.append(B.act_set("_t_dns", B.ite_(B.and_(B.eq_(op_v, 6), in_range4),
+                                                   B.b_slice(p, vp_v, 4), B.var("_t_dns"))))
+            acts.append(B.act_set("_t_lease", B.ite_(B.and_(B.eq_(op_v, 51), in_range4),
+                                                     clamped_lt, B.var("_t_lease"))))
+            acts.append(B.act_set("_t_srv", B.ite_(B.and_(B.eq_(op_v, 54), in_range4),
+                                                   B.b_slice(p, vp_v, 4), B.var("_t_srv"))))
             acts.append(B.act_set("_opt_off", B.add_(B.var("_opt_off"), step_v)))
-        if include_server_id:
-            acts.append(B.act_set("server_ip", B.ite_(B.eq_(B.var("server_ip"), zero4), B.b_slice(B.ev("src_ip"), 0, 4), B.var("server_ip"))))
+        acts.append(B.act_set("_t_srv", B.ite_(B.eq_(B.var("_t_srv"), zero4),
+                                               B.b_slice(B.ev("src_ip"), 0, 4), B.var("_t_srv"))))
+        acts.append(B.act_emit(
+            "rx_parsed",
+            mtype=B.var("_mtype"),
+            yiaddr=yiaddr,
+            netmask=B.var("_t_mask"),
+            gateway=B.var("_t_gw"),
+            dns_ip=B.var("_t_dns"),
+            lease_s=B.var("_t_lease"),
+            server_ip=B.var("_t_srv"),
+        ))
         return acts
 
-    mtype = guard_mtype()
     valid_reply = B.and_(
         B.ge_(B.b_len(p), 244),
         B.eq_(B.u8(p, 0), 2),
         B.eq_(B.u32be_int(p, 4), B.var("xid")),
         B.eq_(B.b_slice(p, 236, 4), magic),
+        B.eq_(B.b_len(B.ev("src_ip")), 4),
     )
-    g_ack = B.and_(valid_reply, B.eq_(mtype, 5))
-    g_nak = B.and_(valid_reply, B.not_(B.eq_(mtype, 5)), B.eq_(mtype, 6))
-    g_rebind_ack = B.and_(valid_reply, B.eq_(mtype, 5), B.eq_(B.b_len(B.ev("src_ip")), 4))
+    valid_parsed = B.and_(
+        B.eq_(B.b_len(B.ev("yiaddr")), 4),
+        B.eq_(B.b_len(B.ev("netmask")), 4),
+        B.eq_(B.b_len(B.ev("gateway")), 4),
+        B.eq_(B.b_len(B.ev("dns_ip")), 4),
+        B.eq_(B.b_len(B.ev("server_ip")), 4),
+        B.ge_(B.ev("lease_s"), 10),
+        B.le_(B.ev("lease_s"), 86400),
+    )
+    g_offer = B.and_(valid_parsed, B.eq_(B.ev("mtype"), 2))
+    g_ack = B.and_(valid_parsed, B.eq_(B.ev("mtype"), 5))
+    g_nak = B.and_(valid_parsed, B.ne_(B.ev("mtype"), 5), B.eq_(B.ev("mtype"), 6))
+    apply_parsed_offer = [
+        B.act_set("offered_ip", B.ev("yiaddr")),
+        B.act_set("server_ip", B.ev("server_ip")),
+        B.act_set("netmask", B.ev("netmask")),
+        B.act_set("gateway", B.ev("gateway")),
+        B.act_set("dns_ip", B.ev("dns_ip")),
+        B.act_set("lease_s", B.ev("lease_s")),
+    ]
+    apply_parsed_ack = [
+        B.act_set("offered_ip", B.ev("yiaddr")),
+        B.act_set("netmask", B.ev("netmask")),
+        B.act_set("gateway", B.ev("gateway")),
+        B.act_set("dns_ip", B.ev("dns_ip")),
+        B.act_set("lease_s", B.ev("lease_s")),
+    ]
 
     disc_pkt = build_dhcp_pkt(1, zero4, bcast, True, B.b_slice(B.ev("mac"), 0, 6), B.ev("xid"), None, None)
-    req_pkt = build_dhcp_pkt(3, zero4, bcast, True, B.var("client_mac"), B.var("xid"), yiaddr, B.var("server_ip"))
+    req_pkt = build_dhcp_pkt(3, zero4, bcast, True, B.var("client_mac"), B.var("xid"), B.var("offered_ip"), B.var("server_ip"))
     retry_disc = build_dhcp_pkt(1, zero4, bcast, True, B.var("client_mac"), B.var("xid"), None, None)
     retry_req = build_dhcp_pkt(3, zero4, bcast, True, B.var("client_mac"), B.var("xid"), B.var("offered_ip"), B.var("server_ip"))
     renew_req = build_dhcp_pkt(3, B.var("offered_ip"), B.var("server_ip"), False, B.var("client_mac"), B.var("xid"), None, None)
@@ -3185,7 +3223,7 @@ def build_dhcpv4_client(B):
         "ir_version": "0.6",
         "semantics": "flat-efsm-atomic-ordered-v1",
         "protocol": "dhcpv4-client",
-        "scope": {"terminal_states": [], "excluded": ["DHCP relay", "options > 6"]},
+        "scope": {"terminal_states": [], "excluded": ["DHCP relay", "options > 12"]},
         "states": ["INIT", "SELECTING", "REQUESTING", "BOUND", "RENEWING", "REBINDING"],
         "initial_state": "INIT",
         "requirements": reqs,
@@ -3194,18 +3232,28 @@ def build_dhcpv4_client(B):
             "retries": {"type": "int", "initial": 0},
             "lease_s": {"type": "int", "initial": 60},
             "_opt_off": {"type": "int", "initial": 240},
+            "_mtype": {"type": "int", "initial": 0},
+            "_t_lease": {"type": "int", "initial": 60},
             "client_mac": {"type": "bytes", "initial": [2, 0, 0, 0, 0, 1]},
             "offered_ip": {"type": "bytes", "initial": [0, 0, 0, 0]},
             "server_ip": {"type": "bytes", "initial": [0, 0, 0, 0]},
             "netmask": {"type": "bytes", "initial": [255, 255, 255, 0]},
             "gateway": {"type": "bytes", "initial": [0, 0, 0, 0]},
             "dns_ip": {"type": "bytes", "initial": [0, 0, 0, 0]},
+            "_t_mask": {"type": "bytes", "initial": [255, 255, 255, 0]},
+            "_t_gw": {"type": "bytes", "initial": [0, 0, 0, 0]},
+            "_t_dns": {"type": "bytes", "initial": [0, 0, 0, 0]},
+            "_t_srv": {"type": "bytes", "initial": [0, 0, 0, 0]},
         },
         "events": {
             "dhcp.start": {"origin": "application", "fields": {"mac": "bytes", "xid": "int"}},
             "dhcp.release": {"origin": "application", "fields": {}},
             "dhcp.decline": {"origin": "application", "fields": {}},
             "dhcp.rx": {"origin": "network", "fields": {"src_ip": "bytes", "payload": "bytes"}},
+            "dhcp.rx_parsed": {"origin": "network", "fields": {
+                "mtype": "int", "yiaddr": "bytes", "netmask": "bytes",
+                "gateway": "bytes", "dns_ip": "bytes", "lease_s": "int", "server_ip": "bytes",
+            }},
             "dhcp.tmr": {"origin": "timer", "fields": {}},
             "dhcp.t1_tmr": {"origin": "timer", "fields": {}},
             "dhcp.t2_tmr": {"origin": "timer", "fields": {}},
@@ -3213,6 +3261,10 @@ def build_dhcpv4_client(B):
         },
         "messages": {
             "tx_ip": {"fields": {"src_ip": "bytes", "dst_ip": "bytes", "proto": "int", "payload": "bytes"}},
+            "rx_parsed": {"fields": {
+                "mtype": "int", "yiaddr": "bytes", "netmask": "bytes",
+                "gateway": "bytes", "dns_ip": "bytes", "lease_s": "int", "server_ip": "bytes",
+            }},
             "lease_assigned": {"fields": {"ip": "bytes", "mask": "bytes", "gw": "bytes", "dns_ip": "bytes"}},
             "lease_expired": {"fields": {"ip": "bytes", "mask": "bytes", "gw": "bytes", "dns_ip": "bytes"}},
         },
@@ -3232,29 +3284,33 @@ def build_dhcpv4_client(B):
                     B.act_arm("retry_timer", 1000),
                     B.act_emit("tx_ip", src_ip=zero4, dst_ip=bcast, proto=17, payload=disc_pkt)],
                    ["CTRL.DHCP"]),
-            B.rule("DHCP.OFFER", "SELECTING", "REQUESTING", "dhcp.rx",
-                   B.and_(valid_reply, B.eq_(mtype, 2), B.eq_(B.b_len(B.ev("src_ip")), 4)),
-                   [B.act_set("offered_ip", yiaddr),
-                    *scan_tlv_acts(True),
+            *[B.rule(f"DHCP.RX_SCAN_{st}", st, st, "dhcp.rx", valid_reply, scan_tlv_acts(), ["CTRL.DHCP"])
+              for st in ("SELECTING", "REQUESTING", "RENEWING", "REBINDING")],
+            *[B.rule(f"DHCP.RX_IGNORE_{st}", st, st, "dhcp.rx", B.not_(valid_reply), [], ["CTRL.DHCP"])
+              for st in ("SELECTING", "REQUESTING", "RENEWING", "REBINDING")],
+            *[B.rule(f"DHCP.RX_NOOP_{st}", st, st, "dhcp.rx", True, [], ["CTRL.DHCP"])
+              for st in ("INIT", "BOUND")],
+            B.rule("DHCP.OFFER", "SELECTING", "REQUESTING", "dhcp.rx_parsed",
+                   g_offer,
+                   [*apply_parsed_offer,
                     B.act_set("retries", 0),
                     B.act_arm("retry_timer", 1000),
                     B.act_emit("tx_ip", src_ip=zero4, dst_ip=bcast, proto=17, payload=req_pkt)],
                    ["CTRL.DHCP"]),
-            B.rule("DHCP.ACK", "REQUESTING", "BOUND", "dhcp.rx",
+            B.rule("DHCP.PARSED_IGNORE_SEL", "SELECTING", "SELECTING", "dhcp.rx_parsed",
+                   B.not_(g_offer), [], ["CTRL.DHCP"]),
+            B.rule("DHCP.ACK", "REQUESTING", "BOUND", "dhcp.rx_parsed",
                    g_ack,
                    [B.act_cancel("retry_timer"),
-                    B.act_set("offered_ip", yiaddr),
-                    *scan_tlv_acts(False),
+                    *apply_parsed_ack,
                     B.act_arm("t1_timer", t1_ms),
                     emit_bound],
                    ["CTRL.DHCP"]),
-            B.rule("DHCP.NAK_REQ", "REQUESTING", "INIT", "dhcp.rx",
+            B.rule("DHCP.NAK_REQ", "REQUESTING", "INIT", "dhcp.rx_parsed",
                    g_nak,
                    [*cancel_all, B.act_set("offered_ip", zero4), B.act_set("retries", 0)],
                    ["CTRL.DHCP"]),
-            B.rule("DHCP.RX_IGNORE_SEL", "SELECTING", "SELECTING", "dhcp.rx",
-                   B.not_(B.and_(valid_reply, B.eq_(mtype, 2), B.eq_(B.b_len(B.ev("src_ip")), 4))), [], ["CTRL.DHCP"]),
-            B.rule("DHCP.RX_IGNORE_REQ", "REQUESTING", "REQUESTING", "dhcp.rx",
+            B.rule("DHCP.PARSED_IGNORE_REQ", "REQUESTING", "REQUESTING", "dhcp.rx_parsed",
                    B.and_(B.not_(g_ack), B.not_(g_nak)), [], ["CTRL.DHCP"]),
 
             # BOUND -> RENEWING -> REBINDING -> INIT
@@ -3264,20 +3320,19 @@ def build_dhcpv4_client(B):
                     B.act_arm("t2_timer", t2_delta_ms),
                     B.act_emit("tx_ip", src_ip=B.var("offered_ip"), dst_ip=B.var("server_ip"), proto=17, payload=renew_req)],
                    ["CTRL.DHCP"]),
-            B.rule("DHCP.RENEW_ACK", "RENEWING", "BOUND", "dhcp.rx",
+            B.rule("DHCP.RENEW_ACK", "RENEWING", "BOUND", "dhcp.rx_parsed",
                    g_ack,
                    [B.act_cancel("retry_timer"),
                     B.act_cancel("t2_timer"),
-                    B.act_set("offered_ip", yiaddr),
-                    *scan_tlv_acts(False),
+                    *apply_parsed_ack,
                     B.act_arm("t1_timer", t1_ms),
                     emit_bound],
                    ["CTRL.DHCP"]),
-            B.rule("DHCP.RENEW_NAK", "RENEWING", "INIT", "dhcp.rx",
+            B.rule("DHCP.RENEW_NAK", "RENEWING", "INIT", "dhcp.rx_parsed",
                    g_nak,
                    [*cancel_all, *clear_and_expire],
                    ["CTRL.DHCP"]),
-            B.rule("DHCP.RX_IGNORE_RENEW", "RENEWING", "RENEWING", "dhcp.rx",
+            B.rule("DHCP.PARSED_IGNORE_RENEW", "RENEWING", "RENEWING", "dhcp.rx_parsed",
                    B.and_(B.not_(g_ack), B.not_(g_nak)), [], ["CTRL.DHCP"]),
             B.rule("DHCP.T2_REBIND", "RENEWING", "REBINDING", "dhcp.t2_tmr", True,
                    [B.act_cancel("retry_timer"),
@@ -3286,22 +3341,22 @@ def build_dhcpv4_client(B):
                     B.act_arm("lease_timer", exp_delta_ms),
                     B.act_emit("tx_ip", src_ip=B.var("offered_ip"), dst_ip=bcast, proto=17, payload=rebind_req)],
                    ["CTRL.DHCP"]),
-            B.rule("DHCP.REBIND_ACK", "REBINDING", "BOUND", "dhcp.rx",
-                   g_rebind_ack,
+            B.rule("DHCP.REBIND_ACK", "REBINDING", "BOUND", "dhcp.rx_parsed",
+                   g_ack,
                    [B.act_cancel("retry_timer"),
                     B.act_cancel("lease_timer"),
-                    B.act_set("offered_ip", yiaddr),
-                    *scan_tlv_acts(True),
+                    *apply_parsed_offer,
                     B.act_arm("t1_timer", t1_ms),
                     emit_bound],
                    ["CTRL.DHCP"]),
-            B.rule("DHCP.REBIND_NAK", "REBINDING", "INIT", "dhcp.rx",
+            B.rule("DHCP.REBIND_NAK", "REBINDING", "INIT", "dhcp.rx_parsed",
                    g_nak,
                    [*cancel_all, *clear_and_expire],
                    ["CTRL.DHCP"]),
-            B.rule("DHCP.RX_IGNORE_REBIND", "REBINDING", "REBINDING", "dhcp.rx",
-                   B.and_(B.not_(g_rebind_ack), B.not_(g_nak)),
-                   [], ["CTRL.DHCP"]),
+            B.rule("DHCP.PARSED_IGNORE_REBIND", "REBINDING", "REBINDING", "dhcp.rx_parsed",
+                   B.and_(B.not_(g_ack), B.not_(g_nak)), [], ["CTRL.DHCP"]),
+            *[B.rule(f"DHCP.PARSED_NOOP_{st}", st, st, "dhcp.rx_parsed", True, [], ["CTRL.DHCP"])
+              for st in ("INIT", "BOUND")],
             B.rule("DHCP.LEASE_EXP", "REBINDING", "INIT", "dhcp.lease_tmr", True,
                    [B.act_cancel("retry_timer"), *clear_and_expire],
                    ["CTRL.DHCP"]),
@@ -5847,7 +5902,11 @@ def build_system_recipe():
                 "model": "stack/dhcpv4_client.json", "prefix": "fsa_dhcp", "capacity": 1,
                 "optional": True,
                 "byte_cap": 600, "arena_cap": 4096,
-                "byte_var_caps": {"client_mac": 6, "offered_ip": 4, "server_ip": 4, "netmask": 4, "gateway": 4, "dns_ip": 4},
+                "byte_var_caps": {
+                    "client_mac": 6, "offered_ip": 4, "server_ip": 4,
+                    "netmask": 4, "gateway": 4, "dns_ip": 4,
+                    "_t_mask": 4, "_t_gw": 4, "_t_dns": 4, "_t_srv": 4,
+                },
             },
             "dns_resolver": {
                 "model": "stack/dns_resolver.json", "prefix": "fsa_dns", "capacity": 4,
@@ -6616,6 +6675,16 @@ def build_system_recipe():
                 },
                 {"kind": "host_out", "out_id": "DHCP_EXPIRED"},
             ],
+            "dhcpv4_client.rx_parsed": {
+                "kind": "singleton",
+                "target": "dhcpv4_client",
+                "event": "dhcp.rx_parsed",
+                "args": [
+                    {"from_field": "mtype"}, {"from_field": "yiaddr"}, {"from_field": "netmask"},
+                    {"from_field": "gateway"}, {"from_field": "dns_ip"}, {"from_field": "lease_s"},
+                    {"from_field": "server_ip"},
+                ],
+            },
             "dns_resolver.dns_parsed": {
                 "kind": "lookup_chain",
                 "attempts": [

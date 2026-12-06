@@ -518170,6 +518170,50 @@
           }
         },
         {
+          "set": {
+            "var": "snd_buf",
+            "value": {
+              "op": "bytes_slice",
+              "args": [
+                {
+                  "op": "bytes_concat",
+                  "args": [
+                    {
+                      "var": "snd_buf"
+                    },
+                    {
+                      "event": "data"
+                    }
+                  ]
+                },
+                0,
+                8192
+              ]
+            }
+          }
+        },
+        {
+          "set": {
+            "var": "snd_lbb",
+            "value": {
+              "op": "seq_add",
+              "args": [
+                {
+                  "var": "snd_lbb"
+                },
+                {
+                  "op": "bytes_len",
+                  "args": [
+                    {
+                      "event": "data"
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        {
           "emit": {
             "message": "tx_ip",
             "fields": {
@@ -518624,15 +518668,7 @@
                                                             "op": "bytes_slice",
                                                             "args": [
                                                               {
-                                                                "op": "bytes_concat",
-                                                                "args": [
-                                                                  {
-                                                                    "var": "snd_buf"
-                                                                  },
-                                                                  {
-                                                                    "event": "data"
-                                                                  }
-                                                                ]
+                                                                "var": "snd_buf"
                                                               },
                                                               {
                                                                 "op": "seq_distance",
@@ -518747,23 +518783,10 @@
                                                                         "op": "sub",
                                                                         "args": [
                                                                           {
-                                                                            "op": "add",
+                                                                            "op": "bytes_len",
                                                                             "args": [
                                                                               {
-                                                                                "op": "bytes_len",
-                                                                                "args": [
-                                                                                  {
-                                                                                    "var": "snd_buf"
-                                                                                  }
-                                                                                ]
-                                                                              },
-                                                                              {
-                                                                                "op": "bytes_len",
-                                                                                "args": [
-                                                                                  {
-                                                                                    "event": "data"
-                                                                                  }
-                                                                                ]
+                                                                                "var": "snd_buf"
                                                                               }
                                                                             ]
                                                                           },
@@ -519201,15 +519224,7 @@
                                         "op": "bytes_slice",
                                         "args": [
                                           {
-                                            "op": "bytes_concat",
-                                            "args": [
-                                              {
-                                                "var": "snd_buf"
-                                              },
-                                              {
-                                                "event": "data"
-                                              }
-                                            ]
+                                            "var": "snd_buf"
                                           },
                                           {
                                             "op": "seq_distance",
@@ -519324,23 +519339,10 @@
                                                     "op": "sub",
                                                     "args": [
                                                       {
-                                                        "op": "add",
+                                                        "op": "bytes_len",
                                                         "args": [
                                                           {
-                                                            "op": "bytes_len",
-                                                            "args": [
-                                                              {
-                                                                "var": "snd_buf"
-                                                              }
-                                                            ]
-                                                          },
-                                                          {
-                                                            "op": "bytes_len",
-                                                            "args": [
-                                                              {
-                                                                "event": "data"
-                                                              }
-                                                            ]
+                                                            "var": "snd_buf"
                                                           }
                                                         ]
                                                       },
@@ -519433,15 +519435,7 @@
                     "op": "bytes_slice",
                     "args": [
                       {
-                        "op": "bytes_concat",
-                        "args": [
-                          {
-                            "var": "snd_buf"
-                          },
-                          {
-                            "event": "data"
-                          }
-                        ]
+                        "var": "snd_buf"
                       },
                       {
                         "op": "seq_distance",
@@ -519556,23 +519550,10 @@
                                 "op": "sub",
                                 "args": [
                                   {
-                                    "op": "add",
+                                    "op": "bytes_len",
                                     "args": [
                                       {
-                                        "op": "bytes_len",
-                                        "args": [
-                                          {
-                                            "var": "snd_buf"
-                                          }
-                                        ]
-                                      },
-                                      {
-                                        "op": "bytes_len",
-                                        "args": [
-                                          {
-                                            "event": "data"
-                                          }
-                                        ]
+                                        "var": "snd_buf"
                                       }
                                     ]
                                   },
@@ -519711,23 +519692,10 @@
                           "op": "sub",
                           "args": [
                             {
-                              "op": "add",
+                              "op": "bytes_len",
                               "args": [
                                 {
-                                  "op": "bytes_len",
-                                  "args": [
-                                    {
-                                      "var": "snd_buf"
-                                    }
-                                  ]
-                                },
-                                {
-                                  "op": "bytes_len",
-                                  "args": [
-                                    {
-                                      "event": "data"
-                                    }
-                                  ]
+                                  "var": "snd_buf"
                                 }
                               ]
                             },
@@ -519745,50 +519713,6 @@
                           ]
                         }
                       ]
-                    }
-                  ]
-                }
-              ]
-            }
-          }
-        },
-        {
-          "set": {
-            "var": "snd_buf",
-            "value": {
-              "op": "bytes_slice",
-              "args": [
-                {
-                  "op": "bytes_concat",
-                  "args": [
-                    {
-                      "var": "snd_buf"
-                    },
-                    {
-                      "event": "data"
-                    }
-                  ]
-                },
-                0,
-                8192
-              ]
-            }
-          }
-        },
-        {
-          "set": {
-            "var": "snd_lbb",
-            "value": {
-              "op": "seq_add",
-              "args": [
-                {
-                  "var": "snd_lbb"
-                },
-                {
-                  "op": "bytes_len",
-                  "args": [
-                    {
-                      "event": "data"
                     }
                   ]
                 }
@@ -522700,6 +522624,50 @@
           }
         },
         {
+          "set": {
+            "var": "snd_buf",
+            "value": {
+              "op": "bytes_slice",
+              "args": [
+                {
+                  "op": "bytes_concat",
+                  "args": [
+                    {
+                      "var": "snd_buf"
+                    },
+                    {
+                      "event": "data"
+                    }
+                  ]
+                },
+                0,
+                8192
+              ]
+            }
+          }
+        },
+        {
+          "set": {
+            "var": "snd_lbb",
+            "value": {
+              "op": "seq_add",
+              "args": [
+                {
+                  "var": "snd_lbb"
+                },
+                {
+                  "op": "bytes_len",
+                  "args": [
+                    {
+                      "event": "data"
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        {
           "emit": {
             "message": "tx_ip",
             "fields": {
@@ -523154,15 +523122,7 @@
                                                             "op": "bytes_slice",
                                                             "args": [
                                                               {
-                                                                "op": "bytes_concat",
-                                                                "args": [
-                                                                  {
-                                                                    "var": "snd_buf"
-                                                                  },
-                                                                  {
-                                                                    "event": "data"
-                                                                  }
-                                                                ]
+                                                                "var": "snd_buf"
                                                               },
                                                               {
                                                                 "op": "seq_distance",
@@ -523277,23 +523237,10 @@
                                                                         "op": "sub",
                                                                         "args": [
                                                                           {
-                                                                            "op": "add",
+                                                                            "op": "bytes_len",
                                                                             "args": [
                                                                               {
-                                                                                "op": "bytes_len",
-                                                                                "args": [
-                                                                                  {
-                                                                                    "var": "snd_buf"
-                                                                                  }
-                                                                                ]
-                                                                              },
-                                                                              {
-                                                                                "op": "bytes_len",
-                                                                                "args": [
-                                                                                  {
-                                                                                    "event": "data"
-                                                                                  }
-                                                                                ]
+                                                                                "var": "snd_buf"
                                                                               }
                                                                             ]
                                                                           },
@@ -523731,15 +523678,7 @@
                                         "op": "bytes_slice",
                                         "args": [
                                           {
-                                            "op": "bytes_concat",
-                                            "args": [
-                                              {
-                                                "var": "snd_buf"
-                                              },
-                                              {
-                                                "event": "data"
-                                              }
-                                            ]
+                                            "var": "snd_buf"
                                           },
                                           {
                                             "op": "seq_distance",
@@ -523854,23 +523793,10 @@
                                                     "op": "sub",
                                                     "args": [
                                                       {
-                                                        "op": "add",
+                                                        "op": "bytes_len",
                                                         "args": [
                                                           {
-                                                            "op": "bytes_len",
-                                                            "args": [
-                                                              {
-                                                                "var": "snd_buf"
-                                                              }
-                                                            ]
-                                                          },
-                                                          {
-                                                            "op": "bytes_len",
-                                                            "args": [
-                                                              {
-                                                                "event": "data"
-                                                              }
-                                                            ]
+                                                            "var": "snd_buf"
                                                           }
                                                         ]
                                                       },
@@ -523963,15 +523889,7 @@
                     "op": "bytes_slice",
                     "args": [
                       {
-                        "op": "bytes_concat",
-                        "args": [
-                          {
-                            "var": "snd_buf"
-                          },
-                          {
-                            "event": "data"
-                          }
-                        ]
+                        "var": "snd_buf"
                       },
                       {
                         "op": "seq_distance",
@@ -524086,23 +524004,10 @@
                                 "op": "sub",
                                 "args": [
                                   {
-                                    "op": "add",
+                                    "op": "bytes_len",
                                     "args": [
                                       {
-                                        "op": "bytes_len",
-                                        "args": [
-                                          {
-                                            "var": "snd_buf"
-                                          }
-                                        ]
-                                      },
-                                      {
-                                        "op": "bytes_len",
-                                        "args": [
-                                          {
-                                            "event": "data"
-                                          }
-                                        ]
+                                        "var": "snd_buf"
                                       }
                                     ]
                                   },
@@ -524241,23 +524146,10 @@
                           "op": "sub",
                           "args": [
                             {
-                              "op": "add",
+                              "op": "bytes_len",
                               "args": [
                                 {
-                                  "op": "bytes_len",
-                                  "args": [
-                                    {
-                                      "var": "snd_buf"
-                                    }
-                                  ]
-                                },
-                                {
-                                  "op": "bytes_len",
-                                  "args": [
-                                    {
-                                      "event": "data"
-                                    }
-                                  ]
+                                  "var": "snd_buf"
                                 }
                               ]
                             },
@@ -524275,50 +524167,6 @@
                           ]
                         }
                       ]
-                    }
-                  ]
-                }
-              ]
-            }
-          }
-        },
-        {
-          "set": {
-            "var": "snd_buf",
-            "value": {
-              "op": "bytes_slice",
-              "args": [
-                {
-                  "op": "bytes_concat",
-                  "args": [
-                    {
-                      "var": "snd_buf"
-                    },
-                    {
-                      "event": "data"
-                    }
-                  ]
-                },
-                0,
-                8192
-              ]
-            }
-          }
-        },
-        {
-          "set": {
-            "var": "snd_lbb",
-            "value": {
-              "op": "seq_add",
-              "args": [
-                {
-                  "var": "snd_lbb"
-                },
-                {
-                  "op": "bytes_len",
-                  "args": [
-                    {
-                      "event": "data"
                     }
                   ]
                 }

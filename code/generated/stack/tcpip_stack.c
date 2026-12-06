@@ -259,7 +259,7 @@ typedef struct {
     uint8_t nargs;
 } tcpip_stack_route_entry_t;
 
-static const tcpip_stack_route_entry_t tcpip_stack_route_tbl[51] = {
+static const tcpip_stack_route_entry_t tcpip_stack_route_tbl[52] = {
     { 255U, 0U, 0U, 0U },
     { 0U, (uint16_t)TCPIP_STACK_OUT_WIRE_TX, 0U, 0U },
 #if TCPIP_STACK_ENABLE_IPV6_ICMPV6
@@ -346,6 +346,11 @@ static const tcpip_stack_route_entry_t tcpip_stack_route_tbl[51] = {
     { 1U, (uint16_t)TCPIP_STACK_MOD_ETH_IPV4_ICMP, (uint16_t)FSA_ETH_IP_EV_L3_TX_IP, 4U },
     { 2U, 14U, 0U, 0U },
     { 2U, 15U, 0U, 0U },
+#if TCPIP_STACK_ENABLE_DHCPV4_CLIENT
+    { 1U, (uint16_t)TCPIP_STACK_MOD_DHCPV4_CLIENT, (uint16_t)FSA_DHCP_EV_DHCP_RX_PARSED, 7U },
+#else
+    { 255U, 0U, 0U, 0U },
+#endif
     { 2U, 16U, 0U, 0U },
     { 0U, (uint16_t)TCPIP_STACK_OUT_DNS_RESOLVED, 0U, 0U },
     { 0U, (uint16_t)TCPIP_STACK_OUT_DNS_FAILED, 0U, 0U },
@@ -396,27 +401,27 @@ static const uint8_t tcpip_stack_mod_msg_route[TCPIP_STACK_NUM_MODULES][12] = {
     { 32U, 33U, 0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U },
     { 32U, 34U, 35U, 36U, 37U, 38U, 0U, 0U, 0U, 0U, 0U, 0U },
 #if TCPIP_STACK_ENABLE_DHCPV4_CLIENT
-    { 39U, 40U, 41U, 0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U },
+    { 39U, 42U, 40U, 41U, 0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U },
 #else
     { 0U },
 #endif
 #if TCPIP_STACK_ENABLE_DNS_RESOLVER
-    { 32U, 42U, 43U, 44U, 0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U },
+    { 32U, 43U, 44U, 45U, 0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U },
 #else
     { 0U },
 #endif
 #if TCPIP_STACK_ENABLE_IGMPV2_HOST
-    { 39U, 45U, 0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U },
+    { 39U, 46U, 0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U },
 #else
     { 0U },
 #endif
 #if TCPIP_STACK_ENABLE_AUTOIP_CLIENT
-    { 1U, 46U, 47U, 48U, 0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U },
+    { 1U, 47U, 48U, 49U, 0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U },
 #else
     { 0U },
 #endif
 #if TCPIP_STACK_ENABLE_SNTP_CLIENT
-    { 32U, 49U, 50U, 0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U },
+    { 32U, 50U, 51U, 0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U },
 #else
     { 0U },
 #endif

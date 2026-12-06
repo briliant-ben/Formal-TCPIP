@@ -1,7 +1,7 @@
 {
   "schema": "fsa-lean-timed-proof-manifest-v1",
   "model": {
-    "dhcpv4_client.json": "c1952508f2cb9ff72e670858b74d04869b05d0d1adb71f02f5d661fc88c428af"
+    "dhcpv4_client.json": "c97c327a14af455f8fb7266422d05cf43fc254fc55ea12675e77c1e1c906bb2b"
   },
   "modules": [
     {
