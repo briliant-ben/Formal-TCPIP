@@ -26,6 +26,8 @@
 #define TCPIP_SO_ERROR       3
 #define TCPIP_SO_RCVTIMEO    4
 #define TCPIP_SO_SNDTIMEO    5
+#define TCPIP_SO_RCVBUF      6
+#define TCPIP_SO_SNDBUF      7
 
 #define TCPIP_TCP_NODELAY      2
 #define TCPIP_TCP_KEEPIDLE     5
@@ -33,6 +35,7 @@
 #define TCPIP_TCP_KEEPCNT      7
 #define TCPIP_TCP_KEEPIDLE_MS  8
 #define TCPIP_TCP_KEEPINTVL_MS 9
+#define TCPIP_TCP_DELACK_MS    10
 
 #define TCPIP_IPV6_V6ONLY      4
 
@@ -101,6 +104,9 @@ typedef struct tcpip_sock_entry {
     int keepidle_ms;
     int keepintvl_ms;
     int keepcnt;
+    int rcvbuf;
+    int sndbuf;
+    int delack_ms;
     int mapped_v4_bind;
     int nonblock;
     int shut_rd;

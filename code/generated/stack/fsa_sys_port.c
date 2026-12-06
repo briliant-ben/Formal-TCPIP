@@ -23,6 +23,8 @@ static const uint8_t fsa_sys_port_event_kinds[8][1] = {
     { 0 },
 };
 
+#define FSA_SYS_PORT_GUARD_MEMO_COUNT 0
+
 #if FSA_SYS_PORT_CHECK_INVARIANTS || !defined(FSA_SYSTEM_MODULE)
 static int fsa_sys_port_check_inv_err(const fsa_sys_port_machine_t *m, const fsa_rt_ctx_t *rt) {
     const fsa_val_t *ev = NULL;
@@ -40,7 +42,7 @@ int fsa_sys_port_check_invariants(const fsa_sys_port_machine_t *m) {
     int err = FSA_OK;
     uint8_t scratch[FSA_SYS_PORT_STEP_SCRATCH_BYTES];
     fsa_arena_t arena = { scratch, 0U, FSA_SYS_PORT_STEP_SCRATCH_BYTES };
-    fsa_rt_ctx_t rt = { &arena, &err, FSA_SYS_PORT_BYTE_CAP };
+    fsa_rt_ctx_t rt = { &arena, &err, FSA_SYS_PORT_BYTE_CAP, NULL };
     if (!m) return -FSA_ERR_INVALID_ARG;
     if (!fsa_sys_port_check_inv_err(m, &rt)) return err ? -err : -FSA_ERR_INVARIANT;
     return FSA_OK;
@@ -52,7 +54,7 @@ int fsa_sys_port_init(fsa_sys_port_machine_t *m) {
     if (!m) return -FSA_ERR_INVALID_ARG;
     memset(m, 0, sizeof(*m));
     fsa_arena_t _init_arena = { NULL, 0U, 0U };
-    fsa_rt_ctx_t _init_rt = { &_init_arena, &err, FSA_SYS_PORT_BYTE_CAP };
+    fsa_rt_ctx_t _init_rt = { &_init_arena, &err, FSA_SYS_PORT_BYTE_CAP, NULL };
     const fsa_rt_ctx_t *rt = &_init_rt;
     (void)rt;
     if (err) return -err;
@@ -152,10 +154,20 @@ static int fsa_sys_port_fire(fsa_sys_port_machine_t *m, int event, const fsa_val
     int handled = 0;
     (void)count;
     uint32_t saved_used = rt->arena->used;
+#if FSA_SYS_PORT_GUARD_MEMO_COUNT > 0
+    int64_t _gvals[FSA_SYS_PORT_GUARD_MEMO_COUNT];
+    fsa_guard_memo_t _gm = { UINT32_C(0), _gvals };
+    fsa_rt_ctx_t _grt = *rt;
+    _grt.memo = &_gm;
+    const fsa_rt_ctx_t *grt = &_grt;
+#else
+    const fsa_rt_ctx_t *grt = rt;
+#endif
+    (void)grt;
     if (!handled && m->state >= 0 && m->state < 3 && event >= 0 && event < 8) {
         int16_t bid = fsa_sys_port_se_bkt[m->state][event];
         if (bid >= 0) {
-            fsa_sys_port_eval_bucket(m, ev, rt, saved_used, &fsa_sys_port_bkt_rules[fsa_sys_port_bkt_off[bid]], (int)fsa_sys_port_bkt_len[bid], &match, &count);
+            fsa_sys_port_eval_bucket(m, ev, grt, saved_used, &fsa_sys_port_bkt_rules[fsa_sys_port_bkt_off[bid]], (int)fsa_sys_port_bkt_len[bid], &match, &count);
         }
     }
     if (*rt->err) return 0;
@@ -189,12 +201,11 @@ int fsa_sys_port_step_ws(fsa_sys_port_machine_t *m, int64_t now_ms, int event, c
     int err = FSA_OK;
     fsa_val_t ev_norm[1];
     if (!m || !arena || !arena->buf) return -FSA_ERR_INVALID_ARG;
-    fsa_rt_ctx_t rt = { arena, &err, FSA_SYS_PORT_BYTE_CAP };
+    fsa_rt_ctx_t rt = { arena, &err, FSA_SYS_PORT_BYTE_CAP, NULL };
 #if FSA_SYS_PORT_ATOMIC_ROLLBACK
     if (!saved_buf) return -FSA_ERR_INVALID_ARG;
 #endif
     if (last_rule_out) *last_rule_out = -1;
-    memset(ev_norm, 0, sizeof(ev_norm));
     err = fsa_norm_event_args(event, FSA_SYS_PORT_NUM_EVENTS, fsa_sys_port_event_origin, fsa_sys_port_event_nfields, &fsa_sys_port_event_kinds[0][0], 1, args, nargs, FSA_SYS_PORT_BYTE_CAP, ev_norm);
     if (err) return -err;
 #if FSA_SYS_PORT_ATOMIC_ROLLBACK
@@ -223,7 +234,7 @@ fail:
 int fsa_sys_port_tick_one_ws(fsa_sys_port_machine_t *m, int64_t up_to_ms, fsa_sys_port_emit_fn on_emit, void *ctx, fsa_arena_t *arena, fsa_sys_port_machine_t *saved_buf, int *last_rule_out) {
     int err = FSA_OK;
     if (!m || !arena || !arena->buf) return -FSA_ERR_INVALID_ARG;
-    fsa_rt_ctx_t rt = { arena, &err, FSA_SYS_PORT_BYTE_CAP };
+    fsa_rt_ctx_t rt = { arena, &err, FSA_SYS_PORT_BYTE_CAP, NULL };
     if (last_rule_out) *last_rule_out = -1;
 #if FSA_SYS_PORT_ATOMIC_ROLLBACK
     if (!saved_buf) return -FSA_ERR_INVALID_ARG;

@@ -1,11 +1,11 @@
 /- Auto-generated & machine-checked cross-module FIFO event-bus composition certificate.
-   Source SHA-256: f9d9442c3d0e391b31973e8d2078c5797f564d81d1bcbd6c24ecf795a9668d7f
+   Source SHA-256: 81e443ebbc70cfc6f416f2da5386e8a67411ad26e387db1dd470c8185d71fad0
 -/
 namespace SystemCompositionCert
 
 set_option maxRecDepth 16384
 
-def systemJsonSha256 : String := "f9d9442c3d0e391b31973e8d2078c5797f564d81d1bcbd6c24ecf795a9668d7f"
+def systemJsonSha256 : String := "81e443ebbc70cfc6f416f2da5386e8a67411ad26e387db1dd470c8185d71fad0"
 def nodeCount : Nat := 143
 def edgeCount : Nat := 190
 def maxRank : Nat := 17

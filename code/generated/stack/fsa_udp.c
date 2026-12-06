@@ -32,11 +32,15 @@ static fsa_slice_t fsa_udp_bvar(const fsa_udp_machine_t *m, int bi) {
 static void fsa_udp_assign_bvar(const fsa_rt_ctx_t *rt, fsa_udp_machine_t *m, int bi, fsa_slice_t src) {
     fsa_rt_assign(rt, fsa_udp_bvar_ptr(m, bi), &m->blen[bi], fsa_udp_bvar_cap(bi), src);
 }
+#define FSA_UDP_GUARD_MEMO_COUNT 1
 static fsa_slice_t fsa_udp_expr_2(const fsa_val_t *ev, const fsa_rt_ctx_t *rt) {
     return fsa_rt_slice(rt, ev[0].bytes, INT64_C(0), INT64_C(16));
 }
-static int64_t fsa_udp_expr_15(const fsa_val_t *ev) {
-    return ((((int64_t)(ev[0].bytes).len) == INT64_C(4)) || (((int64_t)(ev[0].bytes).len) == INT64_C(16)));
+static int64_t fsa_udp_expr_15(const fsa_val_t *ev, const fsa_rt_ctx_t *rt) {
+    if (rt->memo && (rt->memo->valid & (UINT32_C(1) << 0U))) return (int64_t)rt->memo->vals[0U];
+    int64_t _mv = ((((int64_t)(ev[0].bytes).len) == INT64_C(4)) || (((int64_t)(ev[0].bytes).len) == INT64_C(16)));
+    if (rt->memo && !*rt->err) { rt->memo->vals[0U] = (int64_t)_mv; rt->memo->valid |= (UINT32_C(1) << 0U); }
+    return _mv;
 }
 static fsa_slice_t fsa_udp_expr_27(const fsa_udp_machine_t *m, const fsa_val_t *ev, const fsa_rt_ctx_t *rt) {
     return (((!fsa_slice_eq(ev[0].bytes, fsa_slice_make(fsa_udp_lit_0, 4U))) && (!fsa_slice_eq(ev[0].bytes, fsa_slice_make(fsa_udp_lit_1, 16U)))) ? fsa_udp_expr_2(ev, rt) : ((((int64_t)(fsa_udp_bvar(m, 0)).len) == ((int64_t)(ev[0].bytes).len)) ? fsa_rt_slice(rt, fsa_udp_bvar(m, 0), INT64_C(0), INT64_C(16)) : fsa_udp_expr_2(ev, rt)));
@@ -57,7 +61,7 @@ int fsa_udp_check_invariants(const fsa_udp_machine_t *m) {
     int err = FSA_OK;
     uint8_t scratch[FSA_UDP_STEP_SCRATCH_BYTES];
     fsa_arena_t arena = { scratch, 0U, FSA_UDP_STEP_SCRATCH_BYTES };
-    fsa_rt_ctx_t rt = { &arena, &err, FSA_UDP_BYTE_CAP };
+    fsa_rt_ctx_t rt = { &arena, &err, FSA_UDP_BYTE_CAP, NULL };
     if (!m) return -FSA_ERR_INVALID_ARG;
     if (!fsa_udp_check_inv_err(m, &rt)) return err ? -err : -FSA_ERR_INVARIANT;
     return FSA_OK;
@@ -69,7 +73,7 @@ int fsa_udp_init(fsa_udp_machine_t *m) {
     if (!m) return -FSA_ERR_INVALID_ARG;
     memset(m, 0, sizeof(*m));
     fsa_arena_t _init_arena = { NULL, 0U, 0U };
-    fsa_rt_ctx_t _init_rt = { &_init_arena, &err, FSA_UDP_BYTE_CAP };
+    fsa_rt_ctx_t _init_rt = { &_init_arena, &err, FSA_UDP_BYTE_CAP, NULL };
     const fsa_rt_ctx_t *rt = &_init_rt;
     (void)rt;
     if (err) return -err;
@@ -137,10 +141,10 @@ static void fsa_udp_etmpl_0(const fsa_udp_machine_t *m, const fsa_val_t *ev, fsa
 static int fsa_udp_eval_guard(const fsa_udp_machine_t *m, const fsa_val_t *ev, const fsa_rt_ctx_t *rt, int gidx) {
     (void)m; (void)ev; (void)rt;
     switch (gidx) {
-        case 0: return (((((((int64_t)(ev[0].bytes).len) == INT64_C(0)) || fsa_udp_expr_15(ev)) && (ev[1].i64 >= INT64_C(1))) && (ev[1].i64 <= INT64_C(65535)))) != 0;
-        case 1: return (((fsa_udp_expr_15(ev) && (ev[1].i64 >= INT64_C(1))) && (ev[1].i64 <= INT64_C(65535)))) != 0;
-        case 2: return (((fsa_udp_expr_15(ev) && (((int64_t)(ev[0].bytes).len) == ((int64_t)(ev[1].bytes).len))) && (ev[2].i64 >= INT64_C(1)))) != 0;
-        case 3: return ((fsa_udp_expr_15(ev) && (((int64_t)(ev[0].bytes).len) == ((int64_t)(fsa_udp_bvar(m, 1)).len)))) != 0;
+        case 0: return (((((((int64_t)(ev[0].bytes).len) == INT64_C(0)) || fsa_udp_expr_15(ev, rt)) && (ev[1].i64 >= INT64_C(1))) && (ev[1].i64 <= INT64_C(65535)))) != 0;
+        case 1: return (((fsa_udp_expr_15(ev, rt) && (ev[1].i64 >= INT64_C(1))) && (ev[1].i64 <= INT64_C(65535)))) != 0;
+        case 2: return (((fsa_udp_expr_15(ev, rt) && (((int64_t)(ev[0].bytes).len) == ((int64_t)(ev[1].bytes).len))) && (ev[2].i64 >= INT64_C(1)))) != 0;
+        case 3: return ((fsa_udp_expr_15(ev, rt) && (((int64_t)(ev[0].bytes).len) == ((int64_t)(fsa_udp_bvar(m, 1)).len)))) != 0;
         case 4: return (1) != 0;
         default: return 0;
     }
@@ -257,10 +261,20 @@ static int fsa_udp_fire(fsa_udp_machine_t *m, int event, const fsa_val_t *ev, in
     int handled = 0;
     (void)count;
     uint32_t saved_used = rt->arena->used;
+#if FSA_UDP_GUARD_MEMO_COUNT > 0
+    int64_t _gvals[FSA_UDP_GUARD_MEMO_COUNT];
+    fsa_guard_memo_t _gm = { UINT32_C(0), _gvals };
+    fsa_rt_ctx_t _grt = *rt;
+    _grt.memo = &_gm;
+    const fsa_rt_ctx_t *grt = &_grt;
+#else
+    const fsa_rt_ctx_t *grt = rt;
+#endif
+    (void)grt;
     if (!handled && m->state >= 0 && m->state < 3 && event >= 0 && event < 7) {
         int16_t bid = fsa_udp_se_bkt[m->state][event];
         if (bid >= 0) {
-            fsa_udp_eval_bucket(m, ev, rt, saved_used, &fsa_udp_bkt_rules[fsa_udp_bkt_off[bid]], (int)fsa_udp_bkt_len[bid], &match, &count);
+            fsa_udp_eval_bucket(m, ev, grt, saved_used, &fsa_udp_bkt_rules[fsa_udp_bkt_off[bid]], (int)fsa_udp_bkt_len[bid], &match, &count);
         }
     }
     if (*rt->err) return 0;
@@ -294,12 +308,11 @@ int fsa_udp_step_ws(fsa_udp_machine_t *m, int64_t now_ms, int event, const fsa_v
     int err = FSA_OK;
     fsa_val_t ev_norm[5];
     if (!m || !arena || !arena->buf) return -FSA_ERR_INVALID_ARG;
-    fsa_rt_ctx_t rt = { arena, &err, FSA_UDP_BYTE_CAP };
+    fsa_rt_ctx_t rt = { arena, &err, FSA_UDP_BYTE_CAP, NULL };
 #if FSA_UDP_ATOMIC_ROLLBACK
     if (!saved_buf) return -FSA_ERR_INVALID_ARG;
 #endif
     if (last_rule_out) *last_rule_out = -1;
-    memset(ev_norm, 0, sizeof(ev_norm));
     err = fsa_norm_event_args(event, FSA_UDP_NUM_EVENTS, fsa_udp_event_origin, fsa_udp_event_nfields, &fsa_udp_event_kinds[0][0], 5, args, nargs, FSA_UDP_BYTE_CAP, ev_norm);
     if (err) return -err;
 #if FSA_UDP_ATOMIC_ROLLBACK
@@ -328,7 +341,7 @@ fail:
 int fsa_udp_tick_one_ws(fsa_udp_machine_t *m, int64_t up_to_ms, fsa_udp_emit_fn on_emit, void *ctx, fsa_arena_t *arena, fsa_udp_machine_t *saved_buf, int *last_rule_out) {
     int err = FSA_OK;
     if (!m || !arena || !arena->buf) return -FSA_ERR_INVALID_ARG;
-    fsa_rt_ctx_t rt = { arena, &err, FSA_UDP_BYTE_CAP };
+    fsa_rt_ctx_t rt = { arena, &err, FSA_UDP_BYTE_CAP, NULL };
     if (last_rule_out) *last_rule_out = -1;
 #if FSA_UDP_ATOMIC_ROLLBACK
     if (!saved_buf) return -FSA_ERR_INVALID_ARG;

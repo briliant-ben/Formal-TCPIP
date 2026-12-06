@@ -39,6 +39,10 @@
 #include <time.h>
 #endif
 
+#ifndef FSA_HOST_TRACK_FRAME_POOL
+#define FSA_HOST_TRACK_FRAME_POOL 1
+#endif
+
 typedef struct {
     uint16_t len;
     int64_t ts_ms;
@@ -84,6 +88,8 @@ struct fsa_host_stack {
     fsa_host_stats_t stats;
 
     int loopback_enabled;
+    uint8_t has_multi_netif;
+    uint8_t tx_fast_direct;
     int lo_arp_seeded;
     uint8_t lo_arp_ip[4];
     int lo_ndp_seeded;
@@ -289,15 +295,24 @@ static void on_stack_output(void *raw_ctx, int out_id, uint16_t src_slot,
 
     switch (out_id) {
         case TCPIP_STACK_OUT_WIRE_TX: {
+            uint16_t flen;
             if (nfields < 1 || fields[0].kind != FSA_KIND_BYTES || !fields[0].bytes.ptr) break;
-            if (fields[0].bytes.len == 0U || fields[0].bytes.len > FSA_HOST_MAX_FRAME_LEN) break;
+            flen = fields[0].bytes.len;
+            if (flen == 0U || flen > FSA_HOST_MAX_FRAME_LEN) break;
+            if (st->tx_fast_direct) {
+                st->stats.wire_tx_frames++;
+                st->stats.wire_tx_bytes += (uint64_t)flen;
+                if (st->netifs[0].used) st->netifs[0].tx_frames++;
+                st->tx_fn(st->tx_ctx, fields[0].bytes.ptr, flen, st->last_now_ms);
+                break;
+            }
             if (st->tx_out_count >= FSA_HOST_TX_STAGING_CAP) break;
             {
                 uint16_t tail = (uint16_t)((st->tx_out_head + st->tx_out_count) % FSA_HOST_TX_STAGING_CAP);
                 fsa_host_frame_item_t *it = &st->tx_out_q[tail];
-                it->len = fields[0].bytes.len;
+                it->len = flen;
                 it->ts_ms = st->last_now_ms;
-                memcpy(it->data, fields[0].bytes.ptr, it->len);
+                memcpy(it->data, fields[0].bytes.ptr, flen);
                 st->tx_out_count++;
             }
             break;
@@ -849,36 +864,56 @@ static int select_egress_netif_locked(const fsa_host_stack_t *st, const uint8_t 
 
 static int process_one_rx_locked(fsa_host_stack_t *st, int64_t now_ms, const uint8_t *frame, uint16_t len);
 
+static void update_tx_fast_direct(fsa_host_stack_t *st) {
+#if !FSA_HOST_TRACK_FRAME_POOL
+    st->tx_fast_direct = (!st->pcap && !st->loopback_enabled && st->tx_fn != NULL && !st->has_multi_netif) ? 1U : 0U;
+#else
+    (void)st;
+    st->tx_fast_direct = 0U;
+#endif
+}
+
 /* Flush staged outgoing wire frames outside drain_bus and exercise frame_pool accounting. */
 static void flush_tx_locked(fsa_host_stack_t *st, int64_t now_ms) {
     while (st->tx_out_count > 0U) {
-        fsa_host_frame_item_t local = st->tx_out_q[st->tx_out_head];
+        const fsa_host_frame_item_t *qit = &st->tx_out_q[st->tx_out_head];
+        uint16_t local_len = qit->len;
+        int64_t local_ts = qit->ts_ms;
+        uint8_t local_data[FSA_HOST_MAX_FRAME_LEN];
+#if FSA_HOST_TRACK_FRAME_POOL
         int pool_ok = 0;
+#endif
+        if (local_len > FSA_HOST_MAX_FRAME_LEN) local_len = FSA_HOST_MAX_FRAME_LEN;
+        if (local_len > 0U) memcpy(local_data, qit->data, local_len);
         st->tx_out_head = (uint16_t)((st->tx_out_head + 1U) % FSA_HOST_TX_STAGING_CAP);
         st->tx_out_count--;
+#if FSA_HOST_TRACK_FRAME_POOL
         if (tcpip_stack_pool_alloc(&st->sys, now_ms) == FSA_OK) {
             pool_ok = 1;
             st->stats.pool_alloc_ops++;
         }
+#endif
         if (st->pcap) {
-            (void)fsa_host_pcap_write(st->pcap, local.data, local.len, now_ms);
+            (void)fsa_host_pcap_write(st->pcap, local_data, local_len, now_ms);
         }
-        if (st->loopback_enabled && is_self_loopback_frame_locked(st, local.data, local.len)) {
+        if (st->loopback_enabled && is_self_loopback_frame_locked(st, local_data, local_len)) {
             if (st->lo_count < FSA_HOST_LO_QUEUE_CAP) {
                 uint16_t tail = (uint16_t)((st->lo_head + st->lo_count) % FSA_HOST_LO_QUEUE_CAP);
-                st->lo_q[tail] = local;
+                st->lo_q[tail].len = local_len;
+                st->lo_q[tail].ts_ms = local_ts;
+                if (local_len > 0U) memcpy(st->lo_q[tail].data, local_data, local_len);
                 st->lo_count++;
                 st->loopback_frames++;
             }
         } else {
-            int nif = select_egress_netif_locked(st, local.data, local.len);
+            int nif = select_egress_netif_locked(st, local_data, local_len);
             fsa_host_wire_tx_fn out_fn = st->tx_fn;
             void *out_ctx = st->tx_ctx;
             st->stats.wire_tx_frames++;
-            st->stats.wire_tx_bytes += (uint64_t)local.len;
+            st->stats.wire_tx_bytes += (uint64_t)local_len;
             if (nif >= 0) {
-                if (nif != 0 && local.len >= 12U && !hr_is_zero_6(st->netifs[nif].mac)) {
-                    memcpy(local.data + 6, st->netifs[nif].mac, 6U);
+                if (nif != 0 && local_len >= 12U && !hr_is_zero_6(st->netifs[nif].mac)) {
+                    memcpy(local_data + 6, st->netifs[nif].mac, 6U);
                 }
                 st->netifs[nif].tx_frames++;
                 if (st->netifs[nif].tx_fn) {
@@ -887,21 +922,27 @@ static void flush_tx_locked(fsa_host_stack_t *st, int64_t now_ms) {
                 }
             }
             if (out_fn) {
-                out_fn(out_ctx, local.data, local.len, now_ms);
+                out_fn(out_ctx, local_data, local_len, now_ms);
             }
         }
+#if FSA_HOST_TRACK_FRAME_POOL
         if (pool_ok && tcpip_stack_pool_free(&st->sys, now_ms) == FSA_OK) {
             st->stats.pool_free_ops++;
         }
+#endif
     }
     if (!st->lo_draining && st->lo_count > 0U) {
         int guard = 0;
         st->lo_draining = 1;
         while (st->lo_count > 0U && guard < 64) {
-            fsa_host_frame_item_t lo = st->lo_q[st->lo_head];
+            const fsa_host_frame_item_t *loq = &st->lo_q[st->lo_head];
+            uint16_t lo_len = loq->len;
+            uint8_t lo_data[FSA_HOST_MAX_FRAME_LEN];
+            if (lo_len > FSA_HOST_MAX_FRAME_LEN) lo_len = FSA_HOST_MAX_FRAME_LEN;
+            if (lo_len > 0U) memcpy(lo_data, loq->data, lo_len);
             st->lo_head = (uint16_t)((st->lo_head + 1U) % FSA_HOST_LO_QUEUE_CAP);
             st->lo_count--;
-            (void)process_one_rx_locked(st, now_ms, lo.data, lo.len);
+            (void)process_one_rx_locked(st, now_ms, lo_data, lo_len);
             guard++;
         }
         st->lo_draining = 0;
@@ -910,17 +951,21 @@ static void flush_tx_locked(fsa_host_stack_t *st, int64_t now_ms) {
 
 static int process_one_rx_locked(fsa_host_stack_t *st, int64_t now_ms, const uint8_t *frame, uint16_t len) {
     int rc;
+#if FSA_HOST_TRACK_FRAME_POOL
     int pool_ok = 0;
     if (tcpip_stack_pool_alloc(&st->sys, now_ms) == FSA_OK) {
         pool_ok = 1;
         st->stats.pool_alloc_ops++;
     }
+#endif
     st->stats.wire_rx_frames++;
     st->stats.wire_rx_bytes += (uint64_t)len;
     rc = tcpip_stack_rx_frame(&st->sys, now_ms, frame, len);
+#if FSA_HOST_TRACK_FRAME_POOL
     if (pool_ok && tcpip_stack_pool_free(&st->sys, now_ms) == FSA_OK) {
         st->stats.pool_free_ops++;
     }
+#endif
     flush_tx_locked(st, now_ms);
     return rc;
 }
@@ -1007,6 +1052,7 @@ fsa_host_stack_t *fsa_host_create(fsa_host_wire_tx_fn tx_fn, void *tx_ctx, fsa_h
     st->tx_ctx = tx_ctx;
     st->pcap = pcap;
     st->loopback_enabled = 1;
+    update_tx_fast_direct(st);
     if (tcpip_stack_init(&st->sys, on_stack_output, st) != FSA_OK) {
         free(st);
         return NULL;
@@ -1314,6 +1360,7 @@ int fsa_host_set_loopback(fsa_host_stack_t *st, int enabled) {
     if (!st) return -1;
     host_lock(st);
     st->loopback_enabled = enabled ? 1 : 0;
+    update_tx_fast_direct(st);
     host_unlock(st);
     return 0;
 }
@@ -1366,6 +1413,10 @@ int fsa_host_netif_add(fsa_host_stack_t *st, int64_t now_ms, const char *name,
         nf->mtu = mtu;
         nf->tx_fn = tx_fn ? tx_fn : st->tx_fn;
         nf->tx_ctx = tx_fn ? tx_ctx : st->tx_ctx;
+        if (idx > 0 || (tx_fn && (tx_fn != st->tx_fn || tx_ctx != st->tx_ctx))) {
+            st->has_multi_netif = 1U;
+            update_tx_fast_direct(st);
+        }
 
         if (idx == 0) {
             const uint8_t def_mask[4] = {255, 255, 255, 0};
@@ -2125,10 +2176,19 @@ int fsa_host_udp_recv(fsa_host_stack_t *st, int slot, fsa_host_udp_dgram_t *out,
 #endif
     if (st->udp_slots[slot].count > 0U) {
         fsa_host_udp_slot_t *us = &st->udp_slots[slot];
-        *out = us->q[us->head];
+        const fsa_host_udp_dgram_t *src = &us->q[us->head];
+        uint16_t dlen = src->len;
+        if (dlen > FSA_HOST_UDP_MAX_PAYLOAD) dlen = FSA_HOST_UDP_MAX_PAYLOAD;
+        memcpy(out->src_ip, src->src_ip, sizeof(out->src_ip));
+        memcpy(out->src_ip6, src->src_ip6, sizeof(out->src_ip6));
+        out->ip_len = src->ip_len;
+        out->src_port = src->src_port;
+        out->dst_port = src->dst_port;
+        out->len = dlen;
+        if (dlen > 0U) memcpy(out->data, src->data, dlen);
         us->head = (uint16_t)((us->head + 1U) % FSA_HOST_UDP_QUEUE_CAP);
         us->count--;
-        rc = (int)out->len;
+        rc = (int)dlen;
     }
     host_unlock(st);
     return rc;
@@ -2372,6 +2432,12 @@ int fsa_host_tcp_write(fsa_host_stack_t *st, int64_t now_ms, int slot, const uin
     host_lock(st);
     now_ms = resolve_now_ms(st, now_ms);
     snd_cap = (uint32_t)fsa_tcp_bvar_cap(FSA_TCP_BVAR_SND_BUF);
+    {
+        int64_t cfg_snd = st->sys.m_tcp_connection[slot].v[FSA_TCP_SVAR_CFG_SND_BUF_MAX];
+        if (cfg_snd > 0 && (uint32_t)cfg_snd < snd_cap) {
+            snd_cap = (uint32_t)cfg_snd;
+        }
+    }
     while (written < len) {
         uint16_t cur_blen = st->sys.m_tcp_connection[slot].blen[FSA_TCP_BVAR_SND_BUF];
         uint32_t avail = cur_blen < snd_cap ? (snd_cap - (uint32_t)cur_blen) : 0U;
@@ -2387,8 +2453,11 @@ int fsa_host_tcp_write(fsa_host_stack_t *st, int64_t now_ms, int slot, const uin
             break;
         }
         flush_tx_locked(st, now_ms);
-        pump_tcp_slot_locked(st, now_ms, slot);
         written += chunk;
+    }
+    if (written > 0U) {
+        pump_tcp_slot_locked(st, now_ms, slot);
+        flush_tx_locked(st, now_ms);
     }
     host_unlock(st);
     return (int)written;
@@ -2478,6 +2547,10 @@ int fsa_host_tcp_abort(fsa_host_stack_t *st, int64_t now_ms, int slot) {
 int fsa_host_tcp_setopt(fsa_host_stack_t *st, int64_t now_ms, int slot, int opt_id, int64_t opt_val) {
     int rc;
     if (!st || slot < 0 || slot >= TCPIP_STACK_CAP_TCP_CONNECTION) return -1;
+    if (opt_id == 9) {
+        int64_t cap = (int64_t)fsa_tcp_bvar_cap(FSA_TCP_BVAR_SND_BUF);
+        if (opt_val > cap) opt_val = cap;
+    }
     host_lock(st);
     now_ms = resolve_now_ms(st, now_ms);
     rc = tcpip_stack_tcp_setopt(&st->sys, now_ms, slot, (int64_t)opt_id, opt_val);

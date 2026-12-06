@@ -4914,6 +4914,98 @@ static int test_multi_netif_routing_and_dispatch(void) {
     return 0;
 }
 
+static int test_tcp_parameterized_bounds(void) {
+    static const uint8_t ip_a[4] = {10, 0, 21, 11};
+    static const uint8_t ip_b[4] = {10, 0, 21, 12};
+    static const uint8_t mask[4] = {255, 255, 255, 0};
+    static const uint8_t mac_a[6] = {0x02, 0, 0, 0, 21, 11};
+    static const uint8_t mac_b[6] = {0x02, 0, 0, 0, 21, 12};
+    fsa_host_veth_link_t veth;
+    c1_tap_t tap_a, tap_b;
+    fsa_host_stack_t *sa, *sb;
+    tcpip_sock_ctx_t ca, cb;
+    tcpip_sockaddr_t laddr, raddr, src;
+    int fd_l, fd_c, fd_a, v = 0;
+    size_t vlen = sizeof(v);
+    int64_t now = 3000;
+    uint8_t frame[256], rx[64];
+
+    fsa_host_veth_init(&veth, NULL);
+    memset(&tap_a, 0, sizeof(tap_a)); memset(&tap_b, 0, sizeof(tap_b));
+    tap_a.veth = &veth; tap_a.side_dir = 0;
+    tap_b.veth = &veth; tap_b.side_dir = 1;
+    sa = fsa_host_create(c1_tap_cb, &tap_a, NULL);
+    sb = fsa_host_create(c1_tap_cb, &tap_b, NULL);
+    CHECK(sa && sb, "create param hosts");
+    fsa_host_veth_attach(&veth, sa, sb);
+    CHECK(fsa_host_init_if(sa, now, ip_a, mask, ip_b, mac_a, 1500U) == FSA_OK, "init_if a");
+    CHECK(fsa_host_init_if(sb, now, ip_b, mask, ip_a, mac_b, 1500U) == FSA_OK, "init_if b");
+    tcpip_sock_init(&ca, sa);
+    tcpip_sock_init(&cb, sb);
+
+    fd_l = tcpip_socket(&cb, TCPIP_SOCK_STREAM);
+    fd_c = tcpip_socket(&ca, TCPIP_SOCK_STREAM);
+    v = 16384;
+    CHECK(tcpip_setsockopt(&cb, fd_l, TCPIP_SOL_SOCKET, TCPIP_SO_RCVBUF, &v, sizeof(v), now) == 0, "set SO_RCVBUF=16384");
+    v = 15;
+    CHECK(tcpip_setsockopt(&cb, fd_l, TCPIP_IPPROTO_TCP, TCPIP_TCP_DELACK_MS, &v, sizeof(v), now) == 0, "set DELACK_MS=15");
+    v = 4096;
+    CHECK(tcpip_setsockopt(&cb, fd_l, TCPIP_SOL_SOCKET, TCPIP_SO_SNDBUF, &v, sizeof(v), now) == 0, "set SO_SNDBUF=4096");
+    v = 0; vlen = sizeof(v);
+    CHECK(tcpip_getsockopt(&cb, fd_l, TCPIP_SOL_SOCKET, TCPIP_SO_RCVBUF, &v, &vlen) == 0 && v == 16384, "get SO_RCVBUF==16384");
+    v = 0; vlen = sizeof(v);
+    CHECK(tcpip_getsockopt(&cb, fd_l, TCPIP_IPPROTO_TCP, TCPIP_TCP_DELACK_MS, &v, &vlen) == 0 && v == 15, "get DELACK_MS==15");
+
+    memset(&laddr, 0, sizeof(laddr)); laddr.port = 9003U;
+    CHECK(tcpip_bind(&cb, fd_l, &laddr, now) == 0 && tcpip_listen(&cb, fd_l, 2, now) == 0, "listen param");
+    memset(&raddr, 0, sizeof(raddr));
+    memcpy(raddr.ip, ip_b, 4U); raddr.port = 9003U;
+    CHECK(tcpip_connect(&ca, fd_c, &raddr, now, 0U) == 0, "connect param");
+    (void)fsa_host_veth_step_until_quiescent(&veth, now, 16);
+    fd_a = tcpip_accept(&cb, fd_l, &src, 0U);
+    CHECK(fd_a >= 0, "accept param");
+
+    {
+        const fsa_tcp_machine_t *bs = &fsa_host_raw_system_unsafe(sb)->m_tcp_connection[cb.fds[fd_a].slot];
+        uint32_t seq = (uint32_t)bs->v[FSA_TCP_SVAR_RCV_NXT];
+        uint32_t ack = (uint32_t)bs->v[FSA_TCP_SVAR_SND_NXT];
+        uint16_t sp = (uint16_t)bs->v[FSA_TCP_SVAR_REMOTE_PORT];
+        uint16_t dp = (uint16_t)bs->v[FSA_TCP_SVAR_LOCAL_PORT];
+        uint16_t flen;
+
+        CHECK(bs->v[FSA_TCP_SVAR_CFG_RCV_WND_MAX] == 16384 && bs->v[FSA_TCP_SVAR_RCV_WND] == 16384, "child inherited 16384 rcv_wnd");
+        CHECK(bs->v[FSA_TCP_SVAR_CFG_DELACK_MS] == 15 && bs->v[FSA_TCP_SVAR_CFG_SND_BUF_MAX] == 4096, "child inherited delack/snd_buf");
+
+        tap_b.tcp_acks = 0U;
+        flen = build_eth_ip4_tcp_frame(frame, mac_b, mac_a, ip_a, ip_b, sp, dp,
+                                       seq, ack, 0x10U /* non-PSH ACK */, 8192U,
+                                       NULL, 0U, (const uint8_t *)"PARM1", 5U);
+        CHECK(fsa_host_input_frame(sb, now, frame, flen) == FSA_OK, "param non-psh 1");
+        CHECK(tap_b.tcp_acks == 0U && bs->v[FSA_TCP_SVAR_ACK_PENDING] != 0, "delack=15 holds ACK");
+        now += 10; (void)fsa_host_tick(sb, now);
+        CHECK(tap_b.tcp_acks == 0U, "delack=15 held at 10ms");
+        now += 6; (void)fsa_host_tick(sb, now);
+        CHECK(tap_b.tcp_acks == 1U && bs->v[FSA_TCP_SVAR_ACK_PENDING] == 0, "delack=15 fires by 16ms");
+
+        /* Dynamic delack_ms=0 forces immediate ACK on non-PSH packet */
+        v = 0;
+        CHECK(tcpip_setsockopt(&cb, fd_a, TCPIP_IPPROTO_TCP, TCPIP_TCP_DELACK_MS, &v, sizeof(v), now) == 0, "set DELACK_MS=0");
+        flen = build_eth_ip4_tcp_frame(frame, mac_b, mac_a, ip_a, ip_b, sp, dp,
+                                       seq + 5U, ack, 0x10U, 8192U,
+                                       NULL, 0U, (const uint8_t *)"IMM0!", 5U);
+        CHECK(fsa_host_input_frame(sb, now + 1, frame, flen) == FSA_OK, "param non-psh imm");
+        CHECK(tap_b.tcp_acks == 2U && bs->v[FSA_TCP_SVAR_ACK_PENDING] == 0, "delack=0 ACKs immediately");
+        CHECK(tcpip_recv(&cb, fd_a, rx, sizeof(rx), now + 1, 0U) == 10 && memcmp(rx, "PARM1IMM0!", 10U) == 0, "param rx data");
+    }
+
+    (void)tcpip_close(&ca, fd_c, now + 10);
+    (void)tcpip_close(&cb, fd_a, now + 10);
+    (void)tcpip_close(&cb, fd_l, now + 10);
+    fsa_host_destroy(sa, now + 20);
+    fsa_host_destroy(sb, now + 20);
+    return 0;
+}
+
 int main(void) {
     struct {
         const char *name;
@@ -4958,6 +5050,7 @@ int main(void) {
         {"posix_poll_select_nonblock_shutdown_names", test_posix_poll_select_nonblock_shutdown_names},
         {"builtin_loopback_v4_v6", test_builtin_loopback_v4_v6},
         {"multi_netif_routing_and_dispatch", test_multi_netif_routing_and_dispatch},
+        {"tcp_parameterized_bounds", test_tcp_parameterized_bounds},
 #if !FSA_HOST_NO_SYS
         {"posix_multithreaded_actor", test_posix_multithreaded_actor},
 #endif

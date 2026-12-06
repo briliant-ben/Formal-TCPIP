@@ -201,7 +201,7 @@
       "model": "stack/tcp_connection.json",
       "prefix": "fsa_tcp",
       "capacity": 12,
-      "byte_cap": 8192,
+      "byte_cap": 32768,
       "arena_cap": 40960,
       "free_state": "CLOSED",
       "byte_var_caps": {
@@ -1313,7 +1313,10 @@
             "ka_enabled",
             "ka_idle_ms",
             "ka_intvl_ms",
-            "ka_probes"
+            "ka_probes",
+            "cfg_rcv_wnd_max",
+            "cfg_snd_buf_max",
+            "cfg_delack_ms"
           ],
           "parent_slot_var": "parent_slot",
           "backlog_var": "listen_backlog",
@@ -1449,7 +1452,10 @@
             "ka_enabled",
             "ka_idle_ms",
             "ka_intvl_ms",
-            "ka_probes"
+            "ka_probes",
+            "cfg_rcv_wnd_max",
+            "cfg_snd_buf_max",
+            "cfg_delack_ms"
           ],
           "parent_slot_var": "parent_slot",
           "backlog_var": "listen_backlog",
@@ -1946,7 +1952,10 @@
             "ka_enabled",
             "ka_idle_ms",
             "ka_intvl_ms",
-            "ka_probes"
+            "ka_probes",
+            "cfg_rcv_wnd_max",
+            "cfg_snd_buf_max",
+            "cfg_delack_ms"
           ],
           "parent_slot_var": "parent_slot",
           "backlog_var": "listen_backlog",

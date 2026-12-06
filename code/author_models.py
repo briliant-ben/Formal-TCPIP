@@ -1675,6 +1675,7 @@ def build_tcp_connection(B):
         B.act_set("ack_pending", False),
         B.act_set("ka_sent", 0), B.act_set("ka_enabled", False),
         B.act_set("nodelay", False), B.act_set("listen_backlog", 4), B.act_set("v6only", 0),
+        B.act_set("cfg_rcv_wnd_max", 8192), B.act_set("cfg_snd_buf_max", 8192), B.act_set("cfg_delack_ms", 40),
         B.act_set("ca_bytes", 0), B.act_set("_ca_bump", 0), B.act_set("in_recovery", False),
         B.act_set("fin_queued", False), B.act_set("retries", 0), B.act_set("dupacks", 0),
         B.act_set("parent_slot", -1),
@@ -1723,8 +1724,8 @@ def build_tcp_connection(B):
                 B.act_set("snd_una", B.ev("iss")),
                 B.act_set("snd_nxt", B.seq_add_(B.ev("iss"), 1)),
                 B.act_set("snd_lbb", B.seq_add_(B.ev("iss"), 1)),
-                B.act_set("rcv_wnd", 8192), B.act_set("snd_wnd", 8192),
-                B.act_set("mss", init_mss), B.act_set("cwnd", B.mul_(init_mss, 2)), B.act_set("ssthresh", 65535),
+                B.act_set("rcv_wnd", B.var("cfg_rcv_wnd_max")), B.act_set("snd_wnd", 8192),
+                B.act_set("mss", init_mss), B.act_set("cwnd", B.min_(B.var("cfg_snd_buf_max"), B.mul_(init_mss, 4))), B.act_set("ssthresh", 65535),
                 B.act_set("ws_enabled", False), B.act_set("snd_wscale", 0), B.act_set("rcv_wscale", 0),
                 B.act_set("ts_enabled", False), B.act_set("ts_recent", 0), B.act_set("ts_clock", 100),
                 B.act_set("srtt_ms", 0), B.act_set("rttvar_ms", 0),
@@ -1734,7 +1735,7 @@ def build_tcp_connection(B):
                 B.act_set("ca_bytes", 0), B.act_set("in_recovery", False),
                 B.act_set("rto_ms", 250), B.act_set("retries", 0),
                 B.act_arm("rtx_timer", 250),
-                tx_seg_opts(B.ev("iss"), B.seq_lit(0), 2, 8192, syn_full_opts, B.bytes_lit([]))],
+                tx_seg_opts(B.ev("iss"), B.seq_lit(0), 2, B.var("cfg_rcv_wnd_max"), syn_full_opts, B.bytes_lit([]))],
                ["L4.TCP"]),
 
         B.rule("TCP.LISTEN_SYN", "CLOSED", "SYN_RCVD", "net.listen_syn",
@@ -1763,11 +1764,11 @@ def build_tcp_connection(B):
                 B.act_set("srtt_ms", 0), B.act_set("rttvar_ms", 0),
                 B.act_set("ca_bytes", 0), B.act_set("in_recovery", False),
                 B.act_set("ka_sent", 0),
-                B.act_set("rcv_wnd", 8192), B.act_set("cwnd", B.mul_(B.var("mss"), 2)),
+                B.act_set("rcv_wnd", B.var("cfg_rcv_wnd_max")), B.act_set("cwnd", B.min_(B.var("cfg_snd_buf_max"), B.mul_(B.var("mss"), 4))),
                 B.act_set("ssthresh", 65535),
                 B.act_set("rto_ms", 250), B.act_set("retries", 0),
                 B.act_arm("rtx_timer", 250),
-                tx_seg_opts(B.var("iss"), B.var("rcv_nxt"), 18, 8192, synack_dyn_opts, B.bytes_lit([]))],
+                tx_seg_opts(B.var("iss"), B.var("rcv_nxt"), 18, B.var("cfg_rcv_wnd_max"), synack_dyn_opts, B.bytes_lit([]))],
                ["L4.TCP"]),
 
         # 2. SYN_SENT -> ESTABLISHED or Simultaneous Open SYN_SENT + pure SYN -> SYN_RCVD
@@ -1786,7 +1787,7 @@ def build_tcp_connection(B):
                 B.act_set("ts_enabled", B.ev("has_ts")),
                 B.act_set("ts_clock", B.min_(1000000000, B.add_(B.var("ts_clock"), 10))),
                 B.act_set("ts_recent", B.ite_(B.ev("has_ts"), B.ev("ts_val"), 0)),
-                B.act_set("cwnd", B.mul_(B.var("mss"), 2)),
+                B.act_set("cwnd", B.min_(B.var("cfg_snd_buf_max"), B.mul_(B.var("mss"), 4))),
                 B.act_set("retries", 0), B.act_set("rto_ms", 250), B.act_set("ka_sent", 0),
                 *ka_tmr,
                 tx_seg(B.var("snd_nxt"), B.var("rcv_nxt"), 16, B.var("rcv_wnd"), None, B.bytes_lit([])),
@@ -1812,10 +1813,10 @@ def build_tcp_connection(B):
                 B.act_set("ts_enabled", B.ev("has_ts")),
                 B.act_set("ts_clock", B.min_(1000000000, B.add_(B.var("ts_clock"), 10))),
                 B.act_set("ts_recent", B.ite_(B.ev("has_ts"), B.ev("ts_val"), 0)),
-                B.act_set("cwnd", B.mul_(B.var("mss"), 2)),
+                B.act_set("cwnd", B.min_(B.var("cfg_snd_buf_max"), B.mul_(B.var("mss"), 4))),
                 B.act_set("retries", 0), B.act_set("rto_ms", 250),
                 B.act_arm("rtx_timer", 250),
-                tx_seg_opts(B.var("iss"), B.var("rcv_nxt"), 18, 8192, synack_dyn_opts, B.bytes_lit([]))],
+                tx_seg_opts(B.var("iss"), B.var("rcv_nxt"), 18, B.var("cfg_rcv_wnd_max"), synack_dyn_opts, B.bytes_lit([]))],
                ["L4.TCP"]),
 
         # 3. SYN_RCVD -> ESTABLISHED (passive accepted only on 3WHS complete, or active simultaneous connected)
@@ -2174,7 +2175,7 @@ def build_tcp_connection(B):
             )),
             B.act_set("_rtx_off", B.ite_(
                 sack_dupack_rtx_v,
-                B.clamp_(B.seq_dist_(B.var("snd_una"), B.var("sack_rtx_nxt")), 0, 8192),
+                B.clamp_(B.seq_dist_(B.var("snd_una"), B.var("sack_rtx_nxt")), 0, 32768),
                 0,
             )),
             B.act_set("sack_rtx_nxt", B.ite_(
@@ -2207,7 +2208,7 @@ def build_tcp_connection(B):
             B.act_set("fin_queued", B.and_(B.var("fin_queued"), B.not_(fin_acked_v))),
             B.act_set("snd_buf", B.ite_(B.gt_(data_acked_v, 0),
                                         B.b_slice(B.var("snd_buf"), data_acked_v,
-                                                  B.min_(8192, B.sub_(B.b_len(B.var("snd_buf")), data_acked_v))),
+                                                  B.min_(32768, B.sub_(B.b_len(B.var("snd_buf")), data_acked_v))),
                                         B.var("snd_buf"))),
             B.act_set("snd_una", B.ite_(B.gt_(B.var("_tx_acked"), 0), B.ev("ack"), B.var("snd_una"))),
             B.act_set("sack_high_r", B.ite_(
@@ -2250,7 +2251,7 @@ def build_tcp_connection(B):
 
         if st == "ESTABLISHED":
             rx_emit = B.act_emit("tcp_rx_data", data=combined_rx)
-            imm_ack_est = B.or_(B.ev("is_psh"), B.var("ack_pending"), c1)
+            imm_ack_est = B.or_(B.ev("is_psh"), B.var("ack_pending"), c1, B.le_(B.var("cfg_delack_ms"), 0))
 
             for fin_tag, fin_cond, nxt_st, eof_acts in (
                 ("NOFIN", B.not_(got_fin), "ESTABLISHED", []),
@@ -2280,9 +2281,9 @@ def build_tcp_connection(B):
                     ))
                     transitions.append(B.rule(
                         f"TCP.EST_ACK_PEND_DLY_{fin_tag}", "ESTABLISHED", nxt_st, "net.seg",
-                        B.and_(in_ord, fin_cond, B.not_(fast_rtx), B.not_(can_tx), ack_needed, has_unacked_post, B.not_(imm_ack_est)),
+                        B.and_(in_ord, fin_cond, B.not_(fast_rtx), B.not_(can_tx), ack_needed, has_unacked_post, B.not_(imm_ack_est), B.ge_(B.var("cfg_delack_ms"), 1)),
                         [set_rx_hit, rx_emit, *eof_acts, *rx_update_acts, *tx_ack_state_acts,
-                         set_nxt_nopump, B.act_set("ack_pending", True), B.act_arm("delack_timer", 40), B.act_arm("rtx_timer", B.var("rto_ms"))],
+                         set_nxt_nopump, B.act_set("ack_pending", True), B.act_arm("delack_timer", B.var("cfg_delack_ms")), B.act_arm("rtx_timer", B.var("rto_ms"))],
                         ["L4.TCP"],
                     ))
                     transitions.append(B.rule(
@@ -2294,9 +2295,9 @@ def build_tcp_connection(B):
                     ))
                     transitions.append(B.rule(
                         f"TCP.EST_ACK_IDLE_DLY_{fin_tag}", "ESTABLISHED", nxt_st, "net.seg",
-                        B.and_(in_ord, fin_cond, B.not_(fast_rtx), B.not_(can_tx), ack_needed, B.not_(has_unacked_post), B.not_(imm_ack_est)),
+                        B.and_(in_ord, fin_cond, B.not_(fast_rtx), B.not_(can_tx), ack_needed, B.not_(has_unacked_post), B.not_(imm_ack_est), B.ge_(B.var("cfg_delack_ms"), 1)),
                         [set_rx_hit, rx_emit, *eof_acts, *rx_update_acts, *tx_ack_state_acts,
-                         set_nxt_nopump, B.act_set("ack_pending", True), B.act_arm("delack_timer", 40), B.act_cancel("rtx_timer")],
+                         set_nxt_nopump, B.act_set("ack_pending", True), B.act_arm("delack_timer", B.var("cfg_delack_ms")), B.act_cancel("rtx_timer")],
                         ["L4.TCP"],
                     ))
                 else:
@@ -2580,7 +2581,7 @@ def build_tcp_connection(B):
         c_bytes = B.b_slice(sbuf_next, u_off, c_len)
         nxt1 = B.seq_add_(B.var("snd_nxt"), c_len)
         fit_nonempty = B.and_(B.gt_(B.b_len(B.ev("data")), 0),
-                              B.le_(sbuf_next_len, 8192))
+                              B.le_(sbuf_next_len, B.var("cfg_snd_buf_max")))
         transitions.append(B.rule(
             f"TCP.SEND_EMPTY_{st}", st, st, "app.send",
             B.eq_(B.b_len(B.ev("data")), 0), [], ["L4.TCP"],
@@ -2592,7 +2593,7 @@ def build_tcp_connection(B):
             f"TCP.SEND_NOW_{st}", st, st, "app.send",
             B.and_(fit_nonempty, can_tx),
             [B.act_cancel("delack_timer"), B.act_set("ack_pending", False),
-             B.act_set("snd_buf", B.b_slice(sbuf_next, 0, 8192)),
+             B.act_set("snd_buf", B.b_slice(sbuf_next, 0, 32768)),
              B.act_set("snd_lbb", B.seq_add_(B.var("snd_lbb"), B.b_len(B.ev("data")))),
              tx_seg(B.var("snd_nxt"), B.var("rcv_nxt"), 24, B.var("rcv_wnd"), None, c_bytes_post),
              B.act_set("snd_nxt", nxt1_post),
@@ -2602,7 +2603,7 @@ def build_tcp_connection(B):
         transitions.append(B.rule(
             f"TCP.SEND_ZWP_{st}", st, st, "app.send",
             B.and_(fit_nonempty, B.not_(can_tx), B.eq_(B.var("snd_wnd"), 0)),
-            [B.act_set("snd_buf", B.b_slice(sbuf_next, 0, 8192)),
+            [B.act_set("snd_buf", B.b_slice(sbuf_next, 0, 32768)),
              B.act_set("snd_lbb", B.seq_add_(B.var("snd_lbb"), B.b_len(B.ev("data")))),
              B.act_arm("rtx_timer", 250)],
             ["L4.TCP"],
@@ -2610,7 +2611,7 @@ def build_tcp_connection(B):
         transitions.append(B.rule(
             f"TCP.SEND_BUF_{st}", st, st, "app.send",
             B.and_(fit_nonempty, B.not_(can_tx), B.ne_(B.var("snd_wnd"), 0)),
-            [B.act_set("snd_buf", B.b_slice(sbuf_next, 0, 8192)),
+            [B.act_set("snd_buf", B.b_slice(sbuf_next, 0, 32768)),
              B.act_set("snd_lbb", B.seq_add_(B.var("snd_lbb"), B.b_len(B.ev("data")))),
              B.act_arm("rtx_timer", B.var("rto_ms"))],
             ["L4.TCP"],
@@ -2629,8 +2630,14 @@ def build_tcp_connection(B):
         ))
 
     for st in ("ESTABLISHED", "FIN_WAIT_1", "FIN_WAIT_2"):
-        new_w = B.min_(8192, B.add_(B.var("rcv_wnd"), B.ev("len")))
-        w_upd = B.and_(B.lt_(B.var("rcv_wnd"), B.var("mss")), B.ge_(new_w, B.var("mss")))
+        new_w = B.min_(B.var("cfg_rcv_wnd_max"), B.add_(B.var("rcv_wnd"), B.ev("len")))
+        w_upd = B.or_(
+            B.and_(B.lt_(B.var("rcv_wnd"), B.var("mss")), B.ge_(new_w, B.var("mss"))),
+            B.and_(
+                B.ge_(B.sub_(new_w, B.var("rcv_wnd")), B.mul_(B.var("mss"), 2)),
+                B.le_(B.mul_(B.var("rcv_wnd"), 2), B.var("cfg_rcv_wnd_max")),
+            ),
+        )
         transitions.append(B.rule(
             f"TCP.RECVED_UPD_{st}", st, st, "app.recved", B.and_(B.ge_(B.ev("len"), 0), w_upd),
             [B.act_cancel("delack_timer"), B.act_set("ack_pending", False),
@@ -2690,7 +2697,7 @@ def build_tcp_connection(B):
                               [tx_seg(B.var("snd_nxt"), B.var("rcv_nxt"), 20, 0, None, B.bytes_lit([])),
                                *rst_reset, B.act_emit("closed", reason=1)], ["L4.TCP"]))
 
-    # app.setopt across all 11 states (1=SO_KEEPALIVE, 2=TCP_NODELAY, 3=BACKLOG, 4=IPV6_V6ONLY, 5=KEEPIDLE_MS, 6=KEEPINTVL_MS, 7=KEEPCNT)
+    # app.setopt across all 11 states (1=SO_KEEPALIVE, 2=TCP_NODELAY, 3=BACKLOG, 4=IPV6_V6ONLY, 5=KEEPIDLE_MS, 6=KEEPINTVL_MS, 7=KEEPCNT, 8=CFG_RCV_WND_MAX, 9=CFG_SND_BUF_MAX, 10=CFG_DELACK_MS)
     oid = B.ev("opt_id")
     oval = B.ev("opt_val")
     for st in states:
@@ -2703,6 +2710,9 @@ def build_tcp_connection(B):
             B.act_set("ka_idle_ms", B.ite_(B.eq_(oid, 5), B.clamp_(oval, 100, 86400000), B.var("ka_idle_ms"))),
             B.act_set("ka_intvl_ms", B.ite_(B.eq_(oid, 6), B.clamp_(oval, 50, 3600000), B.var("ka_intvl_ms"))),
             B.act_set("ka_probes", B.ite_(B.eq_(oid, 7), B.clamp_(oval, 1, 20), B.var("ka_probes"))),
+            B.act_set("cfg_rcv_wnd_max", B.ite_(B.eq_(oid, 8), B.clamp_(oval, 1460, 32768), B.var("cfg_rcv_wnd_max"))),
+            B.act_set("cfg_snd_buf_max", B.ite_(B.eq_(oid, 9), B.clamp_(oval, 1460, 32768), B.var("cfg_snd_buf_max"))),
+            B.act_set("cfg_delack_ms", B.ite_(B.eq_(oid, 10), B.clamp_(oval, 0, 500), B.var("cfg_delack_ms"))),
         ]
         if st in ("ESTABLISHED", "CLOSE_WAIT"):
             transitions.append(B.rule(
@@ -2887,6 +2897,9 @@ def build_tcp_connection(B):
             "ack_pending": {"type": "bool", "initial": False},
             "listen_backlog": {"type": "int", "initial": 4},
             "v6only": {"type": "int", "initial": 0},
+            "cfg_rcv_wnd_max": {"type": "int", "initial": 8192},
+            "cfg_snd_buf_max": {"type": "int", "initial": 8192},
+            "cfg_delack_ms": {"type": "int", "initial": 40},
             "challenge_acks": {"type": "int", "initial": 0},
             "ca_bytes": {"type": "int", "initial": 0},
             "_ca_bump": {"type": "int", "initial": 0},
@@ -2948,13 +2961,16 @@ def build_tcp_connection(B):
         "transitions": transitions,
         "invariants": [
             B.inv("TCP.IPS", B.and_(B.le_(B.b_len(B.var("local_ip")), 16), B.le_(B.b_len(B.var("remote_ip")), 16)), ["L4.TCP"]),
-            B.inv("TCP.BUFS", B.and_(B.le_(B.b_len(B.var("snd_buf")), 8192),
+            B.inv("TCP.BUFS", B.and_(B.le_(B.b_len(B.var("snd_buf")), 32768),
                                      B.le_(B.b_len(B.var("ooo_buf")), 1460),
                                      B.le_(B.b_len(B.var("ooo2_buf")), 1460),
                                      B.le_(B.b_len(B.var("ooo3_buf")), 1460),
                                      B.le_(B.b_len(B.var("ooo4_buf")), 1460)), ["L4.TCP"]),
-            B.inv("TCP.WND", B.and_(B.ge_(B.var("rcv_wnd"), 0), B.le_(B.var("rcv_wnd"), 8192),
-                                    B.ge_(B.var("mss"), 256), B.le_(B.var("mss"), 1460)), ["L4.TCP"]),
+            B.inv("TCP.WND", B.and_(B.ge_(B.var("rcv_wnd"), 0), B.le_(B.var("rcv_wnd"), 32768),
+                                    B.ge_(B.var("mss"), 256), B.le_(B.var("mss"), 1460),
+                                    B.ge_(B.var("cfg_rcv_wnd_max"), 1460), B.le_(B.var("cfg_rcv_wnd_max"), 32768),
+                                    B.ge_(B.var("cfg_snd_buf_max"), 1460), B.le_(B.var("cfg_snd_buf_max"), 32768),
+                                    B.ge_(B.var("cfg_delack_ms"), 0), B.le_(B.var("cfg_delack_ms"), 500)), ["L4.TCP"]),
             B.inv("TCP.CC", B.and_(B.ge_(B.var("snd_wscale"), 0), B.le_(B.var("snd_wscale"), 9),
                                    B.ge_(B.var("rcv_wscale"), 0), B.le_(B.var("rcv_wscale"), 2),
                                    B.ge_(B.var("srtt_ms"), 0), B.le_(B.var("srtt_ms"), 12000),
@@ -2968,7 +2984,7 @@ def build_tcp_connection(B):
                                      B.ge_(B.var("listen_backlog"), 1), B.le_(B.var("listen_backlog"), 16),
                                      B.ge_(B.var("v6only"), 0), B.le_(B.var("v6only"), 1),
                                      B.ge_(B.var("peer_sack_cnt"), 0), B.le_(B.var("peer_sack_cnt"), 3),
-                                     B.ge_(B.var("_rtx_off"), 0), B.le_(B.var("_rtx_off"), 8192),
+                                     B.ge_(B.var("_rtx_off"), 0), B.le_(B.var("_rtx_off"), 32768),
                                      B.ge_(B.var("challenge_acks"), 0), B.le_(B.var("challenge_acks"), 1000000000)), ["L4.TCP"]),
         ],
     }
@@ -5892,7 +5908,7 @@ def build_system_recipe():
             },
             "tcp_connection": {
                 "model": "stack/tcp_connection.json", "prefix": "fsa_tcp", "capacity": 12,
-                "byte_cap": 8192, "arena_cap": 40960, "free_state": "CLOSED",
+                "byte_cap": 32768, "arena_cap": 40960, "free_state": "CLOSED",
                 "byte_var_caps": {
                     "local_ip": 16, "remote_ip": 16, "snd_buf": 8192,
                     "ooo_buf": 1460, "ooo2_buf": 1460, "ooo3_buf": 1460, "ooo4_buf": 1460,
@@ -6353,6 +6369,7 @@ def build_system_recipe():
                         "copy_vars": [
                             "local_ip", "local_port", "nodelay", "v6only", "listen_backlog",
                             "ka_enabled", "ka_idle_ms", "ka_intvl_ms", "ka_probes",
+                            "cfg_rcv_wnd_max", "cfg_snd_buf_max", "cfg_delack_ms",
                         ],
                         "parent_slot_var": "parent_slot",
                         "backlog_var": "listen_backlog",
@@ -6391,6 +6408,7 @@ def build_system_recipe():
                         "copy_vars": [
                             "local_ip", "local_port", "nodelay", "v6only", "listen_backlog",
                             "ka_enabled", "ka_idle_ms", "ka_intvl_ms", "ka_probes",
+                            "cfg_rcv_wnd_max", "cfg_snd_buf_max", "cfg_delack_ms",
                         ],
                         "parent_slot_var": "parent_slot",
                         "backlog_var": "listen_backlog",
@@ -6562,6 +6580,7 @@ def build_system_recipe():
                         "copy_vars": [
                             "local_ip", "local_port", "nodelay", "v6only", "listen_backlog",
                             "ka_enabled", "ka_idle_ms", "ka_intvl_ms", "ka_probes",
+                            "cfg_rcv_wnd_max", "cfg_snd_buf_max", "cfg_delack_ms",
                         ],
                         "parent_slot_var": "parent_slot",
                         "backlog_var": "listen_backlog",

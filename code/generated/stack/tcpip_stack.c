@@ -8,11 +8,20 @@ typedef struct {
     uint16_t src_slot;
 } tcpip_stack_emit_ctx_t;
 
+static int tcpip_stack_try_direct_output(tcpip_stack_system_t *sys, uint8_t src_mod, uint16_t src_slot, int msg_id, const fsa_val_t *fields, int nfields);
+
 static void tcpip_stack_on_mod_emit(void *raw_ctx, int msg_id, const fsa_val_t *fields, int nfields) {
     tcpip_stack_emit_ctx_t *ec = (tcpip_stack_emit_ctx_t *)raw_ctx;
     tcpip_stack_system_t *sys = ec->sys;
-    if (!sys || sys->bus_count >= TCPIP_STACK_BUS_QUEUE_CAP || nfields < 0 || nfields > TCPIP_STACK_BUS_MAX_FIELDS) {
+    if (!sys || nfields < 0 || nfields > TCPIP_STACK_BUS_MAX_FIELDS) {
         if (sys) sys->bus_overflow = 1;
+        return;
+    }
+    if (sys->bus_count == 0U && tcpip_stack_try_direct_output(sys, ec->src_mod, ec->src_slot, msg_id, fields, nfields)) {
+        return;
+    }
+    if (sys->bus_count >= TCPIP_STACK_BUS_QUEUE_CAP) {
+        sys->bus_overflow = 1;
         return;
     }
     uint32_t need = 0U;
@@ -199,6 +208,9 @@ static int tcpip_stack_fork_0(tcpip_stack_system_t *sys, int target_slot) {
     sys->m_tcp_connection[child].v[38] = sys->m_tcp_connection[target_slot].v[38];
     sys->m_tcp_connection[child].v[39] = sys->m_tcp_connection[target_slot].v[39];
     sys->m_tcp_connection[child].v[40] = sys->m_tcp_connection[target_slot].v[40];
+    sys->m_tcp_connection[child].v[46] = sys->m_tcp_connection[target_slot].v[46];
+    sys->m_tcp_connection[child].v[47] = sys->m_tcp_connection[target_slot].v[47];
+    sys->m_tcp_connection[child].v[48] = sys->m_tcp_connection[target_slot].v[48];
     sys->m_tcp_connection[child].v[2] = (int64_t)target_slot;
     return child;
 }
@@ -426,6 +438,17 @@ static const uint8_t tcpip_stack_mod_msg_route[TCPIP_STACK_NUM_MODULES][12] = {
     { 0U },
 #endif
 };
+
+static int tcpip_stack_try_direct_output(tcpip_stack_system_t *sys, uint8_t src_mod, uint16_t src_slot, int msg_id, const fsa_val_t *fields, int nfields) {
+    uint8_t ridx = (src_mod < TCPIP_STACK_NUM_MODULES && msg_id >= 0 && msg_id < 12)
+        ? tcpip_stack_mod_msg_route[src_mod][msg_id] : 0U;
+    const tcpip_stack_route_entry_t re = tcpip_stack_route_tbl[ridx];
+    if (re.kind == 0U) {
+        if (sys->on_output) sys->on_output(sys->output_ctx, (int)re.dst, src_slot, fields, nfields);
+        return 1;
+    }
+    return 0;
+}
 
 static void tcpip_stack_drain_bus(tcpip_stack_system_t *sys, int64_t now_ms) {
     (void)tcpip_stack_bytes_match;
@@ -1350,7 +1373,9 @@ int64_t tcpip_stack_next_due_ms(const tcpip_stack_system_t *sys) {
 
 int tcpip_stack_tick(tcpip_stack_system_t *sys, int64_t now_ms) {
     if (!sys) return -FSA_ERR_INVALID_ARG;
+#if TCPIP_STACK_ENABLE_ACTOR_HOOKS
     (void)tcpip_stack_step_mod(sys, TCPIP_STACK_MOD_STACK_ACTOR, 0, now_ms, FSA_STACK_ACTOR_EV_ACTOR_DISPATCH, NULL, 0);
+#endif
     int steps = 0;
     for (;;) {
         int progressed = 0;
@@ -1509,13 +1534,16 @@ int tcpip_stack_tick(tcpip_stack_system_t *sys, int64_t now_ms) {
         tcpip_stack_drain_bus(sys, now_ms);
         if (!progressed || steps >= 4096) break;
     }
+#if TCPIP_STACK_ENABLE_ACTOR_HOOKS
     (void)tcpip_stack_step_mod(sys, TCPIP_STACK_MOD_STACK_ACTOR, 0, now_ms, FSA_STACK_ACTOR_EV_ACTOR_COMPLETE, NULL, 0);
+#endif
     return FSA_OK;
 }
 
 int tcpip_stack_run_ep(tcpip_stack_system_t *sys, int64_t now_ms, int hook_kind, int mod_id, int slot, int event, const fsa_val_t *args, int nargs) {
     if (!sys) return -FSA_ERR_INVALID_ARG;
     (void)hook_kind;
+#if TCPIP_STACK_ENABLE_ACTOR_HOOKS
     if (hook_kind == 1) {
         (void)tcpip_stack_step_mod(sys, TCPIP_STACK_MOD_STACK_ACTOR, 0, now_ms, FSA_STACK_ACTOR_EV_ACTOR_POST_RX, NULL, 0);
         (void)tcpip_stack_step_mod(sys, TCPIP_STACK_MOD_STACK_ACTOR, 0, now_ms, FSA_STACK_ACTOR_EV_ACTOR_DISPATCH, NULL, 0);
@@ -1523,10 +1551,13 @@ int tcpip_stack_run_ep(tcpip_stack_system_t *sys, int64_t now_ms, int hook_kind,
         (void)tcpip_stack_step_mod(sys, TCPIP_STACK_MOD_STACK_ACTOR, 0, now_ms, FSA_STACK_ACTOR_EV_ACTOR_POST_API, NULL, 0);
         (void)tcpip_stack_step_mod(sys, TCPIP_STACK_MOD_STACK_ACTOR, 0, now_ms, FSA_STACK_ACTOR_EV_ACTOR_DISPATCH, NULL, 0);
     }
+#endif
     int rc = tcpip_stack_step_mod(sys, mod_id, slot, now_ms, event, args, nargs);
     if (rc == FSA_OK) tcpip_stack_drain_bus(sys, now_ms);
+#if TCPIP_STACK_ENABLE_ACTOR_HOOKS
     if (hook_kind != 0) {
         (void)tcpip_stack_step_mod(sys, TCPIP_STACK_MOD_STACK_ACTOR, 0, now_ms, FSA_STACK_ACTOR_EV_ACTOR_COMPLETE, NULL, 0);
     }
+#endif
     return rc;
 }

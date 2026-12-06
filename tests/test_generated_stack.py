@@ -94,7 +94,7 @@ class GeneratedStackTests(unittest.TestCase):
                 check=True,
             )
             r_nosys = subprocess.run([str(nosys_bin)], capture_output=True, text=True, timeout=60, check=True)
-            self.assertIn('ALL 39 STACK SUITE TESTS PASSED (NO_SYS=1)', r_nosys.stdout)
+            self.assertIn('ALL 40 STACK SUITE TESTS PASSED (NO_SYS=1)', r_nosys.stdout)
 
             # 2. NO_SYS=0 multi-threaded POSIX actor suite (with -DFSA_STRICT=1 runtime checks!)
             posix_bin = troot / 'suite_posix_strict'
@@ -104,7 +104,7 @@ class GeneratedStackTests(unittest.TestCase):
                 check=True,
             )
             r_posix = subprocess.run([str(posix_bin)], capture_output=True, text=True, timeout=60, check=True)
-            self.assertIn('ALL 40 STACK SUITE TESTS PASSED (NO_SYS=0)', r_posix.stdout)
+            self.assertIn('ALL 41 STACK SUITE TESTS PASSED (NO_SYS=0)', r_posix.stdout)
 
             # 3. Live PCAP demo
             demo_res = stack_demo.run_demo(troot / 'demo_out')

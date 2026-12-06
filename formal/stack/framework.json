@@ -1,7 +1,7 @@
 {
   "schema": "tcpip-stack-formal-framework-v1",
   "repository": "https://github.com/briliant-ben/Formal-Spec-Agent",
-  "commit": "ce0a7a87a0fde1c91f713f7cc412bbe0b5002446",
+  "commit": "0a969b37adc9f4c1abaee590739d1a0aadca532c",
   "lean_toolchain": "leanprover/lean4:v4.35.0",
   "modules": [
     {
@@ -68,7 +68,7 @@
       "id": "stack/tcp_connection",
       "model": "model/stack/tcp_connection.json",
       "manifest": "formal/stack/stack/tcp_connection/manifest.json",
-      "proof_manifest_sha256": "f9d7c11b3f2e74c354799e8b6d52c3ba8906f0e1db509aa7727d1cfd586f29ff"
+      "proof_manifest_sha256": "4207d52e0fe0843f9a9ed19cb2bad351857b0e23fac4f5217c0b66591be3f57a"
     },
     {
       "id": "stack/dhcpv4_client",

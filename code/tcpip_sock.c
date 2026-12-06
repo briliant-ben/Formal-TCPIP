@@ -122,6 +122,9 @@ int tcpip_socket_proto(tcpip_sock_ctx_t *ctx, int family, int type, int protocol
     ctx->fds[fd].keepidle_ms = 7200000;
     ctx->fds[fd].keepintvl_ms = 75000;
     ctx->fds[fd].keepcnt = 9;
+    ctx->fds[fd].rcvbuf = 8192;
+    ctx->fds[fd].sndbuf = 8192;
+    ctx->fds[fd].delack_ms = 40;
     return fd;
 }
 
@@ -220,6 +223,9 @@ int tcpip_accept(tcpip_sock_ctx_t *ctx, int fd, tcpip_sockaddr_t *peer_out, uint
     ctx->fds[child_fd].keepidle_ms = e->keepidle_ms;
     ctx->fds[child_fd].keepintvl_ms = e->keepintvl_ms;
     ctx->fds[child_fd].keepcnt = e->keepcnt;
+    ctx->fds[child_fd].rcvbuf = e->rcvbuf;
+    ctx->fds[child_fd].sndbuf = e->sndbuf;
+    ctx->fds[child_fd].delack_ms = e->delack_ms;
     ctx->fds[child_fd].is_loopback = e->is_loopback;
     ctx->fds[child_fd].connected = 1;
     ctx->fds[child_fd].has_peer = 1;
@@ -309,6 +315,9 @@ int tcpip_accept6(tcpip_sock_ctx_t *ctx, int fd, tcpip_sockaddr6_t *peer_out, ui
     ctx->fds[child_fd].keepidle_ms = e->keepidle_ms;
     ctx->fds[child_fd].keepintvl_ms = e->keepintvl_ms;
     ctx->fds[child_fd].keepcnt = e->keepcnt;
+    ctx->fds[child_fd].rcvbuf = e->rcvbuf;
+    ctx->fds[child_fd].sndbuf = e->sndbuf;
+    ctx->fds[child_fd].delack_ms = e->delack_ms;
     ctx->fds[child_fd].is_loopback = e->is_loopback;
     ctx->fds[child_fd].connected = 1;
     ctx->fds[child_fd].has_peer = 1;
@@ -663,6 +672,21 @@ int tcpip_setsockopt(tcpip_sock_ctx_t *ctx, int fd, int level, int optname,
         else e->sndtimeo_ms = val;
         return 0;
     }
+    if (level == TCPIP_SOL_SOCKET && (optname == TCPIP_SO_RCVBUF || optname == TCPIP_SO_SNDBUF)) {
+        int64_t m_val = (int64_t)val;
+        if (e->type != TCPIP_SOCK_STREAM) return set_err(ctx, TCPIP_EINVAL);
+        if (m_val < 1460) m_val = 1460;
+        if (m_val > 32768) m_val = 32768;
+        if (optname == TCPIP_SO_RCVBUF) {
+            e->rcvbuf = (int)m_val;
+            return fsa_host_tcp_setopt(ctx->st, now_ms, e->slot, 8, m_val) == FSA_OK ? 0 : -1;
+        } else {
+            int64_t cap = (int64_t)fsa_tcp_bvar_cap(FSA_TCP_BVAR_SND_BUF);
+            if (m_val > cap) m_val = cap;
+            e->sndbuf = (int)m_val;
+            return fsa_host_tcp_setopt(ctx->st, now_ms, e->slot, 9, m_val) == FSA_OK ? 0 : -1;
+        }
+    }
     if (level == TCPIP_IPPROTO_TCP) {
         int m_opt = 0;
         int64_t m_val = (int64_t)val;
@@ -692,6 +716,10 @@ int tcpip_setsockopt(tcpip_sock_ctx_t *ctx, int fd, int level, int optname,
                 if (m_val < 1) m_val = 1;
                 if (m_val > 20) m_val = 20;
                 e->keepcnt = (int)m_val; m_opt = 7; break;
+            case TCPIP_TCP_DELACK_MS:
+                if (m_val < 0) m_val = 0;
+                if (m_val > 500) m_val = 500;
+                e->delack_ms = (int)m_val; m_opt = 10; break;
             default:
                 return -1;
         }
@@ -719,6 +747,8 @@ int tcpip_getsockopt(tcpip_sock_ctx_t *ctx, int fd, int level, int optname,
         else if (optname == TCPIP_SO_ERROR) out = 0;
         else if (optname == TCPIP_SO_RCVTIMEO) out = e->rcvtimeo_ms;
         else if (optname == TCPIP_SO_SNDTIMEO) out = e->sndtimeo_ms;
+        else if (optname == TCPIP_SO_RCVBUF) out = e->rcvbuf;
+        else if (optname == TCPIP_SO_SNDBUF) out = e->sndbuf;
         else return -1;
     } else if (level == TCPIP_IPPROTO_TCP && e->type == TCPIP_SOCK_STREAM) {
         if (optname == TCPIP_TCP_NODELAY) out = e->nodelay;
@@ -727,6 +757,7 @@ int tcpip_getsockopt(tcpip_sock_ctx_t *ctx, int fd, int level, int optname,
         else if (optname == TCPIP_TCP_KEEPINTVL) out = e->keepintvl_ms / 1000;
         else if (optname == TCPIP_TCP_KEEPINTVL_MS) out = e->keepintvl_ms;
         else if (optname == TCPIP_TCP_KEEPCNT) out = e->keepcnt;
+        else if (optname == TCPIP_TCP_DELACK_MS) out = e->delack_ms;
         else return -1;
     } else if (level == TCPIP_IPPROTO_IPV6 && optname == TCPIP_IPV6_V6ONLY && e->family == TCPIP_AF_INET6) {
         out = e->v6only;

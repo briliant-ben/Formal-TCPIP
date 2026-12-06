@@ -21,6 +21,8 @@ static const uint8_t fsa_stack_actor_event_kinds[6][1] = {
     { 0 },
 };
 
+#define FSA_STACK_ACTOR_GUARD_MEMO_COUNT 0
+
 #if FSA_STACK_ACTOR_CHECK_INVARIANTS || !defined(FSA_SYSTEM_MODULE)
 static int fsa_stack_actor_check_inv_err(const fsa_stack_actor_machine_t *m, const fsa_rt_ctx_t *rt) {
     const fsa_val_t *ev = NULL;
@@ -36,7 +38,7 @@ int fsa_stack_actor_check_invariants(const fsa_stack_actor_machine_t *m) {
     int err = FSA_OK;
     uint8_t scratch[FSA_STACK_ACTOR_STEP_SCRATCH_BYTES];
     fsa_arena_t arena = { scratch, 0U, FSA_STACK_ACTOR_STEP_SCRATCH_BYTES };
-    fsa_rt_ctx_t rt = { &arena, &err, FSA_STACK_ACTOR_BYTE_CAP };
+    fsa_rt_ctx_t rt = { &arena, &err, FSA_STACK_ACTOR_BYTE_CAP, NULL };
     if (!m) return -FSA_ERR_INVALID_ARG;
     if (!fsa_stack_actor_check_inv_err(m, &rt)) return err ? -err : -FSA_ERR_INVARIANT;
     return FSA_OK;
@@ -48,7 +50,7 @@ int fsa_stack_actor_init(fsa_stack_actor_machine_t *m) {
     if (!m) return -FSA_ERR_INVALID_ARG;
     memset(m, 0, sizeof(*m));
     fsa_arena_t _init_arena = { NULL, 0U, 0U };
-    fsa_rt_ctx_t _init_rt = { &_init_arena, &err, FSA_STACK_ACTOR_BYTE_CAP };
+    fsa_rt_ctx_t _init_rt = { &_init_arena, &err, FSA_STACK_ACTOR_BYTE_CAP, NULL };
     const fsa_rt_ctx_t *rt = &_init_rt;
     (void)rt;
     if (err) return -err;
@@ -138,10 +140,20 @@ static int fsa_stack_actor_fire(fsa_stack_actor_machine_t *m, int event, const f
     int handled = 0;
     (void)count;
     uint32_t saved_used = rt->arena->used;
+#if FSA_STACK_ACTOR_GUARD_MEMO_COUNT > 0
+    int64_t _gvals[FSA_STACK_ACTOR_GUARD_MEMO_COUNT];
+    fsa_guard_memo_t _gm = { UINT32_C(0), _gvals };
+    fsa_rt_ctx_t _grt = *rt;
+    _grt.memo = &_gm;
+    const fsa_rt_ctx_t *grt = &_grt;
+#else
+    const fsa_rt_ctx_t *grt = rt;
+#endif
+    (void)grt;
     if (!handled && m->state >= 0 && m->state < 3 && event >= 0 && event < 6) {
         int16_t bid = fsa_stack_actor_se_bkt[m->state][event];
         if (bid >= 0) {
-            fsa_stack_actor_eval_bucket(m, ev, rt, saved_used, &fsa_stack_actor_bkt_rules[fsa_stack_actor_bkt_off[bid]], (int)fsa_stack_actor_bkt_len[bid], &match, &count);
+            fsa_stack_actor_eval_bucket(m, ev, grt, saved_used, &fsa_stack_actor_bkt_rules[fsa_stack_actor_bkt_off[bid]], (int)fsa_stack_actor_bkt_len[bid], &match, &count);
         }
     }
     if (*rt->err) return 0;
@@ -175,12 +187,11 @@ int fsa_stack_actor_step_ws(fsa_stack_actor_machine_t *m, int64_t now_ms, int ev
     int err = FSA_OK;
     fsa_val_t ev_norm[1];
     if (!m || !arena || !arena->buf) return -FSA_ERR_INVALID_ARG;
-    fsa_rt_ctx_t rt = { arena, &err, FSA_STACK_ACTOR_BYTE_CAP };
+    fsa_rt_ctx_t rt = { arena, &err, FSA_STACK_ACTOR_BYTE_CAP, NULL };
 #if FSA_STACK_ACTOR_ATOMIC_ROLLBACK
     if (!saved_buf) return -FSA_ERR_INVALID_ARG;
 #endif
     if (last_rule_out) *last_rule_out = -1;
-    memset(ev_norm, 0, sizeof(ev_norm));
     err = fsa_norm_event_args(event, FSA_STACK_ACTOR_NUM_EVENTS, fsa_stack_actor_event_origin, fsa_stack_actor_event_nfields, &fsa_stack_actor_event_kinds[0][0], 1, args, nargs, FSA_STACK_ACTOR_BYTE_CAP, ev_norm);
     if (err) return -err;
 #if FSA_STACK_ACTOR_ATOMIC_ROLLBACK
@@ -209,7 +220,7 @@ fail:
 int fsa_stack_actor_tick_one_ws(fsa_stack_actor_machine_t *m, int64_t up_to_ms, fsa_stack_actor_emit_fn on_emit, void *ctx, fsa_arena_t *arena, fsa_stack_actor_machine_t *saved_buf, int *last_rule_out) {
     int err = FSA_OK;
     if (!m || !arena || !arena->buf) return -FSA_ERR_INVALID_ARG;
-    fsa_rt_ctx_t rt = { arena, &err, FSA_STACK_ACTOR_BYTE_CAP };
+    fsa_rt_ctx_t rt = { arena, &err, FSA_STACK_ACTOR_BYTE_CAP, NULL };
     if (last_rule_out) *last_rule_out = -1;
 #if FSA_STACK_ACTOR_ATOMIC_ROLLBACK
     if (!saved_buf) return -FSA_ERR_INVALID_ARG;

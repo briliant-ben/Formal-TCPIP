@@ -38,6 +38,7 @@ static fsa_slice_t fsa_dhcp6_bvar(const fsa_dhcp6_machine_t *m, int bi) {
 static void fsa_dhcp6_assign_bvar(const fsa_rt_ctx_t *rt, fsa_dhcp6_machine_t *m, int bi, fsa_slice_t src) {
     fsa_rt_assign(rt, fsa_dhcp6_bvar_ptr(m, bi), &m->blen[bi], fsa_dhcp6_bvar_cap(bi), src);
 }
+#define FSA_DHCP6_GUARD_MEMO_COUNT 5
 static fsa_slice_t fsa_dhcp6_expr_0(const fsa_dhcp6_machine_t *m, const fsa_rt_ctx_t *rt) {
     return fsa_rt_p16(rt, ((int64_t)(fsa_dhcp6_bvar(m, 2)).len));
 }
@@ -48,7 +49,10 @@ static int64_t fsa_dhcp6_expr_7(const fsa_dhcp6_machine_t *m, const fsa_rt_ctx_t
     return fsa_rt_add(rt, m->v[7], INT64_C(4));
 }
 static int64_t fsa_dhcp6_expr_8(const fsa_val_t *ev, const fsa_rt_ctx_t *rt) {
-    return fsa_rt_at(rt, ev[1].bytes, INT64_C(0));
+    if (rt->memo && (rt->memo->valid & (UINT32_C(1) << 1U))) return (int64_t)rt->memo->vals[1U];
+    int64_t _mv = fsa_rt_at(rt, ev[1].bytes, INT64_C(0));
+    if (rt->memo && !*rt->err) { rt->memo->vals[1U] = (int64_t)_mv; rt->memo->valid |= (UINT32_C(1) << 1U); }
+    return _mv;
 }
 static fsa_slice_t fsa_dhcp6_expr_9(const fsa_val_t *ev, const fsa_rt_ctx_t *rt) {
     return fsa_rt_slice(rt, ev[0].bytes, INT64_C(0), INT64_C(6));
@@ -63,19 +67,31 @@ static int64_t fsa_dhcp6_expr_33(const fsa_dhcp6_machine_t *m, const fsa_rt_ctx_
     return ((m->v[1] >= INT64_C(16777215)) ? INT64_C(1) : fsa_rt_add(rt, m->v[1], INT64_C(1)));
 }
 static int64_t fsa_dhcp6_expr_44(const fsa_dhcp6_machine_t *m, const fsa_val_t *ev, const fsa_rt_ctx_t *rt) {
-    return ((((int64_t)(ev[1].bytes).len) >= INT64_C(4)) && fsa_slice_eq(fsa_rt_slice(rt, ev[1].bytes, INT64_C(1), INT64_C(3)), fsa_rt_slice(rt, fsa_rt_p32(rt, m->v[1]), INT64_C(1), INT64_C(3))));
+    if (rt->memo && (rt->memo->valid & (UINT32_C(1) << 0U))) return (int64_t)rt->memo->vals[0U];
+    int64_t _mv = ((((int64_t)(ev[1].bytes).len) >= INT64_C(4)) && fsa_slice_eq(fsa_rt_slice(rt, ev[1].bytes, INT64_C(1), INT64_C(3)), fsa_rt_slice(rt, fsa_rt_p32(rt, m->v[1]), INT64_C(1), INT64_C(3))));
+    if (rt->memo && !*rt->err) { rt->memo->vals[0U] = (int64_t)_mv; rt->memo->valid |= (UINT32_C(1) << 0U); }
+    return _mv;
 }
 static int64_t fsa_dhcp6_expr_46(const fsa_dhcp6_machine_t *m, const fsa_val_t *ev, const fsa_rt_ctx_t *rt) {
     return (((m->v[7] >= INT64_C(4)) && (!(m->v[7] >= ((int64_t)(ev[1].bytes).len)))) && (fsa_dhcp6_expr_7(m, rt) <= ((int64_t)(ev[1].bytes).len)));
 }
 static int64_t fsa_dhcp6_expr_54(const fsa_dhcp6_machine_t *m, const fsa_val_t *ev, const fsa_rt_ctx_t *rt) {
-    return (fsa_dhcp6_expr_44(m, ev, rt) && (fsa_dhcp6_expr_8(ev, rt) == INT64_C(2)));
+    if (rt->memo && (rt->memo->valid & (UINT32_C(1) << 4U))) return (int64_t)rt->memo->vals[4U];
+    int64_t _mv = (fsa_dhcp6_expr_44(m, ev, rt) && (fsa_dhcp6_expr_8(ev, rt) == INT64_C(2)));
+    if (rt->memo && !*rt->err) { rt->memo->vals[4U] = (int64_t)_mv; rt->memo->valid |= (UINT32_C(1) << 4U); }
+    return _mv;
 }
 static int64_t fsa_dhcp6_expr_55(const fsa_dhcp6_machine_t *m, const fsa_val_t *ev, const fsa_rt_ctx_t *rt) {
-    return (fsa_dhcp6_expr_44(m, ev, rt) && (fsa_dhcp6_expr_8(ev, rt) == INT64_C(7)));
+    if (rt->memo && (rt->memo->valid & (UINT32_C(1) << 2U))) return (int64_t)rt->memo->vals[2U];
+    int64_t _mv = (fsa_dhcp6_expr_44(m, ev, rt) && (fsa_dhcp6_expr_8(ev, rt) == INT64_C(7)));
+    if (rt->memo && !*rt->err) { rt->memo->vals[2U] = (int64_t)_mv; rt->memo->valid |= (UINT32_C(1) << 2U); }
+    return _mv;
 }
-static int64_t fsa_dhcp6_expr_74(const fsa_val_t *ev) {
-    return (((((((((int64_t)(ev[0].bytes).len) == INT64_C(6)) && (((int64_t)(ev[1].bytes).len) == INT64_C(16))) && (!fsa_slice_eq(ev[1].bytes, fsa_slice_make(fsa_dhcp6_lit_0, 16U)))) && (ev[3].i64 >= INT64_C(1))) && (ev[3].i64 <= INT64_C(16777215))) && (ev[2].i64 >= INT64_C(0))) && (ev[2].i64 <= INT64_C(1)));
+static int64_t fsa_dhcp6_expr_74(const fsa_val_t *ev, const fsa_rt_ctx_t *rt) {
+    if (rt->memo && (rt->memo->valid & (UINT32_C(1) << 3U))) return (int64_t)rt->memo->vals[3U];
+    int64_t _mv = (((((((((int64_t)(ev[0].bytes).len) == INT64_C(6)) && (((int64_t)(ev[1].bytes).len) == INT64_C(16))) && (!fsa_slice_eq(ev[1].bytes, fsa_slice_make(fsa_dhcp6_lit_0, 16U)))) && (ev[3].i64 >= INT64_C(1))) && (ev[3].i64 <= INT64_C(16777215))) && (ev[2].i64 >= INT64_C(0))) && (ev[2].i64 <= INT64_C(1)));
+    if (rt->memo && !*rt->err) { rt->memo->vals[3U] = (int64_t)_mv; rt->memo->valid |= (UINT32_C(1) << 3U); }
+    return _mv;
 }
 static int64_t fsa_dhcp6_expr_75(const fsa_dhcp6_machine_t *m, const fsa_val_t *ev, const fsa_rt_ctx_t *rt) {
     return ((fsa_dhcp6_expr_46(m, ev, rt) && (m->v[9] >= INT64_C(0))) && (fsa_rt_add(rt, fsa_dhcp6_expr_7(m, rt), m->v[9]) <= ((int64_t)(ev[1].bytes).len)));
@@ -144,7 +160,7 @@ int fsa_dhcp6_check_invariants(const fsa_dhcp6_machine_t *m) {
     int err = FSA_OK;
     uint8_t scratch[FSA_DHCP6_STEP_SCRATCH_BYTES];
     fsa_arena_t arena = { scratch, 0U, FSA_DHCP6_STEP_SCRATCH_BYTES };
-    fsa_rt_ctx_t rt = { &arena, &err, FSA_DHCP6_BYTE_CAP };
+    fsa_rt_ctx_t rt = { &arena, &err, FSA_DHCP6_BYTE_CAP, NULL };
     if (!m) return -FSA_ERR_INVALID_ARG;
     if (!fsa_dhcp6_check_inv_err(m, &rt)) return err ? -err : -FSA_ERR_INVARIANT;
     return FSA_OK;
@@ -156,7 +172,7 @@ int fsa_dhcp6_init(fsa_dhcp6_machine_t *m) {
     if (!m) return -FSA_ERR_INVALID_ARG;
     memset(m, 0, sizeof(*m));
     fsa_arena_t _init_arena = { NULL, 0U, 0U };
-    fsa_rt_ctx_t _init_rt = { &_init_arena, &err, FSA_DHCP6_BYTE_CAP };
+    fsa_rt_ctx_t _init_rt = { &_init_arena, &err, FSA_DHCP6_BYTE_CAP, NULL };
     const fsa_rt_ctx_t *rt = &_init_rt;
     (void)rt;
     m->v[1] = INT64_C(1);
@@ -252,9 +268,9 @@ static void fsa_dhcp6_arm_tmr(fsa_dhcp6_machine_t *m, const fsa_rt_ctx_t *rt, in
 static int fsa_dhcp6_eval_guard(const fsa_dhcp6_machine_t *m, const fsa_val_t *ev, const fsa_rt_ctx_t *rt, int gidx) {
     (void)m; (void)ev; (void)rt;
     switch (gidx) {
-        case 0: return ((fsa_dhcp6_expr_74(ev) && (ev[2].i64 == INT64_C(0)))) != 0;
-        case 1: return ((fsa_dhcp6_expr_74(ev) && (ev[2].i64 == INT64_C(1)))) != 0;
-        case 2: return ((!fsa_dhcp6_expr_74(ev))) != 0;
+        case 0: return ((fsa_dhcp6_expr_74(ev, rt) && (ev[2].i64 == INT64_C(0)))) != 0;
+        case 1: return ((fsa_dhcp6_expr_74(ev, rt) && (ev[2].i64 == INT64_C(1)))) != 0;
+        case 2: return ((!fsa_dhcp6_expr_74(ev, rt))) != 0;
         case 3: return (1) != 0;
         case 4: return (fsa_dhcp6_expr_55(m, ev, rt)) != 0;
         case 5: return (fsa_dhcp6_expr_54(m, ev, rt)) != 0;
@@ -632,10 +648,20 @@ static int fsa_dhcp6_fire(fsa_dhcp6_machine_t *m, int event, const fsa_val_t *ev
     int handled = 0;
     (void)count;
     uint32_t saved_used = rt->arena->used;
+#if FSA_DHCP6_GUARD_MEMO_COUNT > 0
+    int64_t _gvals[FSA_DHCP6_GUARD_MEMO_COUNT];
+    fsa_guard_memo_t _gm = { UINT32_C(0), _gvals };
+    fsa_rt_ctx_t _grt = *rt;
+    _grt.memo = &_gm;
+    const fsa_rt_ctx_t *grt = &_grt;
+#else
+    const fsa_rt_ctx_t *grt = rt;
+#endif
+    (void)grt;
     if (!handled && m->state >= 0 && m->state < 8 && event >= 0 && event < 5) {
         int16_t bid = fsa_dhcp6_se_bkt[m->state][event];
         if (bid >= 0) {
-            fsa_dhcp6_eval_bucket(m, ev, rt, saved_used, &fsa_dhcp6_bkt_rules[fsa_dhcp6_bkt_off[bid]], (int)fsa_dhcp6_bkt_len[bid], &match, &count);
+            fsa_dhcp6_eval_bucket(m, ev, grt, saved_used, &fsa_dhcp6_bkt_rules[fsa_dhcp6_bkt_off[bid]], (int)fsa_dhcp6_bkt_len[bid], &match, &count);
         }
     }
     if (*rt->err) return 0;
@@ -693,12 +719,11 @@ int fsa_dhcp6_step_ws(fsa_dhcp6_machine_t *m, int64_t now_ms, int event, const f
     int err = FSA_OK;
     fsa_val_t ev_norm[4];
     if (!m || !arena || !arena->buf) return -FSA_ERR_INVALID_ARG;
-    fsa_rt_ctx_t rt = { arena, &err, FSA_DHCP6_BYTE_CAP };
+    fsa_rt_ctx_t rt = { arena, &err, FSA_DHCP6_BYTE_CAP, NULL };
 #if FSA_DHCP6_ATOMIC_ROLLBACK
     if (!saved_buf) return -FSA_ERR_INVALID_ARG;
 #endif
     if (last_rule_out) *last_rule_out = -1;
-    memset(ev_norm, 0, sizeof(ev_norm));
     err = fsa_norm_event_args(event, FSA_DHCP6_NUM_EVENTS, fsa_dhcp6_event_origin, fsa_dhcp6_event_nfields, &fsa_dhcp6_event_kinds[0][0], 4, args, nargs, FSA_DHCP6_BYTE_CAP, ev_norm);
     if (err) return -err;
 #if FSA_DHCP6_ATOMIC_ROLLBACK
@@ -727,7 +752,7 @@ fail:
 int fsa_dhcp6_tick_one_ws(fsa_dhcp6_machine_t *m, int64_t up_to_ms, fsa_dhcp6_emit_fn on_emit, void *ctx, fsa_arena_t *arena, fsa_dhcp6_machine_t *saved_buf, int *last_rule_out) {
     int err = FSA_OK;
     if (!m || !arena || !arena->buf) return -FSA_ERR_INVALID_ARG;
-    fsa_rt_ctx_t rt = { arena, &err, FSA_DHCP6_BYTE_CAP };
+    fsa_rt_ctx_t rt = { arena, &err, FSA_DHCP6_BYTE_CAP, NULL };
     if (last_rule_out) *last_rule_out = -1;
 #if FSA_DHCP6_ATOMIC_ROLLBACK
     if (!saved_buf) return -FSA_ERR_INVALID_ARG;
