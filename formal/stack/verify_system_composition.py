@@ -4,12 +4,14 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 from pathlib import Path
 from typing import Any
 
 ROOT = Path(__file__).resolve().parents[2]
 SYSTEM_JSON = ROOT / "model" / "tcpip-stack-system.json"
+DEFAULT_CERT_LEAN = Path(__file__).resolve().with_name("SystemCompositionCert.lean")
 
 
 def _collect_emits(node: Any) -> set[str]:
@@ -39,7 +41,7 @@ def _iter_timers(mod: dict[str, Any]) -> list[tuple[str, Any]]:
     return []
 
 
-def verify_composition(system_path: Path = SYSTEM_JSON) -> dict[str, Any]:
+def _compute_composition(system_path: Path = SYSTEM_JSON) -> tuple[dict[str, Any], dict[str, Any]]:
     errors: list[str] = []
     sys_cfg = json.loads(system_path.read_text(encoding="utf-8"))
     model_dir = system_path.parent
@@ -323,23 +325,66 @@ def verify_composition(system_path: Path = SYSTEM_JSON) -> dict[str, Any]:
         errors.append(f"non-acyclic route graph cycles detected: {cycles}")
 
     longest: dict[str, int] = {}
+    def _depth(u: str) -> int:
+        if u in longest:
+            return longest[u]
+        dsts = adj.get(u, ())
+        d = 0 if not dsts else 1 + max(_depth(v) for v in dsts)
+        longest[u] = d
+        return d
+
     max_path_length = 0
     if not cycles:
-        def depth(u: str) -> int:
-            if u in longest:
-                return longest[u]
-            dsts = adj.get(u, ())
-            d = 0 if not dsts else 1 + max(depth(v) for v in dsts)
-            longest[u] = d
-            return d
-
         for node in sorted(all_nodes):
-            max_path_length = max(max_path_length, depth(node))
+            max_path_length = max(max_path_length, _depth(node))
+
+    max_fanout = 1
+    for mname, mod in mods.items():
+        for tr in mod.get("transitions", []):
+            emitted_in_rule = len(_collect_emits(tr.get("actions", [])))
+            # Count distinct emitted action nodes (conservatively allow action-list emit count too)
+            action_emits = sum(
+                1 for act in tr.get("actions", [])
+                if isinstance(act, dict) and "emit" in act
+            )
+            max_fanout = max(max_fanout, emitted_in_rule, action_emits)
+        for _tname, tdef in _iter_timers(mod):
+            max_fanout = max(max_fanout, len(_collect_emits(tdef)))
+
+    sorted_nodes = sorted(all_nodes)
+    node_ids = {name: idx for idx, name in enumerate(sorted_nodes)}
+    sorted_edges = sorted(
+        (node_ids[u], node_ids[v])
+        for u, dsts in adj.items()
+        for v in dsts
+    )
+    ranks = [_depth(u) if not cycles else 0 for u in sorted_nodes]
+    sys_sha = hashlib.sha256(system_path.read_bytes()).hexdigest()
+
+    lean_cert_synced: bool | None = None
+    if not cycles and DEFAULT_CERT_LEAN.is_file():
+        expected_lean = render_composition_cert(
+            sys_sha=sys_sha,
+            node_count=len(sorted_nodes),
+            edge_count=edge_count,
+            max_rank=max_path_length,
+            max_fanout=max_fanout,
+            edges=sorted_edges,
+            ranks=ranks,
+        )
+        actual_lean = DEFAULT_CERT_LEAN.read_text(encoding="utf-8")
+        lean_cert_synced = (actual_lean == expected_lean)
+        if not lean_cert_synced:
+            errors.append(
+                f"{DEFAULT_CERT_LEAN} is out of sync with {system_path}; "
+                f"re-run with --emit-lean {DEFAULT_CERT_LEAN}"
+            )
 
     report = {
         "schema": "tcpip-stack-composition-v1",
         "status": "pass" if not errors else "fail",
         "system_name": sys_cfg.get("system_name"),
+        "system_json_sha256": sys_sha,
         "modules": len(mods),
         "routes": len(routes),
         "route_rules": route_rule_count,
@@ -350,19 +395,253 @@ def verify_composition(system_path: Path = SYSTEM_JSON) -> dict[str, Any]:
         "dag_nodes": len(all_nodes),
         "dag_edges": edge_count,
         "max_path_length": max_path_length,
+        "max_fanout": max_fanout,
+        "lean_cert_synced": lean_cert_synced,
         "cycles": cycles,
         "errors": errors,
     }
+    return report, {
+        "nodes": sorted_nodes,
+        "edges": sorted_edges,
+        "ranks": ranks,
+    }
+
+
+def _verify_composition_with_graph(system_path: Path = SYSTEM_JSON) -> tuple[dict[str, Any], dict[str, Any]]:
+    return _compute_composition(system_path)
+
+
+def verify_composition(system_path: Path = SYSTEM_JSON) -> dict[str, Any]:
+    report, _ = _compute_composition(system_path)
     return report
+
+
+def render_composition_cert(
+    *,
+    sys_sha: str,
+    node_count: int,
+    edge_count: int,
+    max_rank: int,
+    max_fanout: int,
+    edges: list[tuple[int, int]],
+    ranks: list[int],
+) -> str:
+    edge_lines: list[str] = []
+    for i in range(0, len(edges), 8):
+        chunk = ", ".join(f"({u}, {v})" for u, v in edges[i : i + 8])
+        edge_lines.append(f"  {chunk}")
+    edges_body = ",\n".join(edge_lines)
+
+    rank_arms = "\n".join(f"  | {idx} => {rk}" for idx, rk in enumerate(ranks))
+
+    return f'''/- Auto-generated & machine-checked cross-module FIFO event-bus composition certificate.
+   Source SHA-256: {sys_sha}
+-/
+namespace SystemCompositionCert
+
+def systemJsonSha256 : String := "{sys_sha}"
+def nodeCount : Nat := {node_count}
+def edgeCount : Nat := {edge_count}
+def maxRank : Nat := {max_rank}
+def maxFanout : Nat := {max_fanout}
+
+def edges : List (Nat × Nat) := [
+{edges_body}
+]
+
+def rankOf : Nat → Nat
+{rank_arms}
+  | _ => 0
+
+inductive NonEmptyPath (E : List (Nat × Nat)) : Nat → Nat → Nat → Prop where
+  | single {{u v : Nat}} : (u, v) ∈ E → NonEmptyPath E u v 1
+  | cons {{u w v n : Nat}} : (u, w) ∈ E → NonEmptyPath E w v n → NonEmptyPath E u v (n + 1)
+
+theorem path_rank_bound (E : List (Nat × Nat)) (rank : Nat → Nat)
+    (hStrict : ∀ e ∈ E, rank e.2 < rank e.1)
+    {{u v n : Nat}} (hPath : NonEmptyPath E u v n) :
+    rank v + n ≤ rank u := by
+  induction hPath with
+  | single hMem => exact hStrict _ hMem
+  | cons hMem _ ih =>
+    have hEdge := hStrict _ hMem
+    dsimp only at hEdge
+    omega
+
+theorem acyclic_of_strict_rank (E : List (Nat × Nat)) (rank : Nat → Nat)
+    (hStrict : ∀ e ∈ E, rank e.2 < rank e.1) :
+    ∀ u n, ¬ NonEmptyPath E u u n := by
+  intro u n hCycle
+  have hBound := path_rank_bound E rank hStrict hCycle
+  cases hCycle with
+  | single _ => omega
+  | cons _ _ => omega
+
+theorem path_len_le_maxRank (E : List (Nat × Nat)) (rank : Nat → Nat) (maxR : Nat)
+    (hStrict : ∀ e ∈ E, rank e.2 < rank e.1)
+    (hTop : ∀ w, rank w ≤ maxR)
+    {{u v n : Nat}} (hPath : NonEmptyPath E u v n) :
+    n ≤ maxR := by
+  have hBound := path_rank_bound E rank hStrict hPath
+  have hU := hTop u
+  omega
+
+def weight (B r : Nat) : Nat := (B + 1) ^ r
+
+def busPotential (B : Nat) (rank : Nat → Nat) : List Nat → Nat
+  | [] => 0
+  | u :: rest => weight B (rank u) + busPotential B rank rest
+
+theorem busPotential_append (B : Nat) (rank : Nat → Nat) (xs ys : List Nat) :
+    busPotential B rank (xs ++ ys) = busPotential B rank xs + busPotential B rank ys := by
+  induction xs with
+  | nil => simp [busPotential]
+  | cons x xs ih => simp [busPotential, ih, Nat.add_assoc]
+
+theorem busPotential_children_le (B : Nat) (rank : Nat → Nat) (r : Nat) (children : List Nat)
+    (hKids : ∀ v ∈ children, rank v < r) :
+    busPotential B rank children ≤ children.length * (B + 1) ^ (r - 1) := by
+  induction children with
+  | nil => simp [busPotential]
+  | cons c cs ih =>
+    have hc : rank c < r := hKids c (by simp)
+    have hPow : (B + 1) ^ rank c ≤ (B + 1) ^ (r - 1) :=
+      Nat.pow_le_pow_right (Nat.succ_pos B) (by omega)
+    have hRest := ih (fun v hv => hKids v (by simp [hv]))
+    simp only [busPotential, weight, List.length_cons]
+    have hMul : (cs.length + 1) * (B + 1) ^ (r - 1) =
+        (B + 1) ^ (r - 1) + cs.length * (B + 1) ^ (r - 1) := by
+      rw [Nat.add_mul, Nat.one_mul, Nat.add_comm]
+    omega
+
+theorem busPotential_children_lt (B : Nat) (rank : Nat → Nat) (r : Nat) (children : List Nat)
+    (hLen : children.length ≤ B)
+    (hKids : ∀ v ∈ children, rank v < r) :
+    busPotential B rank children < weight B r := by
+  cases children with
+  | nil =>
+    simp [busPotential, weight]
+    exact Nat.pow_pos (Nat.succ_pos B)
+  | cons c cs =>
+    have hc : rank c < r := hKids c (by simp)
+    have hSub : r = (r - 1) + 1 := by omega
+    have hLe := busPotential_children_le B rank r (c :: cs) hKids
+    have hBasePos : 1 ≤ (B + 1) ^ (r - 1) := Nat.pow_pos (Nat.succ_pos B)
+    have hLenLt : (c :: cs).length ≤ B := hLen
+    have hProd : (c :: cs).length * (B + 1) ^ (r - 1) ≤ B * (B + 1) ^ (r - 1) :=
+      Nat.mul_le_mul_right _ hLenLt
+    have hStep : B * (B + 1) ^ (r - 1) < (B + 1) * (B + 1) ^ (r - 1) := by
+      rw [Nat.add_mul, Nat.one_mul]
+      omega
+    have hWeight : (B + 1) * (B + 1) ^ (r - 1) = weight B r := by
+      calc
+        (B + 1) * (B + 1) ^ (r - 1) = (B + 1) ^ (r - 1) * (B + 1) := Nat.mul_comm _ _
+        _ = (B + 1) ^ ((r - 1) + 1) := rfl
+        _ = weight B r := by rw [← hSub]; rfl
+    omega
+
+inductive BusStep (E : List (Nat × Nat)) (B : Nat) : List Nat → List Nat → Prop where
+  | pop {{u : Nat}} {{rest children : List Nat}} :
+      children.length ≤ B →
+      (∀ v ∈ children, (u, v) ∈ E) →
+      BusStep E B (u :: rest) (rest ++ children)
+
+theorem bus_step_potential_lt (E : List (Nat × Nat)) (B : Nat) (rank : Nat → Nat)
+    (hStrict : ∀ e ∈ E, rank e.2 < rank e.1)
+    {{q q' : List Nat}} (hStep : BusStep E B q q') :
+    busPotential B rank q' < busPotential B rank q := by
+  cases hStep with
+  | @pop u rest children hLen hEdges =>
+    rw [busPotential_append]
+    simp only [busPotential]
+    have hKids : ∀ v ∈ children, rank v < rank u := fun v hv => hStrict (u, v) (hEdges v hv)
+    have hLt := busPotential_children_lt B rank (rank u) children hLen hKids
+    omega
+
+inductive BusDrains (E : List (Nat × Nat)) (B : Nat) : List Nat → Prop where
+  | empty : BusDrains E B []
+  | step {{u : Nat}} {{rest : List Nat}} :
+      (∀ q', BusStep E B (u :: rest) q' → BusDrains E B q') →
+      BusDrains E B (u :: rest)
+
+theorem bus_drain_terminates (E : List (Nat × Nat)) (B : Nat) (rank : Nat → Nat)
+    (hStrict : ∀ e ∈ E, rank e.2 < rank e.1) (q0 : List Nat) :
+    BusDrains E B q0 := by
+  have hGen : ∀ k q, busPotential B rank q = k → BusDrains E B q := by
+    intro k
+    induction k using Nat.strongRecOn with
+    | ind k ih =>
+      intro q hEq
+      cases q with
+      | nil => exact BusDrains.empty
+      | cons u rest =>
+        apply BusDrains.step
+        intro q' hStep
+        have hLt := bus_step_potential_lt E B rank hStrict hStep
+        exact ih (busPotential B rank q') (by omega) q' rfl
+  exact hGen (busPotential B rank q0) q0 rfl
+
+theorem tcpip_edges_strict_rank :
+    edges.all (fun e => decide (rankOf e.2 < rankOf e.1)) = true := by
+  decide
+
+theorem tcpip_ranks_bounded :
+    (List.range nodeCount).all (fun u => decide (rankOf u ≤ maxRank)) = true := by
+  decide
+
+theorem tcpip_strict_rank_prop : ∀ e ∈ edges, rankOf e.2 < rankOf e.1 := by
+  intro e hMem
+  exact of_decide_eq_true (List.all_eq_true.mp tcpip_edges_strict_rank e hMem)
+
+theorem tcpip_bus_acyclic : ∀ u n, ¬ NonEmptyPath edges u u n :=
+  acyclic_of_strict_rank edges rankOf tcpip_strict_rank_prop
+
+theorem tcpip_bus_cascade_depth_bounded :
+    ∀ u v n, u < nodeCount → NonEmptyPath edges u v n → n ≤ maxRank := by
+  intro u v n _ hPath
+  have hBound := path_rank_bound edges rankOf tcpip_strict_rank_prop hPath
+  have hNodes : rankOf u ≤ maxRank := by
+    have huMem : u ∈ List.range nodeCount := List.mem_range.mpr ‹u < nodeCount›
+    exact of_decide_eq_true (List.all_eq_true.mp tcpip_ranks_bounded u huMem)
+  omega
+
+theorem tcpip_fifo_bus_terminates (q0 : List Nat) :
+    BusDrains edges maxFanout q0 :=
+  bus_drain_terminates edges maxFanout rankOf tcpip_strict_rank_prop q0
+
+end SystemCompositionCert
+
+#print axioms SystemCompositionCert.tcpip_bus_acyclic
+#print axioms SystemCompositionCert.tcpip_bus_cascade_depth_bounded
+#print axioms SystemCompositionCert.tcpip_fifo_bus_terminates
+'''
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="Verify TCPIP-Model system composition and DAG termination.")
     parser.add_argument("--system", default=str(SYSTEM_JSON), help="Path to tcpip-stack-system.json")
     parser.add_argument("--out", default=None, help="Optional JSON output path")
+    parser.add_argument("--emit-lean", default=None, help="Write SystemCompositionCert.lean to this path")
     args = parser.parse_args()
 
-    report = verify_composition(Path(args.system))
+    system_path = Path(args.system)
+    report, graph = _verify_composition_with_graph(system_path)
+    if args.emit_lean:
+        if report["cycles"]:
+            raise ValueError(f"Cannot emit Lean certificate for cyclic graph: {report['cycles']}")
+        lean_src = render_composition_cert(
+            sys_sha=report["system_json_sha256"],
+            node_count=report["dag_nodes"],
+            edge_count=report["dag_edges"],
+            max_rank=report["max_path_length"],
+            max_fanout=report["max_fanout"],
+            edges=graph["edges"],
+            ranks=graph["ranks"],
+        )
+        emit_path = Path(args.emit_lean)
+        emit_path.write_text(lean_src, encoding="utf-8")
+        report = verify_composition(system_path)
+
     encoded = json.dumps(report, indent=2)
     print(encoded)
     if args.out:

@@ -1,11 +1,14 @@
 # Formal checks
 
-## 1. 14-Module Generated Dual-Stack (`formal/stack/`)
+## 1. 16-Module Generated Dual-Stack (`formal/stack/`)
 
 [stack/framework.json](stack/framework.json) pins `Formal-Spec-Agent` commit
-`526cb04efbfa6dca2e27237a0b5c962e2ede62ba` and Lean `4.35.0` across all 14
-modules in `model/{arch,stack}/` (`356` raw firings, `193` conflict groups).
-In addition to the per-module Lean proofs, [stack/verify_system_composition.py](stack/verify_system_composition.py) statically validates system routes (including `bytes_len` and `on_miss` dispatch), field types, `byte_var_caps`, optional profile toggles, `architecture_hooks`, entrypoints, and strict event-message DAG acyclicity (`82` nodes, `105` edges, max path depth `13`, `0` cycles).
+`ebeec480b3c67f526b1c806bab6d46bc4e9b8c12` and Lean `4.35.0` across all 16
+modules in `model/{arch,stack}/` (`58` states, `581` raw firings, `320` conflict groups).
+In addition to the per-module timed proofs, [stack/verify_system_composition.py](stack/verify_system_composition.py) and
+[stack/SystemCompositionCert.lean](stack/SystemCompositionCert.lean) verify static system wiring (`47` routes, `53` route rules, `bytes_len`, `match_vars`, `backlog_var`, `on_miss`) and machine-check cross-module **DAG acyclicity**, **bounded cascade depth (`<= 15`)**, and **Lyapunov termination of the FIFO event bus** (`122` nodes, `164` edges, `max_fanout = 3`).
+
+Furthermore, [stack/SafetyTheorems.lean](stack/SafetyTheorems.lean) + [stack/ModuleSafetyAudit.lean](stack/ModuleSafetyAudit.lean) lift every module's single-step contracts into **7 universal multi-step trace-safety theorems** (`reachable_admitted`, `reachable_invariants_hold`, `reachable_state_declared`, `reachable_timers_well_formed`, `reachable_clock_monotone`, `reachable_dispatch_fault_free`, `reachable_advance_total`) audited across all 16 modules (`112/112` theorem instances).
 
 ```sh
 make stack-composition
@@ -14,9 +17,7 @@ make stack-formal FRAMEWORK=../Formal-Spec-Agent LEAN=/path/to/lean OUT=/tmp/tcp
 
 [stack/check_stack.py](stack/check_stack.py) verifies framework commit cleanliness,
 rejects any `sorry` or user `axiom` declarations, runs `formal_spec_agent lean-timed-check`
-for each module against its `manifest.json` (`fsa-lean-timed-proof-manifest-v1`),
-and audits `lean_timed_check.inspect` to confirm `status == checked_timed_dispatch_contract`
-using only standard Lean axioms (`propext`, `Classical.choice`, `Quot.sound`).
+for each of the 16 modules, compiles and audits `ModuleSafetyAudit.lean` across all 16 bundles, and checks `SystemCompositionCert.lean`, enforcing that every theorem depends only on standard Lean axioms (`propext`, `Classical.choice`, `Quot.sound`).
 
 ## 2. Preserved v1 Single-Endpoint Proof (`formal/lean/`)
 
