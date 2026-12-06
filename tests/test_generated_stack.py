@@ -66,7 +66,7 @@ class GeneratedStackTests(unittest.TestCase):
                 troot / 'fast', cc=cc, opt='-Os', run_size_check=True, check_freertos=True
             )
             self.assertEqual(fast_build['status'], 'pass')
-            self.assertLessEqual(fast_build['generated_text_bytes'], 220 * 1024)
+            self.assertLessEqual(fast_build['generated_text_bytes'], build_stack.MAX_GENERATED_TEXT_BYTES)
             self.assertLessEqual(fast_build['system_ram_bytes'], 384 * 1024)
 
             tiny_build = build_stack.build_stack(
