@@ -29,17 +29,14 @@ static fsa_slice_t fsa_igmp_bvar(const fsa_igmp_machine_t *m, int bi) {
 static void fsa_igmp_assign_bvar(const fsa_rt_ctx_t *rt, fsa_igmp_machine_t *m, int bi, fsa_slice_t src) {
     fsa_rt_assign(rt, fsa_igmp_bvar_ptr(m, bi), &m->blen[bi], fsa_igmp_bvar_cap(bi), src);
 }
-static int64_t fsa_igmp_expr_0(const fsa_igmp_machine_t *m, const fsa_val_t *ev, const fsa_rt_ctx_t *rt) {
-    (void)m; (void)ev; (void)rt;
+static int64_t fsa_igmp_expr_0(const fsa_igmp_machine_t *m, const fsa_val_t *ev) {
     return fsa_slice_eq(ev[2].bytes, fsa_igmp_bvar(m, 0));
 }
-static int64_t fsa_igmp_expr_2(const fsa_igmp_machine_t *m, const fsa_val_t *ev, const fsa_rt_ctx_t *rt) {
-    (void)m; (void)ev; (void)rt;
-    return ((ev[0].i64 == INT64_C(22)) && fsa_igmp_expr_0(m, ev, rt));
+static int64_t fsa_igmp_expr_2(const fsa_igmp_machine_t *m, const fsa_val_t *ev) {
+    return ((ev[0].i64 == INT64_C(22)) && fsa_igmp_expr_0(m, ev));
 }
-static int64_t fsa_igmp_expr_8(const fsa_igmp_machine_t *m, const fsa_val_t *ev, const fsa_rt_ctx_t *rt) {
-    (void)m; (void)ev; (void)rt;
-    return ((ev[0].i64 == INT64_C(17)) && (fsa_slice_eq(ev[2].bytes, fsa_slice_make(fsa_igmp_lit_2, 4U)) || fsa_igmp_expr_0(m, ev, rt)));
+static int64_t fsa_igmp_expr_6(const fsa_igmp_machine_t *m, const fsa_val_t *ev) {
+    return ((ev[0].i64 == INT64_C(17)) && (fsa_slice_eq(ev[2].bytes, fsa_slice_make(fsa_igmp_lit_2, 4U)) || fsa_igmp_expr_0(m, ev)));
 }
 
 #if FSA_IGMP_CHECK_INVARIANTS || !defined(FSA_SYSTEM_MODULE)
@@ -70,8 +67,8 @@ int fsa_igmp_init(fsa_igmp_machine_t *m) {
     fsa_rt_ctx_t _init_rt = { &_init_arena, &err, FSA_IGMP_BYTE_CAP };
     const fsa_rt_ctx_t *rt = &_init_rt;
     (void)rt;
-    fsa_igmp_assign_bvar(rt, m, 0, fsa_slice_make((const uint8_t[]){0,0,0,0}, 4U));
-    fsa_igmp_assign_bvar(rt, m, 1, fsa_slice_make((const uint8_t[]){0,0,0,0}, 4U));
+    m->blen[0] = 4U;
+    m->blen[1] = 4U;
     if (err) return -err;
 #if FSA_IGMP_CHECK_INVARIANTS || !defined(FSA_SYSTEM_MODULE)
     return fsa_igmp_check_invariants(m);
@@ -91,6 +88,7 @@ typedef struct {
     int has_cb;
     const fsa_rt_ctx_t *rt;
 } fsa_igmp_emit_ctx_t;
+
 static void fsa_igmp_flush_emits(const fsa_igmp_pending_emit_t *emits, int nemits, fsa_igmp_emit_fn on_emit, void *ctx) {
     if (!on_emit) return;
     for (int k = 0; k < nemits; k++) {
@@ -116,72 +114,64 @@ static void fsa_igmp_push_msg_1(fsa_igmp_emit_ctx_t *ec, int64_t a0, int64_t a1,
     pe->fields[1] = fsa_val_int(a1);
     fsa_rt_pe_bytes(ec->rt, &pe->fields[2], a2, ec->has_cb);
 }
-static void fsa_igmp_etmpl_0(const fsa_igmp_machine_t *m, const fsa_val_t *ev, fsa_igmp_emit_ctx_t *ec, fsa_slice_t _p0, int64_t _p1) {
+static void fsa_igmp_etmpl_0(const fsa_igmp_machine_t *m, fsa_igmp_emit_ctx_t *ec, fsa_slice_t _p0, int64_t _p1) {
     const fsa_rt_ctx_t *rt = ec->rt;
-    (void)m; (void)ev; (void)rt; (void)_p0; (void)_p1;
+    (void)rt; (void)_p0; (void)_p1;
     if (*rt->err) return;
     fsa_slice_t _ef0 = fsa_igmp_bvar(m, 1);
     fsa_slice_t _ef1 = _p0;
     int64_t _ef2 = INT64_C(2);
-    fsa_slice_t _ef3 = fsa_rt_cat4(rt, fsa_rt_p8(rt, _p1), fsa_rt_p8(rt, INT64_C(0)), fsa_rt_p16(rt, fsa_rt_csum(rt, fsa_rt_cat4(rt, fsa_rt_p8(rt, _p1), fsa_rt_p8(rt, INT64_C(0)), fsa_slice_make(fsa_igmp_lit_6, 2U), fsa_igmp_bvar(m, 0)))), fsa_igmp_bvar(m, 0));
+    fsa_slice_t _ef3 = fsa_rt_cat4(rt, fsa_rt_p8(rt, _p1), fsa_rt_p8(rt, INT64_C(0)), fsa_rt_p16(rt, fsa_rt_csumv(rt, (const fsa_slice_t[]){ fsa_rt_p8(rt, _p1), fsa_rt_p8(rt, INT64_C(0)), fsa_slice_make(fsa_igmp_lit_6, 2U), fsa_igmp_bvar(m, 0) }, 4U)), fsa_igmp_bvar(m, 0));
     fsa_igmp_push_msg_0(ec, _ef0, _ef1, _ef2, _ef3);
 }
 
-static void fsa_igmp_arm_tmr(fsa_igmp_machine_t *m, int ti, int64_t delay, const fsa_rt_ctx_t *rt) {
-    if (delay <= 0) { if (!*rt->err) *rt->err = FSA_ERR_TIMER_DELAY; return; }
+static void fsa_igmp_arm_tmr(fsa_igmp_machine_t *m, const fsa_rt_ctx_t *rt, int ti, int64_t delay) {
+    if (*rt->err) return;
+    if (delay <= 0) { *rt->err = FSA_ERR_TIMER_DELAY; return; }
     m->due[ti] = fsa_rt_add(rt, m->now_ms, delay);
     if (!*rt->err) m->active[ti] = 1U;
 }
 
-static int fsa_igmp_eval_guard(const fsa_igmp_machine_t *m, const fsa_val_t *ev, int gidx, const fsa_rt_ctx_t *rt) {
+static int fsa_igmp_eval_guard(const fsa_igmp_machine_t *m, const fsa_val_t *ev, const fsa_rt_ctx_t *rt, int gidx) {
     (void)m; (void)ev; (void)rt;
     switch (gidx) {
         case 0: return (((((((ev[0].i64 >= INT64_C(0)) && (ev[0].i64 <= INT64_C(3))) && (((int64_t)(ev[1].bytes).len) == INT64_C(4))) && (((int64_t)(ev[2].bytes).len) == INT64_C(4))) && (fsa_rt_at(rt, ev[2].bytes, INT64_C(0)) >= INT64_C(224))) && (fsa_rt_at(rt, ev[2].bytes, INT64_C(0)) <= INT64_C(239)))) != 0;
         case 1: return (m->v[1]) != 0;
         case 2: return ((!m->v[1])) != 0;
         case 3: return (1) != 0;
-        case 4: return (fsa_igmp_expr_8(m, ev, rt)) != 0;
-        case 5: return ((!fsa_igmp_expr_8(m, ev, rt))) != 0;
-        case 6: return (fsa_igmp_expr_2(m, ev, rt)) != 0;
-        case 7: return ((!fsa_igmp_expr_2(m, ev, rt))) != 0;
+        case 4: return (fsa_igmp_expr_6(m, ev)) != 0;
+        case 5: return ((!fsa_igmp_expr_6(m, ev))) != 0;
+        case 6: return (fsa_igmp_expr_2(m, ev)) != 0;
+        case 7: return ((!fsa_igmp_expr_2(m, ev))) != 0;
         default: return 0;
     }
 }
 
-static int fsa_igmp_act_blk_0(fsa_igmp_machine_t *m, const fsa_val_t *ev, fsa_igmp_emit_ctx_t *ec) {
-    const fsa_rt_ctx_t *rt = ec->rt;
-    (void)m; (void)ev; (void)ec; (void)rt;
-    if (!*rt->err) {
+static void fsa_igmp_act_blk_0(fsa_igmp_machine_t *m, fsa_igmp_emit_ctx_t *ec, const fsa_rt_ctx_t *rt) {
+    {
         int64_t _ef0 = m->v[0];
         int64_t _ef1 = INT64_C(0);
         fsa_slice_t _ef2 = fsa_slice_make(fsa_igmp_lit_2, 4U);
         fsa_igmp_push_msg_1(ec, _ef0, _ef1, _ef2);
     }
-    if (*rt->err) return 0;
-    if (!*rt->err) {
+    {
         fsa_slice_t _tep_0 = fsa_slice_make(fsa_igmp_lit_3, 4U);
         int64_t _tep_1 = INT64_C(23);
-        fsa_igmp_etmpl_0(m, ev, ec, _tep_0, _tep_1);
+        fsa_igmp_etmpl_0(m, ec, _tep_0, _tep_1);
     }
-    if (*rt->err) return 0;
     fsa_igmp_assign_bvar(rt, m, 0, fsa_slice_make(fsa_igmp_lit_2, 4U));
     m->v[1] = 0;
-    return *rt->err == FSA_OK;
 }
 
-static int fsa_igmp_act_blk_1(fsa_igmp_machine_t *m, const fsa_val_t *ev, fsa_igmp_emit_ctx_t *ec) {
-    const fsa_rt_ctx_t *rt = ec->rt;
-    (void)m; (void)ev; (void)ec; (void)rt;
-    if (!*rt->err) {
+static void fsa_igmp_act_blk_1(fsa_igmp_machine_t *m, fsa_igmp_emit_ctx_t *ec, const fsa_rt_ctx_t *rt) {
+    {
         int64_t _ef0 = m->v[0];
         int64_t _ef1 = INT64_C(0);
         fsa_slice_t _ef2 = fsa_slice_make(fsa_igmp_lit_2, 4U);
         fsa_igmp_push_msg_1(ec, _ef0, _ef1, _ef2);
     }
-    if (*rt->err) return 0;
     fsa_igmp_assign_bvar(rt, m, 0, fsa_slice_make(fsa_igmp_lit_2, 4U));
     m->v[1] = 0;
-    return *rt->err == FSA_OK;
 }
 
 static int fsa_igmp_run_action(fsa_igmp_machine_t *m, const fsa_val_t *ev, int aidx, int next_st, fsa_igmp_emit_fn on_emit, void *ctx, const fsa_rt_ctx_t *rt) {
@@ -198,48 +188,43 @@ static int fsa_igmp_run_action(fsa_igmp_machine_t *m, const fsa_val_t *ev, int a
             fsa_igmp_assign_bvar(rt, m, 1, fsa_rt_slice(rt, ev[1].bytes, INT64_C(0), INT64_C(4)));
             fsa_igmp_assign_bvar(rt, m, 0, fsa_rt_slice(rt, ev[2].bytes, INT64_C(0), INT64_C(4)));
             m->v[1] = 1;
-            if (*rt->err) return 0;
-            if (!*rt->err) {
+            {
                 int64_t _ef0 = m->v[0];
                 int64_t _ef1 = INT64_C(1);
                 fsa_slice_t _ef2 = fsa_igmp_bvar(m, 0);
                 fsa_igmp_push_msg_1(ec, _ef0, _ef1, _ef2);
             }
-            if (*rt->err) return 0;
-            if (!*rt->err) {
+            {
                 fsa_slice_t _tep_0 = fsa_igmp_bvar(m, 0);
                 int64_t _tep_1 = INT64_C(22);
-                fsa_igmp_etmpl_0(m, ev, ec, _tep_0, _tep_1);
+                fsa_igmp_etmpl_0(m, ec, _tep_0, _tep_1);
             }
-            if (*rt->err) return 0;
-            fsa_igmp_arm_tmr(m, 0, INT64_C(200), rt);
-            if (*rt->err) return 0;
+            fsa_igmp_arm_tmr(m, rt, 0, INT64_C(200));
             break;
         }
         case 1: {
             m->active[0] = 0U;
-            if (!fsa_igmp_act_blk_0(m, ev, ec)) return 0;
+            fsa_igmp_act_blk_0(m, ec, rt);
             break;
         }
         case 2: {
             m->active[0] = 0U;
-            if (!fsa_igmp_act_blk_1(m, ev, ec)) return 0;
+            fsa_igmp_act_blk_1(m, ec, rt);
             break;
         }
         case 3: {
-            if (!fsa_igmp_act_blk_0(m, ev, ec)) return 0;
+            fsa_igmp_act_blk_0(m, ec, rt);
             break;
         }
         case 4: {
-            if (!fsa_igmp_act_blk_1(m, ev, ec)) return 0;
+            fsa_igmp_act_blk_1(m, ec, rt);
             break;
         }
         case 5: {
             break;
         }
         case 6: {
-            fsa_igmp_arm_tmr(m, 0, fsa_rt_mul(rt, fsa_min(INT64_C(50), ((ev[1].i64 >= INT64_C(1)) ? ev[1].i64 : INT64_C(1))), INT64_C(50)), rt);
-            if (*rt->err) return 0;
+            fsa_igmp_arm_tmr(m, rt, 0, fsa_rt_mul(rt, fsa_min(INT64_C(50), ((ev[1].i64 >= INT64_C(1)) ? ev[1].i64 : INT64_C(1))), INT64_C(50)));
             break;
         }
         case 7: {
@@ -249,12 +234,11 @@ static int fsa_igmp_run_action(fsa_igmp_machine_t *m, const fsa_val_t *ev, int a
         }
         case 8: {
             m->v[1] = 1;
-            if (!*rt->err) {
+            {
                 fsa_slice_t _tep_0 = fsa_igmp_bvar(m, 0);
                 int64_t _tep_1 = INT64_C(22);
-                fsa_igmp_etmpl_0(m, ev, ec, _tep_0, _tep_1);
+                fsa_igmp_etmpl_0(m, ec, _tep_0, _tep_1);
             }
-            if (*rt->err) return 0;
             break;
         }
         default: *rt->err = FSA_ERR_INVALID_ARG; return 0;
@@ -279,12 +263,12 @@ static const int16_t fsa_igmp_se_bkt[3][4] = {
     { -1, 4, 5, 6 },
     { -1, 7, 8, 9 },
 };
-static void fsa_igmp_eval_bucket(const fsa_igmp_machine_t *m, const fsa_val_t *ev, uint32_t saved_used, const uint16_t *rlist, int n, int *match, int *count, const fsa_rt_ctx_t *rt) {
+static void fsa_igmp_eval_bucket(const fsa_igmp_machine_t *m, const fsa_val_t *ev, const fsa_rt_ctx_t *rt, uint32_t saved_used, const uint16_t *rlist, int n, int *match, int *count) {
     (void)count;
     for (int i = 0; i < n; i++) {
         uint16_t r = rlist[i];
         rt->arena->used = saved_used;
-        if (fsa_igmp_eval_guard(m, ev, (int)fsa_igmp_rule_gidx[r], rt)) {
+        if (fsa_igmp_eval_guard(m, ev, rt, (int)fsa_igmp_rule_gidx[r])) {
 #if FSA_IGMP_CHECK_CONFLICTS
             *match = (int)r;
             (*count)++;
@@ -306,7 +290,7 @@ static int fsa_igmp_fire(fsa_igmp_machine_t *m, int event, const fsa_val_t *ev, 
     if (!handled && m->state >= 0 && m->state < 3 && event >= 0 && event < 4) {
         int16_t bid = fsa_igmp_se_bkt[m->state][event];
         if (bid >= 0) {
-            fsa_igmp_eval_bucket(m, ev, saved_used, &fsa_igmp_bkt_rules[fsa_igmp_bkt_off[bid]], (int)fsa_igmp_bkt_len[bid], &match, &count, rt);
+            fsa_igmp_eval_bucket(m, ev, rt, saved_used, &fsa_igmp_bkt_rules[fsa_igmp_bkt_off[bid]], (int)fsa_igmp_bkt_len[bid], &match, &count);
         }
     }
     if (*rt->err) return 0;

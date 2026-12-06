@@ -63,7 +63,7 @@ int fsa_sys_port_init(fsa_sys_port_machine_t *m) {
 #endif
 }
 
-static int fsa_sys_port_eval_guard(const fsa_sys_port_machine_t *m, const fsa_val_t *ev, int gidx, const fsa_rt_ctx_t *rt) {
+static int fsa_sys_port_eval_guard(const fsa_sys_port_machine_t *m, const fsa_val_t *ev, const fsa_rt_ctx_t *rt, int gidx) {
     (void)m; (void)ev; (void)rt;
     switch (gidx) {
         case 0: return (1) != 0;
@@ -128,12 +128,12 @@ static const int16_t fsa_sys_port_se_bkt[3][8] = {
     { -1, 1, 2, 3, 4, 5, 6, 7 },
     { 8, -1, -1, -1, -1, -1, -1, -1 },
 };
-static void fsa_sys_port_eval_bucket(const fsa_sys_port_machine_t *m, const fsa_val_t *ev, uint32_t saved_used, const uint16_t *rlist, int n, int *match, int *count, const fsa_rt_ctx_t *rt) {
+static void fsa_sys_port_eval_bucket(const fsa_sys_port_machine_t *m, const fsa_val_t *ev, const fsa_rt_ctx_t *rt, uint32_t saved_used, const uint16_t *rlist, int n, int *match, int *count) {
     (void)count;
     for (int i = 0; i < n; i++) {
         uint16_t r = rlist[i];
         rt->arena->used = saved_used;
-        if (fsa_sys_port_eval_guard(m, ev, (int)fsa_sys_port_rule_gidx[r], rt)) {
+        if (fsa_sys_port_eval_guard(m, ev, rt, (int)fsa_sys_port_rule_gidx[r])) {
 #if FSA_SYS_PORT_CHECK_CONFLICTS
             *match = (int)r;
             (*count)++;
@@ -155,7 +155,7 @@ static int fsa_sys_port_fire(fsa_sys_port_machine_t *m, int event, const fsa_val
     if (!handled && m->state >= 0 && m->state < 3 && event >= 0 && event < 8) {
         int16_t bid = fsa_sys_port_se_bkt[m->state][event];
         if (bid >= 0) {
-            fsa_sys_port_eval_bucket(m, ev, saved_used, &fsa_sys_port_bkt_rules[fsa_sys_port_bkt_off[bid]], (int)fsa_sys_port_bkt_len[bid], &match, &count, rt);
+            fsa_sys_port_eval_bucket(m, ev, rt, saved_used, &fsa_sys_port_bkt_rules[fsa_sys_port_bkt_off[bid]], (int)fsa_sys_port_bkt_len[bid], &match, &count);
         }
     }
     if (*rt->err) return 0;

@@ -3707,6 +3707,178 @@ static int test_socket_error_and_option_paths(void) {
     return 0;
 }
 
+/* 32. Phase F1: ARP/NDP retry & cache expiry, DHCPv4 DISCOVER/REQUEST retries & lease expiration. */
+static int test_protocol_retry_and_expiry_paths(void) {
+    static const uint8_t ip4_cli[4] = {10, 0, 95, 2};
+    static const uint8_t ip4_gw[4] = {10, 0, 95, 1};
+    static const uint8_t ip4_peer[4] = {10, 0, 95, 55};
+    static const uint8_t ip4_peer2[4] = {10, 0, 95, 56};
+    static const uint8_t mask4[4] = {255, 255, 255, 0};
+    static const uint8_t zero4[4] = {0, 0, 0, 0};
+    static const uint8_t bcast4[4] = {255, 255, 255, 255};
+    static const uint8_t mac_cli[6] = {0x02, 0x00, 0x00, 0x95, 0x00, 0x02};
+    static const uint8_t mac_peer[6] = {0x02, 0x00, 0x00, 0x95, 0x00, 0x55};
+    static const uint8_t ip6_cli[16] = {0xFD, 0x95, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2};
+    static const uint8_t ip6_gw[16] = {0xFD, 0x95, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1};
+    static const uint8_t ip6_peer[16] = {0xFD, 0x95, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x99};
+    mcast_cap_t cap;
+    fsa_host_stack_t *st;
+    int u4, u6, pre, i;
+    int64_t now = 1000;
+
+    /* Part A: ARP retry exhaustion (FREE), ARP REACHABLE expiry (+61s), NDP INCOMPLETE re-queue & retry exhaustion */
+    memset(&cap, 0, sizeof(cap));
+    st = fsa_host_create(mcast_cap_tx, &cap, NULL);
+    CHECK(st != NULL, "create retry host");
+    CHECK(fsa_host_init_if(st, now, ip4_cli, mask4, ip4_gw, mac_cli, 1500U) == FSA_OK, "init_if4");
+    CHECK(fsa_host_init_if6(st, now, ip6_cli, 64U, ip6_gw, mac_cli, 1500U) == FSA_OK, "init_if6");
+    u4 = fsa_host_udp_open(st);
+    u6 = fsa_host_udp_open(st);
+    CHECK(u4 >= 0 && fsa_host_udp_bind(st, now, u4, ip4_cli, 8804U) == FSA_OK, "bind u4");
+    CHECK(u6 >= 0 && fsa_host_udp6_bind(st, now, u6, ip6_cli, 8806U) == FSA_OK, "bind u6");
+
+    /* 1) Trigger ARP PENDING for ip4_peer, overwrite queued packet while PENDING, then exhaust retries */
+    pre = cap.count;
+    CHECK(fsa_host_udp_sendto(st, now + 5, u4, ip4_cli, ip4_peer, 9900U, (const uint8_t *)"Q1", 2U) == FSA_OK, "arp pending #1");
+    CHECK(fsa_host_udp_sendto(st, now + 6, u4, ip4_cli, ip4_peer, 9900U, (const uint8_t *)"Q2", 2U) == FSA_OK, "arp pending #2");
+    CHECK(cap.count > pre, "ARP request transmitted");
+    for (i = 0; i < 6; i++) {
+        now += 1100;
+        (void)fsa_host_tick(st, now);
+    }
+    CHECK(tcpip_stack_get_arp_neighbor_state(fsa_host_raw_system_unsafe(st), 0) == FSA_ARP_STATE_FREE,
+          "ARP retry exhaustion returned slot to FREE");
+
+    /* 2) Resolve ip4_peer2 via ARP Reply -> REACHABLE -> expire after >60s */
+    CHECK(fsa_host_udp_sendto(st, now + 5, u4, ip4_cli, ip4_peer2, 9900U, (const uint8_t *)"R1", 2U) == FSA_OK, "arp pending peer2");
+    {
+        uint8_t arp[42];
+        memset(arp, 0, sizeof(arp));
+        memcpy(arp, mac_cli, 6U); memcpy(arp + 6, mac_peer, 6U);
+        arp[12] = 0x08U; arp[13] = 0x06U;
+        arp[14] = 0U; arp[15] = 1U; arp[16] = 0x08U; arp[17] = 0x00U;
+        arp[18] = 6U; arp[19] = 4U; arp[20] = 0U; arp[21] = 2U; /* REPLY */
+        memcpy(arp + 22, mac_peer, 6U); memcpy(arp + 28, ip4_peer2, 4U);
+        memcpy(arp + 32, mac_cli, 6U); memcpy(arp + 38, ip4_cli, 4U);
+        CHECK(fsa_host_input_frame(st, now + 10, arp, sizeof(arp)) == FSA_OK, "arp reply peer2");
+    }
+    now += 61000;
+    (void)fsa_host_tick(st, now);
+    CHECK(tcpip_stack_get_arp_neighbor_state(fsa_host_raw_system_unsafe(st), 0) == FSA_ARP_STATE_FREE,
+          "ARP REACHABLE cache entry expired back to FREE");
+
+    /* 3) NDP INCOMPLETE re-queue and NS retry exhaustion */
+    pre = cap.count;
+    CHECK(fsa_host_udp6_sendto(st, now + 5, u6, ip6_cli, ip6_peer, 9906U, (const uint8_t *)"V6A", 3U) == FSA_OK, "ndp incomplete #1");
+    CHECK(fsa_host_udp6_sendto(st, now + 6, u6, ip6_cli, ip6_peer, 9906U, (const uint8_t *)"V6B", 3U) == FSA_OK, "ndp incomplete #2");
+    CHECK(cap.count > pre, "NDP NS transmitted");
+    for (i = 0; i < 6; i++) {
+        now += 1100;
+        (void)fsa_host_tick(st, now);
+    }
+    /* 4) IGMPv2 peer report during INITIAL_DELAYING suppresses second report */
+    {
+        static const uint8_t grp[4] = {224, 0, 1, 77};
+        uint8_t rep[42];
+        uint16_t ic, gc;
+        int m_idx = fsa_host_mcast_join(st, now + 5, grp);
+        CHECK(m_idx >= 0, "igmp join 224.0.1.77");
+        memset(rep, 0, sizeof(rep));
+        rep[0] = 0x01U; rep[1] = 0x00U; rep[2] = 0x5EU; rep[4] = 1U; rep[5] = 77U;
+        memcpy(rep + 6, mac_peer, 6U); rep[12] = 0x08U; rep[13] = 0x00U;
+        rep[14] = 0x45U; rep[17] = 28U; rep[22] = 1U; rep[23] = 2U;
+        memcpy(rep + 26, ip4_peer, 4U); memcpy(rep + 30, grp, 4U);
+        ic = inet_csum16(rep + 14, 20U);
+        rep[24] = (uint8_t)(ic >> 8); rep[25] = (uint8_t)(ic & 0xFFU);
+        rep[34] = 0x16U; memcpy(rep + 38, grp, 4U);
+        gc = inet_csum16(rep + 34, 8U);
+        rep[36] = (uint8_t)(gc >> 8); rep[37] = (uint8_t)(gc & 0xFFU);
+        pre = cap.count;
+        CHECK(fsa_host_input_frame(st, now + 20, rep, 42U) == FSA_OK, "peer IGMP report rx");
+        now += 300;
+        (void)fsa_host_tick(st, now);
+        CHECK(cap.count == pre, "peer report suppressed delayed IGMPv2 report");
+    }
+    /* 5) TCP SYN retry exhaustion when peer is blackholed -> CLOSED */
+    {
+        tcpip_sock_ctx_t ctx;
+        tcpip_sockaddr_t raddr;
+        int s_tcp = -1;
+        CHECK(tcpip_sock_init(&ctx, st) == 0, "sock init retry");
+        s_tcp = tcpip_socket(&ctx, TCPIP_SOCK_STREAM);
+        CHECK(s_tcp >= 0, "open tcp retry");
+        memset(&raddr, 0, sizeof(raddr));
+        memcpy(raddr.ip, ip4_peer, 4U); raddr.port = 9999U;
+        CHECK(tcpip_connect(&ctx, s_tcp, &raddr, now + 5, 0U) == 0, "tcp connect syn retry");
+        for (i = 0; i < 16; i++) {
+            now += 30000;
+            (void)fsa_host_tick(st, now);
+        }
+        CHECK(fsa_host_tcp_state(st, ctx.fds[s_tcp].slot) == FSA_TCP_STATE_CLOSED,
+              "TCP SYN retry exhaustion closed socket");
+        (void)tcpip_close(&ctx, s_tcp, now);
+    }
+    fsa_host_destroy(st, now + 10);
+
+    /* Part B: DHCPv4 DISCOVER retry, REQUEST retry, and full lease expiration -> INIT */
+    {
+        fsa_host_veth_link_t veth;
+        fsa_host_stack_t *cli, *srv;
+        int srv_sock;
+        fsa_host_udp_dgram_t dg;
+        fsa_host_dhcp_info_t info;
+        uint8_t reply[340], cfg_ip[4], cfg_mask[4], cfg_gw[4], cfg_dns[4];
+        size_t rlen;
+
+        fsa_host_veth_init(&veth, NULL);
+        cli = fsa_host_create(fsa_host_veth_tx_fn_a(), &veth, NULL);
+        srv = fsa_host_create(fsa_host_veth_tx_fn_b(), &veth, NULL);
+        fsa_host_veth_attach(&veth, cli, srv);
+        now = 2000;
+        CHECK(fsa_host_init_if(cli, now, zero4, mask4, zero4, mac_cli, 1500U) == FSA_OK, "dhcp cli init");
+        CHECK(fsa_host_init_if(srv, now, ip4_gw, mask4, ip4_gw, mac_peer, 1500U) == FSA_OK, "dhcp srv init");
+        srv_sock = fsa_host_udp_open(srv);
+        CHECK(fsa_host_udp_bind(srv, now, srv_sock, NULL, 67U) == FSA_OK, "dhcp bind :67");
+
+        CHECK(fsa_host_dhcp_start(cli, now, mac_cli, 0x55550001U) == FSA_OK, "dhcp start");
+        (void)fsa_host_veth_step_until_quiescent(&veth, now, 16);
+        CHECK(fsa_host_udp_recv(srv, srv_sock, &dg, 0U) >= 244, "rx discover #1");
+
+        /* Tick past 1000ms -> DISCOVER retransmit */
+        now += 1050;
+        (void)fsa_host_veth_step_until_quiescent(&veth, now, 16);
+        CHECK(fsa_host_udp_recv(srv, srv_sock, &dg, 0U) >= 244 && dg.data[242] == 1U, "rx retried discover");
+
+        /* Feed OFFER -> REQUESTING, then tick past 1000ms -> REQUEST retransmit */
+        rlen = add_dhcp_lease_opt(reply, build_dhcp_reply(reply, 2U, 0x55550001U, ip4_cli, ip4_gw, mask4, ip4_gw, ip4_gw, mac_cli), 10U);
+        CHECK(fsa_host_udp_sendto(srv, now, srv_sock, ip4_gw, bcast4, 68U, reply, (uint16_t)rlen) == FSA_OK, "tx offer");
+        (void)fsa_host_veth_step_until_quiescent(&veth, now, 16);
+        CHECK(fsa_host_udp_recv(srv, srv_sock, &dg, 0U) >= 244 && dg.data[242] == 3U, "rx request #1");
+
+        now += 1050;
+        (void)fsa_host_veth_step_until_quiescent(&veth, now, 16);
+        CHECK(fsa_host_udp_recv(srv, srv_sock, &dg, 0U) >= 244 && dg.data[242] == 3U, "rx retried request");
+
+        /* Feed ACK (10s lease), advance past T1 (5s), T2 (8.75s), and lease expiration (10s) -> INIT */
+        rlen = add_dhcp_lease_opt(reply, build_dhcp_reply(reply, 5U, 0x55550001U, ip4_cli, ip4_gw, mask4, ip4_gw, ip4_gw, mac_cli), 10U);
+        CHECK(fsa_host_udp_sendto(srv, now, srv_sock, ip4_gw, bcast4, 68U, reply, (uint16_t)rlen) == FSA_OK, "tx ack 10s");
+        (void)fsa_host_veth_step_until_quiescent(&veth, now, 16);
+        CHECK(fsa_host_dhcp_poll(cli, &info) == 1, "BOUND 10s lease");
+
+        for (i = 0; i < 6; i++) {
+            now += 2000;
+            (void)fsa_host_veth_step_until_quiescent(&veth, now, 16);
+        }
+        CHECK(fsa_host_dhcp_poll(cli, &info) == 0, "DHCPv4 lease expiration returned to INIT");
+        fsa_host_get_if_config(cli, cfg_ip, cfg_mask, cfg_gw, cfg_dns);
+        CHECK(memcmp(cfg_ip, zero4, 4U) == 0, "expired lease cleared interface IP");
+
+        fsa_host_destroy(cli, now + 10);
+        fsa_host_destroy(srv, now + 10);
+    }
+    return 0;
+}
+
 int main(void) {
     struct {
         const char *name;
@@ -3743,6 +3915,7 @@ int main(void) {
         {"dhcpv4_renew_rebind_nak_release_decline", test_dhcpv4_renew_rebind_nak_release_decline},
         {"dns_cname_nxdomain_and_cache_hit", test_dns_cname_nxdomain_and_cache_hit},
         {"socket_error_and_option_paths", test_socket_error_and_option_paths},
+        {"protocol_retry_and_expiry_paths", test_protocol_retry_and_expiry_paths},
 #if !FSA_HOST_NO_SYS
         {"posix_multithreaded_actor", test_posix_multithreaded_actor},
 #endif
