@@ -439,6 +439,8 @@ def render_composition_cert(
 -/
 namespace SystemCompositionCert
 
+set_option maxRecDepth 16384
+
 def systemJsonSha256 : String := "{sys_sha}"
 def nodeCount : Nat := {node_count}
 def edgeCount : Nat := {edge_count}
@@ -583,11 +585,11 @@ theorem bus_drain_terminates (E : List (Nat × Nat)) (B : Nat) (rank : Nat → N
 
 theorem tcpip_edges_strict_rank :
     edges.all (fun e => decide (rankOf e.2 < rankOf e.1)) = true := by
-  decide
+  decide +kernel
 
 theorem tcpip_ranks_bounded :
     (List.range nodeCount).all (fun u => decide (rankOf u ≤ maxRank)) = true := by
-  decide
+  decide +kernel
 
 theorem tcpip_strict_rank_prop : ∀ e ∈ edges, rankOf e.2 < rankOf e.1 := by
   intro e hMem

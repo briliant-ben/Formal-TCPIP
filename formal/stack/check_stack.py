@@ -1,4 +1,4 @@
-"""Run and audit pinned Lean 4.35.0 timed proofs across all 16 stack & arch IR modules."""
+"""Run and audit pinned Lean 4.35.0 timed proofs across all 18 stack & arch IR modules."""
 import argparse
 from concurrent.futures import ThreadPoolExecutor
 import json
@@ -114,8 +114,8 @@ def main():
 
         lean_bin = str(Path(args.lean).resolve()) if '/' in args.lean else args.lean
         modules = pin['modules']
-        if len(modules) != 16:
-            raise ValueError(f'Expected 16 stack modules, got {len(modules)}')
+        if len(modules) != 18:
+            raise ValueError(f'Expected 18 stack modules, got {len(modules)}')
 
         sys.path.insert(0, str(framework))
         from formal_spec_agent import lean_timed_check as ltc

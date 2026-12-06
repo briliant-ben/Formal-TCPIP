@@ -18,6 +18,7 @@ MAX_TINY_RAM_BYTES = 56 * 1024         # 57,344 B (56 KiB Tiny profile)
 TINY_DISABLED_OPTIONAL_SOURCES = {
     'fsa_reass.c', 'fsa_dhcp.c', 'fsa_dns.c', 'fsa_igmp.c',
     'fsa_ip6.c', 'fsa_ndp.c', 'fsa_reass6.c', 'fsa_mldv2.c', 'fsa_dhcp6.c',
+    'fsa_autoip.c', 'fsa_sntp.c',
 }
 
 FREERTOS_STUBS = {

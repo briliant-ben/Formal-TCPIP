@@ -103,6 +103,18 @@
 #ifndef TCPIP_STACK_ENABLE_IGMPV2_HOST
 #define TCPIP_STACK_ENABLE_IGMPV2_HOST 1
 #endif
+#ifndef TCPIP_STACK_CAP_AUTOIP_CLIENT
+#define TCPIP_STACK_CAP_AUTOIP_CLIENT 1
+#endif
+#ifndef TCPIP_STACK_ENABLE_AUTOIP_CLIENT
+#define TCPIP_STACK_ENABLE_AUTOIP_CLIENT 1
+#endif
+#ifndef TCPIP_STACK_CAP_SNTP_CLIENT
+#define TCPIP_STACK_CAP_SNTP_CLIENT 1
+#endif
+#ifndef TCPIP_STACK_ENABLE_SNTP_CLIENT
+#define TCPIP_STACK_ENABLE_SNTP_CLIENT 1
+#endif
 
 #include "fsa_sys_port.h"
 #include "fsa_frame_pool.h"
@@ -138,6 +150,12 @@
 #if TCPIP_STACK_ENABLE_IGMPV2_HOST
 #include "fsa_igmp.h"
 #endif
+#if TCPIP_STACK_ENABLE_AUTOIP_CLIENT
+#include "fsa_autoip.h"
+#endif
+#if TCPIP_STACK_ENABLE_SNTP_CLIENT
+#include "fsa_sntp.h"
+#endif
 
 enum {
     TCPIP_STACK_MOD_SYS_PORT = 0,
@@ -156,7 +174,9 @@ enum {
     TCPIP_STACK_MOD_DHCPV4_CLIENT = 13,
     TCPIP_STACK_MOD_DNS_RESOLVER = 14,
     TCPIP_STACK_MOD_IGMPV2_HOST = 15,
-    TCPIP_STACK_NUM_MODULES = 16
+    TCPIP_STACK_MOD_AUTOIP_CLIENT = 16,
+    TCPIP_STACK_MOD_SNTP_CLIENT = 17,
+    TCPIP_STACK_NUM_MODULES = 18
 };
 
 enum {
@@ -173,7 +193,13 @@ enum {
     TCPIP_STACK_OUT_DNS_FAILED = 10,
     TCPIP_STACK_OUT_IPV6_SLAAC_BOUND = 11,
     TCPIP_STACK_OUT_DHCP6_BOUND = 12,
-    TCPIP_STACK_NUM_HOST_OUTPUTS = 13
+    TCPIP_STACK_OUT_AUTOIP_BOUND = 13,
+    TCPIP_STACK_OUT_AUTOIP_STOPPED = 14,
+    TCPIP_STACK_OUT_SNTP_SYNCED = 15,
+    TCPIP_STACK_OUT_SNTP_FAILED = 16,
+    TCPIP_STACK_OUT_RAW4_RX = 17,
+    TCPIP_STACK_OUT_RAW6_RX = 18,
+    TCPIP_STACK_NUM_HOST_OUTPUTS = 19
 };
 
 typedef void (*tcpip_stack_host_output_fn)(void *ctx, int out_id, uint16_t src_slot, const fsa_val_t *fields, int nfields);
@@ -222,6 +248,12 @@ typedef union {
 #endif
 #if TCPIP_STACK_ENABLE_IGMPV2_HOST
     fsa_igmp_machine_t igmpv2_host;
+#endif
+#if TCPIP_STACK_ENABLE_AUTOIP_CLIENT
+    fsa_autoip_machine_t autoip_client;
+#endif
+#if TCPIP_STACK_ENABLE_SNTP_CLIENT
+    fsa_sntp_machine_t sntp_client;
 #endif
 } tcpip_stack_saved_union_t;
 
@@ -275,6 +307,14 @@ typedef struct tcpip_stack_system {
 #if TCPIP_STACK_ENABLE_IGMPV2_HOST
     fsa_igmp_machine_t m_igmpv2_host[TCPIP_STACK_CAP_IGMPV2_HOST];
     uint16_t evict_igmpv2_host;
+#endif
+#if TCPIP_STACK_ENABLE_AUTOIP_CLIENT
+    fsa_autoip_machine_t m_autoip_client[TCPIP_STACK_CAP_AUTOIP_CLIENT];
+    uint16_t evict_autoip_client;
+#endif
+#if TCPIP_STACK_ENABLE_SNTP_CLIENT
+    fsa_sntp_machine_t m_sntp_client[TCPIP_STACK_CAP_SNTP_CLIENT];
+    uint16_t evict_sntp_client;
 #endif
     tcpip_stack_bus_item_t bus[TCPIP_STACK_BUS_QUEUE_CAP];
     uint8_t bus_pool[TCPIP_STACK_BUS_POOL_BYTES];
@@ -712,6 +752,68 @@ static inline uint16_t tcpip_stack_get_igmpv2_host_var_bytes(const tcpip_stack_s
     (void)sys; (void)slot; (void)bvar_idx; (void)dst; (void)cap; return 0U;
 #endif
 }
+static inline int tcpip_stack_alloc_autoip_client(tcpip_stack_system_t *sys) {
+#if TCPIP_STACK_ENABLE_AUTOIP_CLIENT
+    (void)sys; return 0;
+#else
+    (void)sys; return -1;
+#endif
+}
+static inline int tcpip_stack_get_autoip_client_state(const tcpip_stack_system_t *sys, int slot) {
+#if TCPIP_STACK_ENABLE_AUTOIP_CLIENT
+    if (!sys || slot < 0 || slot >= TCPIP_STACK_CAP_AUTOIP_CLIENT) return -1;
+    return sys->m_autoip_client[slot].state;
+#else
+    (void)sys; (void)slot; return -1;
+#endif
+}
+static inline int64_t tcpip_stack_get_autoip_client_var_int(const tcpip_stack_system_t *sys, int slot, int var_idx) {
+#if TCPIP_STACK_ENABLE_AUTOIP_CLIENT
+    if (!sys || slot < 0 || slot >= TCPIP_STACK_CAP_AUTOIP_CLIENT || var_idx < 0 || var_idx >= FSA_AUTOIP_NUM_SCALAR_VARS) return 0;
+    return sys->m_autoip_client[slot].v[var_idx];
+#else
+    (void)sys; (void)slot; (void)var_idx; return 0;
+#endif
+}
+static inline uint16_t tcpip_stack_get_autoip_client_var_bytes(const tcpip_stack_system_t *sys, int slot, int bvar_idx, uint8_t *dst, uint16_t cap) {
+#if TCPIP_STACK_ENABLE_AUTOIP_CLIENT
+    if (!sys || slot < 0 || slot >= TCPIP_STACK_CAP_AUTOIP_CLIENT || bvar_idx < 0 || bvar_idx >= FSA_AUTOIP_NUM_BYTE_VARS) return 0U;
+    return tcpip_stack_copy_bytes(fsa_autoip_bvar_cptr(&sys->m_autoip_client[slot], bvar_idx), sys->m_autoip_client[slot].blen[bvar_idx], dst, cap);
+#else
+    (void)sys; (void)slot; (void)bvar_idx; (void)dst; (void)cap; return 0U;
+#endif
+}
+static inline int tcpip_stack_alloc_sntp_client(tcpip_stack_system_t *sys) {
+#if TCPIP_STACK_ENABLE_SNTP_CLIENT
+    (void)sys; return 0;
+#else
+    (void)sys; return -1;
+#endif
+}
+static inline int tcpip_stack_get_sntp_client_state(const tcpip_stack_system_t *sys, int slot) {
+#if TCPIP_STACK_ENABLE_SNTP_CLIENT
+    if (!sys || slot < 0 || slot >= TCPIP_STACK_CAP_SNTP_CLIENT) return -1;
+    return sys->m_sntp_client[slot].state;
+#else
+    (void)sys; (void)slot; return -1;
+#endif
+}
+static inline int64_t tcpip_stack_get_sntp_client_var_int(const tcpip_stack_system_t *sys, int slot, int var_idx) {
+#if TCPIP_STACK_ENABLE_SNTP_CLIENT
+    if (!sys || slot < 0 || slot >= TCPIP_STACK_CAP_SNTP_CLIENT || var_idx < 0 || var_idx >= FSA_SNTP_NUM_SCALAR_VARS) return 0;
+    return sys->m_sntp_client[slot].v[var_idx];
+#else
+    (void)sys; (void)slot; (void)var_idx; return 0;
+#endif
+}
+static inline uint16_t tcpip_stack_get_sntp_client_var_bytes(const tcpip_stack_system_t *sys, int slot, int bvar_idx, uint8_t *dst, uint16_t cap) {
+#if TCPIP_STACK_ENABLE_SNTP_CLIENT
+    if (!sys || slot < 0 || slot >= TCPIP_STACK_CAP_SNTP_CLIENT || bvar_idx < 0 || bvar_idx >= FSA_SNTP_NUM_BYTE_VARS) return 0U;
+    return tcpip_stack_copy_bytes(fsa_sntp_bvar_cptr(&sys->m_sntp_client[slot], bvar_idx), sys->m_sntp_client[slot].blen[bvar_idx], dst, cap);
+#else
+    (void)sys; (void)slot; (void)bvar_idx; (void)dst; (void)cap; return 0U;
+#endif
+}
 
 static inline int tcpip_stack_init_if(tcpip_stack_system_t *sys, int64_t now_ms, const uint8_t *ip_ptr, uint16_t ip_len, const uint8_t *mask_ptr, uint16_t mask_len, const uint8_t *gw_ptr, uint16_t gw_len, const uint8_t *mac_ptr, uint16_t mac_len, int64_t mtu) {
     fsa_val_t args[5] = { fsa_val_bytes(ip_ptr, ip_len), fsa_val_bytes(mask_ptr, mask_len), fsa_val_bytes(gw_ptr, gw_len), fsa_val_bytes(mac_ptr, mac_len), fsa_val_int(mtu) };
@@ -920,6 +1022,58 @@ static inline int tcpip_stack_dhcp6_release(tcpip_stack_system_t *sys, int64_t n
     return tcpip_stack_run_ep(sys, now_ms, 2, TCPIP_STACK_MOD_DHCPV6_CLIENT, 0, FSA_DHCP6_EV_DHCP6_RELEASE, NULL, 0);
 #else
     (void)sys; (void)now_ms;
+    return -FSA_ERR_UNCOVERED;
+#endif
+}
+static inline int tcpip_stack_eth_set_vlan(tcpip_stack_system_t *sys, int64_t now_ms, int64_t vlan_id, int64_t pcp) {
+    fsa_val_t args[2] = { fsa_val_int(vlan_id), fsa_val_int(pcp) };
+    return tcpip_stack_run_ep(sys, now_ms, 2, TCPIP_STACK_MOD_ETH_IPV4_ICMP, 0, FSA_ETH_IP_EV_CFG_SET_VLAN, args, 2);
+}
+static inline int tcpip_stack_eth_set_raw(tcpip_stack_system_t *sys, int64_t now_ms, int64_t enabled) {
+    fsa_val_t args[1] = { fsa_val_int(enabled) };
+    return tcpip_stack_run_ep(sys, now_ms, 2, TCPIP_STACK_MOD_ETH_IPV4_ICMP, 0, FSA_ETH_IP_EV_CFG_SET_RAW, args, 1);
+}
+static inline int tcpip_stack_ip6_set_vlan(tcpip_stack_system_t *sys, int64_t now_ms, int64_t vlan_id, int64_t pcp) {
+#if TCPIP_STACK_ENABLE_IPV6_ICMPV6
+    fsa_val_t args[2] = { fsa_val_int(vlan_id), fsa_val_int(pcp) };
+    return tcpip_stack_run_ep(sys, now_ms, 2, TCPIP_STACK_MOD_IPV6_ICMPV6, 0, FSA_IP6_EV_CFG_SET_VLAN, args, 2);
+#else
+    (void)sys; (void)now_ms; (void)vlan_id; (void)pcp;
+    return -FSA_ERR_UNCOVERED;
+#endif
+}
+static inline int tcpip_stack_ip6_set_raw(tcpip_stack_system_t *sys, int64_t now_ms, int64_t enabled) {
+#if TCPIP_STACK_ENABLE_IPV6_ICMPV6
+    fsa_val_t args[1] = { fsa_val_int(enabled) };
+    return tcpip_stack_run_ep(sys, now_ms, 2, TCPIP_STACK_MOD_IPV6_ICMPV6, 0, FSA_IP6_EV_CFG_SET_RAW, args, 1);
+#else
+    (void)sys; (void)now_ms; (void)enabled;
+    return -FSA_ERR_UNCOVERED;
+#endif
+}
+static inline int tcpip_stack_autoip_start(tcpip_stack_system_t *sys, int64_t now_ms, const uint8_t *mac_ptr, uint16_t mac_len, int64_t seed, int64_t vlan_tci) {
+#if TCPIP_STACK_ENABLE_AUTOIP_CLIENT
+    fsa_val_t args[3] = { fsa_val_bytes(mac_ptr, mac_len), fsa_val_int(seed), fsa_val_int(vlan_tci) };
+    return tcpip_stack_run_ep(sys, now_ms, 2, TCPIP_STACK_MOD_AUTOIP_CLIENT, 0, FSA_AUTOIP_EV_AUTOIP_START, args, 3);
+#else
+    (void)sys; (void)now_ms; (void)mac_ptr; (void)mac_len; (void)seed; (void)vlan_tci;
+    return -FSA_ERR_UNCOVERED;
+#endif
+}
+static inline int tcpip_stack_autoip_stop(tcpip_stack_system_t *sys, int64_t now_ms) {
+#if TCPIP_STACK_ENABLE_AUTOIP_CLIENT
+    return tcpip_stack_run_ep(sys, now_ms, 2, TCPIP_STACK_MOD_AUTOIP_CLIENT, 0, FSA_AUTOIP_EV_AUTOIP_STOP, NULL, 0);
+#else
+    (void)sys; (void)now_ms;
+    return -FSA_ERR_UNCOVERED;
+#endif
+}
+static inline int tcpip_stack_sntp_query(tcpip_stack_system_t *sys, int64_t now_ms, const uint8_t *src_ip_ptr, uint16_t src_ip_len, const uint8_t *server_ip_ptr, uint16_t server_ip_len, int64_t orig_sec) {
+#if TCPIP_STACK_ENABLE_SNTP_CLIENT
+    fsa_val_t args[3] = { fsa_val_bytes(src_ip_ptr, src_ip_len), fsa_val_bytes(server_ip_ptr, server_ip_len), fsa_val_int(orig_sec) };
+    return tcpip_stack_run_ep(sys, now_ms, 2, TCPIP_STACK_MOD_SNTP_CLIENT, 0, FSA_SNTP_EV_SNTP_QUERY, args, 3);
+#else
+    (void)sys; (void)now_ms; (void)src_ip_ptr; (void)src_ip_len; (void)server_ip_ptr; (void)server_ip_len; (void)orig_sec;
     return -FSA_ERR_UNCOVERED;
 #endif
 }

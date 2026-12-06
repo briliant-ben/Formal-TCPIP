@@ -217,7 +217,7 @@ jobs:
           echo '7289597a44543246c9227b8cae501767e095ce17f6d448b95fc4a8dc97268f6d  /tmp/lean.tar.zst' | sha256sum --check
           tar --zstd -xf /tmp/lean.tar.zst -C /tmp
           /tmp/lean-4.35.0-linux/bin/lean --version
-      - name: Verify all 16 stack & architecture Lean 4.35.0 timed proofs
+      - name: Verify all 18 stack & architecture Lean 4.35.0 timed proofs
         run: |
           set -o pipefail
           make stack-formal FRAMEWORK=/tmp/Formal-Spec-Agent-Stack \

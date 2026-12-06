@@ -21,6 +21,10 @@
     "L2.NDP": {
       "source": "spec/stack/l3-ipv6-ndp.md",
       "interpretation": "RFC 4861 NDP NUD cache & queue"
+    },
+    "L2.VLAN": {
+      "source": "spec/stack/l2-arp-netif.md",
+      "interpretation": "IEEE 802.1Q VLAN tagging"
     }
   },
   "variables": {
@@ -48,6 +52,10 @@
       "type": "int",
       "initial": 0
     },
+    "vlan_tci": {
+      "type": "int",
+      "initial": 0
+    },
     "has_pending": {
       "type": "bool",
       "initial": false
@@ -60,7 +68,8 @@
         "ip": "bytes",
         "src_mac": "bytes",
         "src_ip": "bytes",
-        "pkt": "bytes"
+        "pkt": "bytes",
+        "vlan_tci": "int"
       }
     },
     "ndp.learn": {
@@ -114,47 +123,80 @@
                     "op": "and",
                     "args": [
                       {
-                        "op": "eq",
+                        "op": "and",
                         "args": [
                           {
-                            "op": "bytes_len",
+                            "op": "and",
                             "args": [
                               {
-                                "event": "ip"
+                                "op": "eq",
+                                "args": [
+                                  {
+                                    "op": "bytes_len",
+                                    "args": [
+                                      {
+                                        "event": "ip"
+                                      }
+                                    ]
+                                  },
+                                  16
+                                ]
+                              },
+                              {
+                                "op": "eq",
+                                "args": [
+                                  {
+                                    "op": "bytes_len",
+                                    "args": [
+                                      {
+                                        "event": "src_ip"
+                                      }
+                                    ]
+                                  },
+                                  16
+                                ]
                               }
                             ]
                           },
-                          16
+                          {
+                            "op": "eq",
+                            "args": [
+                              {
+                                "op": "bytes_len",
+                                "args": [
+                                  {
+                                    "event": "src_mac"
+                                  }
+                                ]
+                              },
+                              6
+                            ]
+                          }
                         ]
                       },
                       {
-                        "op": "eq",
+                        "op": "le",
                         "args": [
                           {
                             "op": "bytes_len",
                             "args": [
                               {
-                                "event": "src_ip"
+                                "event": "pkt"
                               }
                             ]
                           },
-                          16
+                          1500
                         ]
                       }
                     ]
                   },
                   {
-                    "op": "eq",
+                    "op": "ge",
                     "args": [
                       {
-                        "op": "bytes_len",
-                        "args": [
-                          {
-                            "event": "src_mac"
-                          }
-                        ]
+                        "event": "vlan_tci"
                       },
-                      6
+                      0
                     ]
                   }
                 ]
@@ -163,14 +205,9 @@
                 "op": "le",
                 "args": [
                   {
-                    "op": "bytes_len",
-                    "args": [
-                      {
-                        "event": "pkt"
-                      }
-                    ]
+                    "event": "vlan_tci"
                   },
-                  1500
+                  65535
                 ]
               }
             ]
@@ -210,31 +247,77 @@
                             "op": "bytes_concat",
                             "args": [
                               {
-                                "bytes": [
-                                  51,
-                                  51
+                                "op": "bytes_concat",
+                                "args": [
+                                  {
+                                    "bytes": [
+                                      51,
+                                      51
+                                    ]
+                                  },
+                                  {
+                                    "op": "bytes_slice",
+                                    "args": [
+                                      {
+                                        "event": "ip"
+                                      },
+                                      12,
+                                      4
+                                    ]
+                                  }
                                 ]
                               },
                               {
                                 "op": "bytes_slice",
                                 "args": [
                                   {
-                                    "event": "ip"
+                                    "event": "src_mac"
                                   },
-                                  12,
-                                  4
+                                  0,
+                                  6
                                 ]
                               }
                             ]
                           },
                           {
-                            "op": "bytes_slice",
+                            "op": "ite",
                             "args": [
                               {
-                                "event": "src_mac"
+                                "op": "not",
+                                "args": [
+                                  {
+                                    "op": "le",
+                                    "args": [
+                                      {
+                                        "event": "vlan_tci"
+                                      },
+                                      0
+                                    ]
+                                  }
+                                ]
                               },
-                              0,
-                              6
+                              {
+                                "op": "bytes_concat",
+                                "args": [
+                                  {
+                                    "bytes": [
+                                      129,
+                                      0
+                                    ]
+                                  },
+                                  {
+                                    "op": "bytes_pack16be_mod",
+                                    "args": [
+                                      {
+                                        "event": "vlan_tci"
+                                      }
+                                    ]
+                                  }
+                                ]
+                              },
+                              {
+                                "bytes": []
+                              }
                             ]
                           }
                         ]
@@ -306,10 +389,17 @@
             "var": "retries",
             "value": 0
           }
+        },
+        {
+          "set": {
+            "var": "vlan_tci",
+            "value": 0
+          }
         }
       ],
       "requirements": [
-        "L2.NDP"
+        "L2.NDP",
+        "L2.VLAN"
       ]
     },
     {
@@ -330,47 +420,80 @@
                     "op": "and",
                     "args": [
                       {
-                        "op": "eq",
+                        "op": "and",
                         "args": [
                           {
-                            "op": "bytes_len",
+                            "op": "and",
                             "args": [
                               {
-                                "event": "ip"
+                                "op": "eq",
+                                "args": [
+                                  {
+                                    "op": "bytes_len",
+                                    "args": [
+                                      {
+                                        "event": "ip"
+                                      }
+                                    ]
+                                  },
+                                  16
+                                ]
+                              },
+                              {
+                                "op": "eq",
+                                "args": [
+                                  {
+                                    "op": "bytes_len",
+                                    "args": [
+                                      {
+                                        "event": "src_ip"
+                                      }
+                                    ]
+                                  },
+                                  16
+                                ]
                               }
                             ]
                           },
-                          16
+                          {
+                            "op": "eq",
+                            "args": [
+                              {
+                                "op": "bytes_len",
+                                "args": [
+                                  {
+                                    "event": "src_mac"
+                                  }
+                                ]
+                              },
+                              6
+                            ]
+                          }
                         ]
                       },
                       {
-                        "op": "eq",
+                        "op": "le",
                         "args": [
                           {
                             "op": "bytes_len",
                             "args": [
                               {
-                                "event": "src_ip"
+                                "event": "pkt"
                               }
                             ]
                           },
-                          16
+                          1500
                         ]
                       }
                     ]
                   },
                   {
-                    "op": "eq",
+                    "op": "ge",
                     "args": [
                       {
-                        "op": "bytes_len",
-                        "args": [
-                          {
-                            "event": "src_mac"
-                          }
-                        ]
+                        "event": "vlan_tci"
                       },
-                      6
+                      0
                     ]
                   }
                 ]
@@ -379,14 +502,9 @@
                 "op": "le",
                 "args": [
                   {
-                    "op": "bytes_len",
-                    "args": [
-                      {
-                        "event": "pkt"
-                      }
-                    ]
+                    "event": "vlan_tci"
                   },
-                  1500
+                  65535
                 ]
               }
             ]
@@ -488,6 +606,14 @@
           }
         },
         {
+          "set": {
+            "var": "vlan_tci",
+            "value": {
+              "event": "vlan_tci"
+            }
+          }
+        },
+        {
           "emit": {
             "message": "wire_tx",
             "fields": {
@@ -504,60 +630,106 @@
                             "op": "bytes_concat",
                             "args": [
                               {
-                                "bytes": [
-                                  51,
-                                  51
+                                "op": "bytes_concat",
+                                "args": [
+                                  {
+                                    "bytes": [
+                                      51,
+                                      51
+                                    ]
+                                  },
+                                  {
+                                    "op": "bytes_slice",
+                                    "args": [
+                                      {
+                                        "op": "bytes_concat",
+                                        "args": [
+                                          {
+                                            "bytes": [
+                                              255,
+                                              2,
+                                              0,
+                                              0,
+                                              0,
+                                              0,
+                                              0,
+                                              0,
+                                              0,
+                                              0,
+                                              0,
+                                              1,
+                                              255
+                                            ]
+                                          },
+                                          {
+                                            "op": "bytes_slice",
+                                            "args": [
+                                              {
+                                                "event": "ip"
+                                              },
+                                              13,
+                                              3
+                                            ]
+                                          }
+                                        ]
+                                      },
+                                      12,
+                                      4
+                                    ]
+                                  }
                                 ]
                               },
                               {
                                 "op": "bytes_slice",
                                 "args": [
                                   {
-                                    "op": "bytes_concat",
-                                    "args": [
-                                      {
-                                        "bytes": [
-                                          255,
-                                          2,
-                                          0,
-                                          0,
-                                          0,
-                                          0,
-                                          0,
-                                          0,
-                                          0,
-                                          0,
-                                          0,
-                                          1,
-                                          255
-                                        ]
-                                      },
-                                      {
-                                        "op": "bytes_slice",
-                                        "args": [
-                                          {
-                                            "event": "ip"
-                                          },
-                                          13,
-                                          3
-                                        ]
-                                      }
-                                    ]
+                                    "event": "src_mac"
                                   },
-                                  12,
-                                  4
+                                  0,
+                                  6
                                 ]
                               }
                             ]
                           },
                           {
-                            "op": "bytes_slice",
+                            "op": "ite",
                             "args": [
                               {
-                                "event": "src_mac"
+                                "op": "not",
+                                "args": [
+                                  {
+                                    "op": "le",
+                                    "args": [
+                                      {
+                                        "event": "vlan_tci"
+                                      },
+                                      0
+                                    ]
+                                  }
+                                ]
                               },
-                              0,
-                              6
+                              {
+                                "op": "bytes_concat",
+                                "args": [
+                                  {
+                                    "bytes": [
+                                      129,
+                                      0
+                                    ]
+                                  },
+                                  {
+                                    "op": "bytes_pack16be_mod",
+                                    "args": [
+                                      {
+                                        "event": "vlan_tci"
+                                      }
+                                    ]
+                                  }
+                                ]
+                              },
+                              {
+                                "bytes": []
+                              }
                             ]
                           }
                         ]
@@ -1334,7 +1506,8 @@
         }
       ],
       "requirements": [
-        "L2.NDP"
+        "L2.NDP",
+        "L2.VLAN"
       ]
     },
     {
@@ -1355,47 +1528,80 @@
                     "op": "and",
                     "args": [
                       {
-                        "op": "eq",
+                        "op": "and",
                         "args": [
                           {
-                            "op": "bytes_len",
+                            "op": "and",
                             "args": [
                               {
-                                "event": "ip"
+                                "op": "eq",
+                                "args": [
+                                  {
+                                    "op": "bytes_len",
+                                    "args": [
+                                      {
+                                        "event": "ip"
+                                      }
+                                    ]
+                                  },
+                                  16
+                                ]
+                              },
+                              {
+                                "op": "eq",
+                                "args": [
+                                  {
+                                    "op": "bytes_len",
+                                    "args": [
+                                      {
+                                        "event": "src_ip"
+                                      }
+                                    ]
+                                  },
+                                  16
+                                ]
                               }
                             ]
                           },
-                          16
+                          {
+                            "op": "eq",
+                            "args": [
+                              {
+                                "op": "bytes_len",
+                                "args": [
+                                  {
+                                    "event": "src_mac"
+                                  }
+                                ]
+                              },
+                              6
+                            ]
+                          }
                         ]
                       },
                       {
-                        "op": "eq",
+                        "op": "le",
                         "args": [
                           {
                             "op": "bytes_len",
                             "args": [
                               {
-                                "event": "src_ip"
+                                "event": "pkt"
                               }
                             ]
                           },
-                          16
+                          1500
                         ]
                       }
                     ]
                   },
                   {
-                    "op": "eq",
+                    "op": "ge",
                     "args": [
                       {
-                        "op": "bytes_len",
-                        "args": [
-                          {
-                            "event": "src_mac"
-                          }
-                        ]
+                        "event": "vlan_tci"
                       },
-                      6
+                      0
                     ]
                   }
                 ]
@@ -1404,14 +1610,9 @@
                 "op": "le",
                 "args": [
                   {
-                    "op": "bytes_len",
-                    "args": [
-                      {
-                        "event": "pkt"
-                      }
-                    ]
+                    "event": "vlan_tci"
                   },
-                  1500
+                  65535
                 ]
               }
             ]
@@ -1438,47 +1639,80 @@
                 "op": "and",
                 "args": [
                   {
-                    "op": "eq",
+                    "op": "and",
                     "args": [
                       {
-                        "op": "bytes_len",
+                        "op": "and",
                         "args": [
                           {
-                            "event": "ip"
+                            "op": "eq",
+                            "args": [
+                              {
+                                "op": "bytes_len",
+                                "args": [
+                                  {
+                                    "event": "ip"
+                                  }
+                                ]
+                              },
+                              16
+                            ]
+                          },
+                          {
+                            "op": "eq",
+                            "args": [
+                              {
+                                "op": "bytes_len",
+                                "args": [
+                                  {
+                                    "event": "src_ip"
+                                  }
+                                ]
+                              },
+                              16
+                            ]
                           }
                         ]
                       },
-                      16
+                      {
+                        "op": "eq",
+                        "args": [
+                          {
+                            "op": "bytes_len",
+                            "args": [
+                              {
+                                "event": "src_mac"
+                              }
+                            ]
+                          },
+                          6
+                        ]
+                      }
                     ]
                   },
                   {
-                    "op": "eq",
+                    "op": "le",
                     "args": [
                       {
                         "op": "bytes_len",
                         "args": [
                           {
-                            "event": "src_ip"
+                            "event": "pkt"
                           }
                         ]
                       },
-                      16
+                      1500
                     ]
                   }
                 ]
               },
               {
-                "op": "eq",
+                "op": "ge",
                 "args": [
                   {
-                    "op": "bytes_len",
-                    "args": [
-                      {
-                        "event": "src_mac"
-                      }
-                    ]
+                    "event": "vlan_tci"
                   },
-                  6
+                  0
                 ]
               }
             ]
@@ -1487,14 +1721,9 @@
             "op": "le",
             "args": [
               {
-                "op": "bytes_len",
-                "args": [
-                  {
-                    "event": "pkt"
-                  }
-                ]
+                "event": "vlan_tci"
               },
-              1500
+              65535
             ]
           }
         ]
@@ -1540,13 +1769,22 @@
         },
         {
           "set": {
+            "var": "vlan_tci",
+            "value": {
+              "event": "vlan_tci"
+            }
+          }
+        },
+        {
+          "set": {
             "var": "has_pending",
             "value": true
           }
         }
       ],
       "requirements": [
-        "L2.NDP"
+        "L2.NDP",
+        "L2.VLAN"
       ]
     },
     {
@@ -1567,47 +1805,80 @@
                     "op": "and",
                     "args": [
                       {
-                        "op": "eq",
+                        "op": "and",
                         "args": [
                           {
-                            "op": "bytes_len",
+                            "op": "and",
                             "args": [
                               {
-                                "event": "ip"
+                                "op": "eq",
+                                "args": [
+                                  {
+                                    "op": "bytes_len",
+                                    "args": [
+                                      {
+                                        "event": "ip"
+                                      }
+                                    ]
+                                  },
+                                  16
+                                ]
+                              },
+                              {
+                                "op": "eq",
+                                "args": [
+                                  {
+                                    "op": "bytes_len",
+                                    "args": [
+                                      {
+                                        "event": "src_ip"
+                                      }
+                                    ]
+                                  },
+                                  16
+                                ]
                               }
                             ]
                           },
-                          16
+                          {
+                            "op": "eq",
+                            "args": [
+                              {
+                                "op": "bytes_len",
+                                "args": [
+                                  {
+                                    "event": "src_mac"
+                                  }
+                                ]
+                              },
+                              6
+                            ]
+                          }
                         ]
                       },
                       {
-                        "op": "eq",
+                        "op": "le",
                         "args": [
                           {
                             "op": "bytes_len",
                             "args": [
                               {
-                                "event": "src_ip"
+                                "event": "pkt"
                               }
                             ]
                           },
-                          16
+                          1500
                         ]
                       }
                     ]
                   },
                   {
-                    "op": "eq",
+                    "op": "ge",
                     "args": [
                       {
-                        "op": "bytes_len",
-                        "args": [
-                          {
-                            "event": "src_mac"
-                          }
-                        ]
+                        "event": "vlan_tci"
                       },
-                      6
+                      0
                     ]
                   }
                 ]
@@ -1616,14 +1887,9 @@
                 "op": "le",
                 "args": [
                   {
-                    "op": "bytes_len",
-                    "args": [
-                      {
-                        "event": "pkt"
-                      }
-                    ]
+                    "event": "vlan_tci"
                   },
-                  1500
+                  65535
                 ]
               }
             ]
@@ -1650,47 +1916,80 @@
                 "op": "and",
                 "args": [
                   {
-                    "op": "eq",
+                    "op": "and",
                     "args": [
                       {
-                        "op": "bytes_len",
+                        "op": "and",
                         "args": [
                           {
-                            "event": "ip"
+                            "op": "eq",
+                            "args": [
+                              {
+                                "op": "bytes_len",
+                                "args": [
+                                  {
+                                    "event": "ip"
+                                  }
+                                ]
+                              },
+                              16
+                            ]
+                          },
+                          {
+                            "op": "eq",
+                            "args": [
+                              {
+                                "op": "bytes_len",
+                                "args": [
+                                  {
+                                    "event": "src_ip"
+                                  }
+                                ]
+                              },
+                              16
+                            ]
                           }
                         ]
                       },
-                      16
+                      {
+                        "op": "eq",
+                        "args": [
+                          {
+                            "op": "bytes_len",
+                            "args": [
+                              {
+                                "event": "src_mac"
+                              }
+                            ]
+                          },
+                          6
+                        ]
+                      }
                     ]
                   },
                   {
-                    "op": "eq",
+                    "op": "le",
                     "args": [
                       {
                         "op": "bytes_len",
                         "args": [
                           {
-                            "event": "src_ip"
+                            "event": "pkt"
                           }
                         ]
                       },
-                      16
+                      1500
                     ]
                   }
                 ]
               },
               {
-                "op": "eq",
+                "op": "ge",
                 "args": [
                   {
-                    "op": "bytes_len",
-                    "args": [
-                      {
-                        "event": "src_mac"
-                      }
-                    ]
+                    "event": "vlan_tci"
                   },
-                  6
+                  0
                 ]
               }
             ]
@@ -1699,14 +1998,9 @@
             "op": "le",
             "args": [
               {
-                "op": "bytes_len",
-                "args": [
-                  {
-                    "event": "pkt"
-                  }
-                ]
+                "event": "vlan_tci"
               },
-              1500
+              65535
             ]
           }
         ]
@@ -1756,23 +2050,69 @@
                         "op": "bytes_concat",
                         "args": [
                           {
-                            "op": "bytes_slice",
+                            "op": "bytes_concat",
                             "args": [
                               {
-                                "var": "mac"
+                                "op": "bytes_slice",
+                                "args": [
+                                  {
+                                    "var": "mac"
+                                  },
+                                  0,
+                                  6
+                                ]
                               },
-                              0,
-                              6
+                              {
+                                "op": "bytes_slice",
+                                "args": [
+                                  {
+                                    "event": "src_mac"
+                                  },
+                                  0,
+                                  6
+                                ]
+                              }
                             ]
                           },
                           {
-                            "op": "bytes_slice",
+                            "op": "ite",
                             "args": [
                               {
-                                "event": "src_mac"
+                                "op": "not",
+                                "args": [
+                                  {
+                                    "op": "le",
+                                    "args": [
+                                      {
+                                        "event": "vlan_tci"
+                                      },
+                                      0
+                                    ]
+                                  }
+                                ]
                               },
-                              0,
-                              6
+                              {
+                                "op": "bytes_concat",
+                                "args": [
+                                  {
+                                    "bytes": [
+                                      129,
+                                      0
+                                    ]
+                                  },
+                                  {
+                                    "op": "bytes_pack16be_mod",
+                                    "args": [
+                                      {
+                                        "event": "vlan_tci"
+                                      }
+                                    ]
+                                  }
+                                ]
+                              },
+                              {
+                                "bytes": []
+                              }
                             ]
                           }
                         ]
@@ -1795,7 +2135,8 @@
         }
       ],
       "requirements": [
-        "L2.NDP"
+        "L2.NDP",
+        "L2.VLAN"
       ]
     },
     {
@@ -1816,47 +2157,80 @@
                     "op": "and",
                     "args": [
                       {
-                        "op": "eq",
+                        "op": "and",
                         "args": [
                           {
-                            "op": "bytes_len",
+                            "op": "and",
                             "args": [
                               {
-                                "event": "ip"
+                                "op": "eq",
+                                "args": [
+                                  {
+                                    "op": "bytes_len",
+                                    "args": [
+                                      {
+                                        "event": "ip"
+                                      }
+                                    ]
+                                  },
+                                  16
+                                ]
+                              },
+                              {
+                                "op": "eq",
+                                "args": [
+                                  {
+                                    "op": "bytes_len",
+                                    "args": [
+                                      {
+                                        "event": "src_ip"
+                                      }
+                                    ]
+                                  },
+                                  16
+                                ]
                               }
                             ]
                           },
-                          16
+                          {
+                            "op": "eq",
+                            "args": [
+                              {
+                                "op": "bytes_len",
+                                "args": [
+                                  {
+                                    "event": "src_mac"
+                                  }
+                                ]
+                              },
+                              6
+                            ]
+                          }
                         ]
                       },
                       {
-                        "op": "eq",
+                        "op": "le",
                         "args": [
                           {
                             "op": "bytes_len",
                             "args": [
                               {
-                                "event": "src_ip"
+                                "event": "pkt"
                               }
                             ]
                           },
-                          16
+                          1500
                         ]
                       }
                     ]
                   },
                   {
-                    "op": "eq",
+                    "op": "ge",
                     "args": [
                       {
-                        "op": "bytes_len",
-                        "args": [
-                          {
-                            "event": "src_mac"
-                          }
-                        ]
+                        "event": "vlan_tci"
                       },
-                      6
+                      0
                     ]
                   }
                 ]
@@ -1865,14 +2239,9 @@
                 "op": "le",
                 "args": [
                   {
-                    "op": "bytes_len",
-                    "args": [
-                      {
-                        "event": "pkt"
-                      }
-                    ]
+                    "event": "vlan_tci"
                   },
-                  1500
+                  65535
                 ]
               }
             ]
@@ -1899,47 +2268,80 @@
                 "op": "and",
                 "args": [
                   {
-                    "op": "eq",
+                    "op": "and",
                     "args": [
                       {
-                        "op": "bytes_len",
+                        "op": "and",
                         "args": [
                           {
-                            "event": "ip"
+                            "op": "eq",
+                            "args": [
+                              {
+                                "op": "bytes_len",
+                                "args": [
+                                  {
+                                    "event": "ip"
+                                  }
+                                ]
+                              },
+                              16
+                            ]
+                          },
+                          {
+                            "op": "eq",
+                            "args": [
+                              {
+                                "op": "bytes_len",
+                                "args": [
+                                  {
+                                    "event": "src_ip"
+                                  }
+                                ]
+                              },
+                              16
+                            ]
                           }
                         ]
                       },
-                      16
+                      {
+                        "op": "eq",
+                        "args": [
+                          {
+                            "op": "bytes_len",
+                            "args": [
+                              {
+                                "event": "src_mac"
+                              }
+                            ]
+                          },
+                          6
+                        ]
+                      }
                     ]
                   },
                   {
-                    "op": "eq",
+                    "op": "le",
                     "args": [
                       {
                         "op": "bytes_len",
                         "args": [
                           {
-                            "event": "src_ip"
+                            "event": "pkt"
                           }
                         ]
                       },
-                      16
+                      1500
                     ]
                   }
                 ]
               },
               {
-                "op": "eq",
+                "op": "ge",
                 "args": [
                   {
-                    "op": "bytes_len",
-                    "args": [
-                      {
-                        "event": "src_mac"
-                      }
-                    ]
+                    "event": "vlan_tci"
                   },
-                  6
+                  0
                 ]
               }
             ]
@@ -1948,14 +2350,9 @@
             "op": "le",
             "args": [
               {
-                "op": "bytes_len",
-                "args": [
-                  {
-                    "event": "pkt"
-                  }
-                ]
+                "event": "vlan_tci"
               },
-              1500
+              65535
             ]
           }
         ]
@@ -1998,6 +2395,14 @@
           }
         },
         {
+          "set": {
+            "var": "vlan_tci",
+            "value": {
+              "event": "vlan_tci"
+            }
+          }
+        },
+        {
           "emit": {
             "message": "wire_tx",
             "fields": {
@@ -2011,23 +2416,69 @@
                         "op": "bytes_concat",
                         "args": [
                           {
-                            "op": "bytes_slice",
+                            "op": "bytes_concat",
                             "args": [
                               {
-                                "var": "mac"
+                                "op": "bytes_slice",
+                                "args": [
+                                  {
+                                    "var": "mac"
+                                  },
+                                  0,
+                                  6
+                                ]
                               },
-                              0,
-                              6
+                              {
+                                "op": "bytes_slice",
+                                "args": [
+                                  {
+                                    "event": "src_mac"
+                                  },
+                                  0,
+                                  6
+                                ]
+                              }
                             ]
                           },
                           {
-                            "op": "bytes_slice",
+                            "op": "ite",
                             "args": [
                               {
-                                "event": "src_mac"
+                                "op": "not",
+                                "args": [
+                                  {
+                                    "op": "le",
+                                    "args": [
+                                      {
+                                        "event": "vlan_tci"
+                                      },
+                                      0
+                                    ]
+                                  }
+                                ]
                               },
-                              0,
-                              6
+                              {
+                                "op": "bytes_concat",
+                                "args": [
+                                  {
+                                    "bytes": [
+                                      129,
+                                      0
+                                    ]
+                                  },
+                                  {
+                                    "op": "bytes_pack16be_mod",
+                                    "args": [
+                                      {
+                                        "event": "vlan_tci"
+                                      }
+                                    ]
+                                  }
+                                ]
+                              },
+                              {
+                                "bytes": []
+                              }
                             ]
                           }
                         ]
@@ -2062,23 +2513,69 @@
                         "op": "bytes_concat",
                         "args": [
                           {
-                            "op": "bytes_slice",
+                            "op": "bytes_concat",
                             "args": [
                               {
-                                "var": "mac"
+                                "op": "bytes_slice",
+                                "args": [
+                                  {
+                                    "var": "mac"
+                                  },
+                                  0,
+                                  6
+                                ]
                               },
-                              0,
-                              6
+                              {
+                                "op": "bytes_slice",
+                                "args": [
+                                  {
+                                    "event": "src_mac"
+                                  },
+                                  0,
+                                  6
+                                ]
+                              }
                             ]
                           },
                           {
-                            "op": "bytes_slice",
+                            "op": "ite",
                             "args": [
                               {
-                                "event": "src_mac"
+                                "op": "not",
+                                "args": [
+                                  {
+                                    "op": "le",
+                                    "args": [
+                                      {
+                                        "event": "vlan_tci"
+                                      },
+                                      0
+                                    ]
+                                  }
+                                ]
                               },
-                              0,
-                              6
+                              {
+                                "op": "bytes_concat",
+                                "args": [
+                                  {
+                                    "bytes": [
+                                      129,
+                                      0
+                                    ]
+                                  },
+                                  {
+                                    "op": "bytes_pack16be_mod",
+                                    "args": [
+                                      {
+                                        "event": "vlan_tci"
+                                      }
+                                    ]
+                                  }
+                                ]
+                              },
+                              {
+                                "bytes": []
+                              }
                             ]
                           }
                         ]
@@ -2768,7 +3265,8 @@
         }
       ],
       "requirements": [
-        "L2.NDP"
+        "L2.NDP",
+        "L2.VLAN"
       ]
     },
     {
@@ -2789,47 +3287,80 @@
                     "op": "and",
                     "args": [
                       {
-                        "op": "eq",
+                        "op": "and",
                         "args": [
                           {
-                            "op": "bytes_len",
+                            "op": "and",
                             "args": [
                               {
-                                "event": "ip"
+                                "op": "eq",
+                                "args": [
+                                  {
+                                    "op": "bytes_len",
+                                    "args": [
+                                      {
+                                        "event": "ip"
+                                      }
+                                    ]
+                                  },
+                                  16
+                                ]
+                              },
+                              {
+                                "op": "eq",
+                                "args": [
+                                  {
+                                    "op": "bytes_len",
+                                    "args": [
+                                      {
+                                        "event": "src_ip"
+                                      }
+                                    ]
+                                  },
+                                  16
+                                ]
                               }
                             ]
                           },
-                          16
+                          {
+                            "op": "eq",
+                            "args": [
+                              {
+                                "op": "bytes_len",
+                                "args": [
+                                  {
+                                    "event": "src_mac"
+                                  }
+                                ]
+                              },
+                              6
+                            ]
+                          }
                         ]
                       },
                       {
-                        "op": "eq",
+                        "op": "le",
                         "args": [
                           {
                             "op": "bytes_len",
                             "args": [
                               {
-                                "event": "src_ip"
+                                "event": "pkt"
                               }
                             ]
                           },
-                          16
+                          1500
                         ]
                       }
                     ]
                   },
                   {
-                    "op": "eq",
+                    "op": "ge",
                     "args": [
                       {
-                        "op": "bytes_len",
-                        "args": [
-                          {
-                            "event": "src_mac"
-                          }
-                        ]
+                        "event": "vlan_tci"
                       },
-                      6
+                      0
                     ]
                   }
                 ]
@@ -2838,14 +3369,9 @@
                 "op": "le",
                 "args": [
                   {
-                    "op": "bytes_len",
-                    "args": [
-                      {
-                        "event": "pkt"
-                      }
-                    ]
+                    "event": "vlan_tci"
                   },
-                  1500
+                  65535
                 ]
               }
             ]
@@ -2872,47 +3398,80 @@
                 "op": "and",
                 "args": [
                   {
-                    "op": "eq",
+                    "op": "and",
                     "args": [
                       {
-                        "op": "bytes_len",
+                        "op": "and",
                         "args": [
                           {
-                            "event": "ip"
+                            "op": "eq",
+                            "args": [
+                              {
+                                "op": "bytes_len",
+                                "args": [
+                                  {
+                                    "event": "ip"
+                                  }
+                                ]
+                              },
+                              16
+                            ]
+                          },
+                          {
+                            "op": "eq",
+                            "args": [
+                              {
+                                "op": "bytes_len",
+                                "args": [
+                                  {
+                                    "event": "src_ip"
+                                  }
+                                ]
+                              },
+                              16
+                            ]
                           }
                         ]
                       },
-                      16
+                      {
+                        "op": "eq",
+                        "args": [
+                          {
+                            "op": "bytes_len",
+                            "args": [
+                              {
+                                "event": "src_mac"
+                              }
+                            ]
+                          },
+                          6
+                        ]
+                      }
                     ]
                   },
                   {
-                    "op": "eq",
+                    "op": "le",
                     "args": [
                       {
                         "op": "bytes_len",
                         "args": [
                           {
-                            "event": "src_ip"
+                            "event": "pkt"
                           }
                         ]
                       },
-                      16
+                      1500
                     ]
                   }
                 ]
               },
               {
-                "op": "eq",
+                "op": "ge",
                 "args": [
                   {
-                    "op": "bytes_len",
-                    "args": [
-                      {
-                        "event": "src_mac"
-                      }
-                    ]
+                    "event": "vlan_tci"
                   },
-                  6
+                  0
                 ]
               }
             ]
@@ -2921,14 +3480,9 @@
             "op": "le",
             "args": [
               {
-                "op": "bytes_len",
-                "args": [
-                  {
-                    "event": "pkt"
-                  }
-                ]
+                "event": "vlan_tci"
               },
-              1500
+              65535
             ]
           }
         ]
@@ -2948,23 +3502,69 @@
                         "op": "bytes_concat",
                         "args": [
                           {
-                            "op": "bytes_slice",
+                            "op": "bytes_concat",
                             "args": [
                               {
-                                "var": "mac"
+                                "op": "bytes_slice",
+                                "args": [
+                                  {
+                                    "var": "mac"
+                                  },
+                                  0,
+                                  6
+                                ]
                               },
-                              0,
-                              6
+                              {
+                                "op": "bytes_slice",
+                                "args": [
+                                  {
+                                    "event": "src_mac"
+                                  },
+                                  0,
+                                  6
+                                ]
+                              }
                             ]
                           },
                           {
-                            "op": "bytes_slice",
+                            "op": "ite",
                             "args": [
                               {
-                                "event": "src_mac"
+                                "op": "not",
+                                "args": [
+                                  {
+                                    "op": "le",
+                                    "args": [
+                                      {
+                                        "event": "vlan_tci"
+                                      },
+                                      0
+                                    ]
+                                  }
+                                ]
                               },
-                              0,
-                              6
+                              {
+                                "op": "bytes_concat",
+                                "args": [
+                                  {
+                                    "bytes": [
+                                      129,
+                                      0
+                                    ]
+                                  },
+                                  {
+                                    "op": "bytes_pack16be_mod",
+                                    "args": [
+                                      {
+                                        "event": "vlan_tci"
+                                      }
+                                    ]
+                                  }
+                                ]
+                              },
+                              {
+                                "bytes": []
+                              }
                             ]
                           }
                         ]
@@ -2987,7 +3587,8 @@
         }
       ],
       "requirements": [
-        "L2.NDP"
+        "L2.NDP",
+        "L2.VLAN"
       ]
     },
     {
@@ -3008,47 +3609,80 @@
                     "op": "and",
                     "args": [
                       {
-                        "op": "eq",
+                        "op": "and",
                         "args": [
                           {
-                            "op": "bytes_len",
+                            "op": "and",
                             "args": [
                               {
-                                "event": "ip"
+                                "op": "eq",
+                                "args": [
+                                  {
+                                    "op": "bytes_len",
+                                    "args": [
+                                      {
+                                        "event": "ip"
+                                      }
+                                    ]
+                                  },
+                                  16
+                                ]
+                              },
+                              {
+                                "op": "eq",
+                                "args": [
+                                  {
+                                    "op": "bytes_len",
+                                    "args": [
+                                      {
+                                        "event": "src_ip"
+                                      }
+                                    ]
+                                  },
+                                  16
+                                ]
                               }
                             ]
                           },
-                          16
+                          {
+                            "op": "eq",
+                            "args": [
+                              {
+                                "op": "bytes_len",
+                                "args": [
+                                  {
+                                    "event": "src_mac"
+                                  }
+                                ]
+                              },
+                              6
+                            ]
+                          }
                         ]
                       },
                       {
-                        "op": "eq",
+                        "op": "le",
                         "args": [
                           {
                             "op": "bytes_len",
                             "args": [
                               {
-                                "event": "src_ip"
+                                "event": "pkt"
                               }
                             ]
                           },
-                          16
+                          1500
                         ]
                       }
                     ]
                   },
                   {
-                    "op": "eq",
+                    "op": "ge",
                     "args": [
                       {
-                        "op": "bytes_len",
-                        "args": [
-                          {
-                            "event": "src_mac"
-                          }
-                        ]
+                        "event": "vlan_tci"
                       },
-                      6
+                      0
                     ]
                   }
                 ]
@@ -3057,14 +3691,9 @@
                 "op": "le",
                 "args": [
                   {
-                    "op": "bytes_len",
-                    "args": [
-                      {
-                        "event": "pkt"
-                      }
-                    ]
+                    "event": "vlan_tci"
                   },
-                  1500
+                  65535
                 ]
               }
             ]
@@ -3216,6 +3845,12 @@
         {
           "set": {
             "var": "retries",
+            "value": 0
+          }
+        },
+        {
+          "set": {
+            "var": "vlan_tci",
             "value": 0
           }
         }
@@ -3453,23 +4088,69 @@
                         "op": "bytes_concat",
                         "args": [
                           {
-                            "op": "bytes_slice",
+                            "op": "bytes_concat",
                             "args": [
                               {
-                                "event": "mac"
+                                "op": "bytes_slice",
+                                "args": [
+                                  {
+                                    "event": "mac"
+                                  },
+                                  0,
+                                  6
+                                ]
                               },
-                              0,
-                              6
+                              {
+                                "op": "bytes_slice",
+                                "args": [
+                                  {
+                                    "var": "src_mac"
+                                  },
+                                  0,
+                                  6
+                                ]
+                              }
                             ]
                           },
                           {
-                            "op": "bytes_slice",
+                            "op": "ite",
                             "args": [
                               {
-                                "var": "src_mac"
+                                "op": "not",
+                                "args": [
+                                  {
+                                    "op": "le",
+                                    "args": [
+                                      {
+                                        "var": "vlan_tci"
+                                      },
+                                      0
+                                    ]
+                                  }
+                                ]
                               },
-                              0,
-                              6
+                              {
+                                "op": "bytes_concat",
+                                "args": [
+                                  {
+                                    "bytes": [
+                                      129,
+                                      0
+                                    ]
+                                  },
+                                  {
+                                    "op": "bytes_pack16be_mod",
+                                    "args": [
+                                      {
+                                        "var": "vlan_tci"
+                                      }
+                                    ]
+                                  }
+                                ]
+                              },
+                              {
+                                "bytes": []
+                              }
                             ]
                           }
                         ]
@@ -3645,23 +4326,69 @@
                         "op": "bytes_concat",
                         "args": [
                           {
-                            "op": "bytes_slice",
+                            "op": "bytes_concat",
                             "args": [
                               {
-                                "event": "mac"
+                                "op": "bytes_slice",
+                                "args": [
+                                  {
+                                    "event": "mac"
+                                  },
+                                  0,
+                                  6
+                                ]
                               },
-                              0,
-                              6
+                              {
+                                "op": "bytes_slice",
+                                "args": [
+                                  {
+                                    "var": "src_mac"
+                                  },
+                                  0,
+                                  6
+                                ]
+                              }
                             ]
                           },
                           {
-                            "op": "bytes_slice",
+                            "op": "ite",
                             "args": [
                               {
-                                "var": "src_mac"
+                                "op": "not",
+                                "args": [
+                                  {
+                                    "op": "le",
+                                    "args": [
+                                      {
+                                        "var": "vlan_tci"
+                                      },
+                                      0
+                                    ]
+                                  }
+                                ]
                               },
-                              0,
-                              6
+                              {
+                                "op": "bytes_concat",
+                                "args": [
+                                  {
+                                    "bytes": [
+                                      129,
+                                      0
+                                    ]
+                                  },
+                                  {
+                                    "op": "bytes_pack16be_mod",
+                                    "args": [
+                                      {
+                                        "var": "vlan_tci"
+                                      }
+                                    ]
+                                  }
+                                ]
+                              },
+                              {
+                                "bytes": []
+                              }
                             ]
                           }
                         ]
@@ -5030,60 +5757,106 @@
                             "op": "bytes_concat",
                             "args": [
                               {
-                                "bytes": [
-                                  51,
-                                  51
+                                "op": "bytes_concat",
+                                "args": [
+                                  {
+                                    "bytes": [
+                                      51,
+                                      51
+                                    ]
+                                  },
+                                  {
+                                    "op": "bytes_slice",
+                                    "args": [
+                                      {
+                                        "op": "bytes_concat",
+                                        "args": [
+                                          {
+                                            "bytes": [
+                                              255,
+                                              2,
+                                              0,
+                                              0,
+                                              0,
+                                              0,
+                                              0,
+                                              0,
+                                              0,
+                                              0,
+                                              0,
+                                              1,
+                                              255
+                                            ]
+                                          },
+                                          {
+                                            "op": "bytes_slice",
+                                            "args": [
+                                              {
+                                                "var": "ip"
+                                              },
+                                              13,
+                                              3
+                                            ]
+                                          }
+                                        ]
+                                      },
+                                      12,
+                                      4
+                                    ]
+                                  }
                                 ]
                               },
                               {
                                 "op": "bytes_slice",
                                 "args": [
                                   {
-                                    "op": "bytes_concat",
-                                    "args": [
-                                      {
-                                        "bytes": [
-                                          255,
-                                          2,
-                                          0,
-                                          0,
-                                          0,
-                                          0,
-                                          0,
-                                          0,
-                                          0,
-                                          0,
-                                          0,
-                                          1,
-                                          255
-                                        ]
-                                      },
-                                      {
-                                        "op": "bytes_slice",
-                                        "args": [
-                                          {
-                                            "var": "ip"
-                                          },
-                                          13,
-                                          3
-                                        ]
-                                      }
-                                    ]
+                                    "var": "src_mac"
                                   },
-                                  12,
-                                  4
+                                  0,
+                                  6
                                 ]
                               }
                             ]
                           },
                           {
-                            "op": "bytes_slice",
+                            "op": "ite",
                             "args": [
                               {
-                                "var": "src_mac"
+                                "op": "not",
+                                "args": [
+                                  {
+                                    "op": "le",
+                                    "args": [
+                                      {
+                                        "var": "vlan_tci"
+                                      },
+                                      0
+                                    ]
+                                  }
+                                ]
                               },
-                              0,
-                              6
+                              {
+                                "op": "bytes_concat",
+                                "args": [
+                                  {
+                                    "bytes": [
+                                      129,
+                                      0
+                                    ]
+                                  },
+                                  {
+                                    "op": "bytes_pack16be_mod",
+                                    "args": [
+                                      {
+                                        "var": "vlan_tci"
+                                      }
+                                    ]
+                                  }
+                                ]
+                              },
+                              {
+                                "bytes": []
+                              }
                             ]
                           }
                         ]
@@ -5923,6 +6696,12 @@
             "var": "retries",
             "value": 0
           }
+        },
+        {
+          "set": {
+            "var": "vlan_tci",
+            "value": 0
+          }
         }
       ],
       "requirements": [
@@ -5983,23 +6762,69 @@
                         "op": "bytes_concat",
                         "args": [
                           {
-                            "op": "bytes_slice",
+                            "op": "bytes_concat",
                             "args": [
                               {
-                                "var": "mac"
+                                "op": "bytes_slice",
+                                "args": [
+                                  {
+                                    "var": "mac"
+                                  },
+                                  0,
+                                  6
+                                ]
                               },
-                              0,
-                              6
+                              {
+                                "op": "bytes_slice",
+                                "args": [
+                                  {
+                                    "var": "src_mac"
+                                  },
+                                  0,
+                                  6
+                                ]
+                              }
                             ]
                           },
                           {
-                            "op": "bytes_slice",
+                            "op": "ite",
                             "args": [
                               {
-                                "var": "src_mac"
+                                "op": "not",
+                                "args": [
+                                  {
+                                    "op": "le",
+                                    "args": [
+                                      {
+                                        "var": "vlan_tci"
+                                      },
+                                      0
+                                    ]
+                                  }
+                                ]
                               },
-                              0,
-                              6
+                              {
+                                "op": "bytes_concat",
+                                "args": [
+                                  {
+                                    "bytes": [
+                                      129,
+                                      0
+                                    ]
+                                  },
+                                  {
+                                    "op": "bytes_pack16be_mod",
+                                    "args": [
+                                      {
+                                        "var": "vlan_tci"
+                                      }
+                                    ]
+                                  }
+                                ]
+                              },
+                              {
+                                "bytes": []
+                              }
                             ]
                           }
                         ]
@@ -6752,6 +7577,12 @@
             "var": "retries",
             "value": 0
           }
+        },
+        {
+          "set": {
+            "var": "vlan_tci",
+            "value": 0
+          }
         }
       ],
       "requirements": [
@@ -6869,17 +7700,55 @@
                             "op": "and",
                             "args": [
                               {
-                                "op": "le",
+                                "op": "and",
                                 "args": [
                                   {
-                                    "op": "bytes_len",
+                                    "op": "and",
                                     "args": [
                                       {
-                                        "var": "ip"
+                                        "op": "le",
+                                        "args": [
+                                          {
+                                            "op": "bytes_len",
+                                            "args": [
+                                              {
+                                                "var": "ip"
+                                              }
+                                            ]
+                                          },
+                                          16
+                                        ]
+                                      },
+                                      {
+                                        "op": "le",
+                                        "args": [
+                                          {
+                                            "op": "bytes_len",
+                                            "args": [
+                                              {
+                                                "var": "mac"
+                                              }
+                                            ]
+                                          },
+                                          6
+                                        ]
                                       }
                                     ]
                                   },
-                                  16
+                                  {
+                                    "op": "le",
+                                    "args": [
+                                      {
+                                        "op": "bytes_len",
+                                        "args": [
+                                          {
+                                            "var": "src_ip"
+                                          }
+                                        ]
+                                      },
+                                      16
+                                    ]
+                                  }
                                 ]
                               },
                               {
@@ -6889,7 +7758,7 @@
                                     "op": "bytes_len",
                                     "args": [
                                       {
-                                        "var": "mac"
+                                        "var": "src_mac"
                                       }
                                     ]
                                   },
@@ -6905,27 +7774,22 @@
                                 "op": "bytes_len",
                                 "args": [
                                   {
-                                    "var": "src_ip"
+                                    "var": "pending_pkt"
                                   }
                                 ]
                               },
-                              16
+                              1500
                             ]
                           }
                         ]
                       },
                       {
-                        "op": "le",
+                        "op": "ge",
                         "args": [
                           {
-                            "op": "bytes_len",
-                            "args": [
-                              {
-                                "var": "src_mac"
-                              }
-                            ]
+                            "var": "retries"
                           },
-                          6
+                          0
                         ]
                       }
                     ]
@@ -6934,14 +7798,9 @@
                     "op": "le",
                     "args": [
                       {
-                        "op": "bytes_len",
-                        "args": [
-                          {
-                            "var": "pending_pkt"
-                          }
-                        ]
+                        "var": "retries"
                       },
-                      1500
+                      3
                     ]
                   }
                 ]
@@ -6950,7 +7809,7 @@
                 "op": "ge",
                 "args": [
                   {
-                    "var": "retries"
+                    "var": "vlan_tci"
                   },
                   0
                 ]
@@ -6961,15 +7820,16 @@
             "op": "le",
             "args": [
               {
-                "var": "retries"
+                "var": "vlan_tci"
               },
-              3
+              65535
             ]
           }
         ]
       },
       "requirements": [
-        "L2.NDP"
+        "L2.NDP",
+        "L2.VLAN"
       ]
     }
   ]

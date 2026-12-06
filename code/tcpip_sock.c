@@ -70,7 +70,7 @@ int tcpip_sock_init(tcpip_sock_ctx_t *ctx, fsa_host_stack_t *st) {
     return 0;
 }
 
-int tcpip_socket_af(tcpip_sock_ctx_t *ctx, int family, int type) {
+int tcpip_socket_proto(tcpip_sock_ctx_t *ctx, int family, int type, int protocol) {
     int slot;
     int fd;
     if (!ctx || !ctx->st) return -1;
@@ -79,18 +79,29 @@ int tcpip_socket_af(tcpip_sock_ctx_t *ctx, int family, int type) {
         slot = fsa_host_tcp_open(ctx->st);
     } else if (type == TCPIP_SOCK_DGRAM) {
         slot = fsa_host_udp_open(ctx->st);
+    } else if (type == TCPIP_SOCK_RAW) {
+        if (protocol < 0 || protocol > 255) return -1;
+        slot = fsa_host_raw_open(ctx->st, 0, family == TCPIP_AF_INET6 ? 1U : 0U, (uint8_t)protocol);
     } else {
         return -1;
     }
     if (slot < 0) return -1;
     fd = alloc_fd(ctx, type, slot);
-    if (fd < 0) return -1;
+    if (fd < 0) {
+        if (type == TCPIP_SOCK_RAW) (void)fsa_host_raw_close(ctx->st, 0, slot);
+        return -1;
+    }
     ctx->fds[fd].family = family;
+    ctx->fds[fd].protocol = protocol;
     ctx->fds[fd].v6only = 0;
     ctx->fds[fd].keepidle_ms = 7200000;
     ctx->fds[fd].keepintvl_ms = 75000;
     ctx->fds[fd].keepcnt = 9;
     return fd;
+}
+
+int tcpip_socket_af(tcpip_sock_ctx_t *ctx, int family, int type) {
+    return tcpip_socket_proto(ctx, family, type, 0);
 }
 
 int tcpip_socket(tcpip_sock_ctx_t *ctx, int type) {
@@ -350,7 +361,12 @@ int tcpip_sendto(tcpip_sock_ctx_t *ctx, int fd, const void *buf, size_t len,
     uint8_t dummy[4];
     const tcpip_sockaddr_t *target;
     int rc;
-    if (!e || e->type != TCPIP_SOCK_DGRAM || (!buf && len > 0U) || len > 65535U) return -1;
+    if (!e || (!buf && len > 0U) || len > 65535U) return -1;
+    if (e->type == TCPIP_SOCK_RAW) {
+        if (e->family != TCPIP_AF_INET || !dst || len > 1500U) return -1;
+        return fsa_host_raw_sendto4(ctx->st, now_ms, e->slot, dst->ip, (const uint8_t *)buf, (uint16_t)len);
+    }
+    if (e->type != TCPIP_SOCK_DGRAM) return -1;
     target = dst ? dst : (e->has_peer ? &e->peer : NULL);
     if (!target) return -1;
     if (is_zero_ip(e->local.ip)) {
@@ -372,7 +388,23 @@ int tcpip_recvfrom(tcpip_sock_ctx_t *ctx, int fd, void *buf, size_t cap,
     tcpip_sock_entry_t *e = get_entry(ctx, fd);
     fsa_host_udp_dgram_t dg;
     int n;
-    if (!e || e->type != TCPIP_SOCK_DGRAM || !buf || cap == 0U) return -1;
+    if (!e || !buf || cap == 0U) return -1;
+    if (e->type == TCPIP_SOCK_RAW) {
+        uint8_t src_ip[16];
+        uint8_t src_len = 0U;
+        uint8_t proto = 0U;
+        uint16_t c16 = (cap > 65535U) ? 65535U : (uint16_t)cap;
+        if (e->family != TCPIP_AF_INET) return -1;
+        n = fsa_host_raw_recv_wait(ctx->st, e->slot, src_ip, &src_len, &proto, (uint8_t *)buf, c16, timeout_ms);
+        if (n < 0) return -1;
+        if (src_out) {
+            if (src_len >= 4U) memcpy(src_out->ip, src_ip, 4U);
+            else memset(src_out->ip, 0, 4U);
+            src_out->port = (uint16_t)proto;
+        }
+        return n;
+    }
+    if (e->type != TCPIP_SOCK_DGRAM) return -1;
     n = fsa_host_udp_recv(ctx->st, e->slot, &dg, timeout_ms);
     if (n < 0) return -1;
     size_t copy_n = (size_t)n < cap ? (size_t)n : cap;
@@ -390,7 +422,14 @@ int tcpip_sendto6(tcpip_sock_ctx_t *ctx, int fd, const void *buf, size_t len,
     uint8_t src_ip[16];
     const tcpip_sockaddr6_t *target;
     int rc;
-    if (!e || e->type != TCPIP_SOCK_DGRAM || e->family != TCPIP_AF_INET6 || (!buf && len > 0U) || len > 65535U) {
+    if (!e || e->family != TCPIP_AF_INET6 || (!buf && len > 0U) || len > 65535U) {
+        return -1;
+    }
+    if (e->type == TCPIP_SOCK_RAW) {
+        if (!dst || len > 1500U) return -1;
+        return fsa_host_raw_sendto6(ctx->st, now_ms, e->slot, dst->ip, (const uint8_t *)buf, (uint16_t)len);
+    }
+    if (e->type != TCPIP_SOCK_DGRAM) {
         return -1;
     }
     target = dst ? dst : (e->has_peer ? &e->peer6 : NULL);
@@ -426,7 +465,23 @@ int tcpip_recvfrom6(tcpip_sock_ctx_t *ctx, int fd, void *buf, size_t cap,
     tcpip_sock_entry_t *e = get_entry(ctx, fd);
     fsa_host_udp_dgram_t dg;
     int n;
-    if (!e || e->type != TCPIP_SOCK_DGRAM || e->family != TCPIP_AF_INET6 || !buf || cap == 0U) return -1;
+    if (!e || e->family != TCPIP_AF_INET6 || !buf || cap == 0U) return -1;
+    if (e->type == TCPIP_SOCK_RAW) {
+        uint8_t src_ip[16];
+        uint8_t src_len = 0U;
+        uint8_t proto = 0U;
+        uint16_t c16 = (cap > 65535U) ? 65535U : (uint16_t)cap;
+        n = fsa_host_raw_recv_wait(ctx->st, e->slot, src_ip, &src_len, &proto, (uint8_t *)buf, c16, timeout_ms);
+        if (n < 0) return -1;
+        if (src_out) {
+            if (src_len == 4U) encode_v4mapped_ip6(src_ip, src_out->ip);
+            else if (src_len >= 16U) memcpy(src_out->ip, src_ip, 16U);
+            else memset(src_out->ip, 0, 16U);
+            src_out->port = (uint16_t)proto;
+        }
+        return n;
+    }
+    if (e->type != TCPIP_SOCK_DGRAM) return -1;
     n = fsa_host_udp_recv(ctx->st, e->slot, &dg, timeout_ms);
     if (n < 0) return -1;
     size_t copy_n = (size_t)n < cap ? (size_t)n : cap;
@@ -448,6 +503,8 @@ int tcpip_close(tcpip_sock_ctx_t *ctx, int fd, int64_t now_ms) {
     if (!e) return -1;
     if (e->type == TCPIP_SOCK_DGRAM) {
         rc = fsa_host_udp_close(ctx->st, now_ms, e->slot);
+    } else if (e->type == TCPIP_SOCK_RAW) {
+        rc = fsa_host_raw_close(ctx->st, now_ms, e->slot);
     } else {
         rc = fsa_host_tcp_close(ctx->st, now_ms, e->slot);
     }

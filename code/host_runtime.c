@@ -71,6 +71,16 @@ struct fsa_host_stack {
 #if TCPIP_STACK_ENABLE_DHCPV6_CLIENT
     fsa_host_dhcp6_info_t dhcp6;
 #endif
+#if TCPIP_STACK_ENABLE_AUTOIP_CLIENT
+    fsa_host_autoip_info_t autoip;
+#endif
+#if TCPIP_STACK_ENABLE_SNTP_CLIENT
+    fsa_host_sntp_info_t sntp;
+#endif
+    uint16_t vlan_tci;
+    fsa_host_raw_slot_t raw_slots[FSA_HOST_RAW_CAP];
+    uint16_t raw4_open_cnt;
+    uint16_t raw6_open_cnt;
     fsa_host_stats_t stats;
 
     int actor_running;
@@ -414,6 +424,78 @@ static void on_stack_output(void *raw_ctx, int out_id, uint16_t src_slot,
             copy_ipn(st->dhcp6.dns_ip, 16U, &fields[1]);
             host_notify_app(st);
 #endif
+            break;
+        }
+        case TCPIP_STACK_OUT_AUTOIP_BOUND: {
+#if TCPIP_STACK_ENABLE_AUTOIP_CLIENT
+            if (nfields < 4) break;
+            st->autoip.bound = 1;
+            st->autoip.stopped = 0;
+            copy_ip4(st->autoip.ip, &fields[0]);
+            copy_ip4(st->autoip.mask, &fields[1]);
+            copy_ip4(st->autoip.gw, &fields[2]);
+            copy_ip4(st->autoip.dns_ip, &fields[3]);
+            host_notify_app(st);
+#endif
+            break;
+        }
+        case TCPIP_STACK_OUT_AUTOIP_STOPPED: {
+#if TCPIP_STACK_ENABLE_AUTOIP_CLIENT
+            st->autoip.bound = 0;
+            st->autoip.stopped = 1;
+            host_notify_app(st);
+#endif
+            break;
+        }
+        case TCPIP_STACK_OUT_SNTP_SYNCED: {
+#if TCPIP_STACK_ENABLE_SNTP_CLIENT
+            if (nfields < 3) break;
+            st->sntp.synced = 1;
+            st->sntp.failed = 0;
+            st->sntp.unix_sec = (uint64_t)fields[0].i64;
+            st->sntp.ntp_frac = (uint32_t)fields[1].i64;
+            st->sntp.stratum = (uint8_t)fields[2].i64;
+            host_notify_app(st);
+#endif
+            break;
+        }
+        case TCPIP_STACK_OUT_SNTP_FAILED: {
+#if TCPIP_STACK_ENABLE_SNTP_CLIENT
+            st->sntp.synced = 0;
+            st->sntp.failed = 1;
+            host_notify_app(st);
+#endif
+            break;
+        }
+        case TCPIP_STACK_OUT_RAW4_RX:
+        case TCPIP_STACK_OUT_RAW6_RX: {
+            uint8_t is_v6 = (out_id == TCPIP_STACK_OUT_RAW6_RX) ? 1U : 0U;
+            uint8_t ip_len = is_v6 ? 16U : 4U;
+            uint8_t pkt_proto;
+            uint16_t pay_len;
+            uint16_t i;
+            if (nfields < 4) break;
+            pkt_proto = (uint8_t)(fields[2].i64 & 0xFF);
+            pay_len = fields[3].bytes.len;
+            if (pay_len > FSA_HOST_MAX_FRAME_LEN) pay_len = FSA_HOST_MAX_FRAME_LEN;
+            for (i = 0U; i < (uint16_t)FSA_HOST_RAW_CAP; i++) {
+                fsa_host_raw_slot_t *rs = &st->raw_slots[i];
+                uint16_t tail;
+                if (!rs->used || rs->is_ipv6 != is_v6) continue;
+                if (rs->proto != 0U && rs->proto != pkt_proto) continue;
+                if (rs->count >= FSA_HOST_RAW_QUEUE_CAP) continue;
+                tail = (uint16_t)((rs->head + rs->count) % FSA_HOST_RAW_QUEUE_CAP);
+                copy_ipn(rs->q[tail].src_ip, ip_len, &fields[0]);
+                if (ip_len < 16U) memset(rs->q[tail].src_ip + ip_len, 0, 16U - ip_len);
+                rs->q[tail].src_ip_len = ip_len;
+                rs->q[tail].proto = pkt_proto;
+                rs->q[tail].len = pay_len;
+                if (pay_len > 0U && fields[3].bytes.ptr) {
+                    memcpy(rs->q[tail].data, fields[3].bytes.ptr, pay_len);
+                }
+                rs->count++;
+            }
+            host_notify_app(st);
             break;
         }
         default:
@@ -1724,6 +1806,304 @@ int fsa_host_dns_poll(fsa_host_stack_t *st, int slot, fsa_host_dns_slot_t *out) 
     if (out) memset(out, 0, sizeof(*out));
     return -1;
 #endif
+}
+
+int fsa_host_set_vlan(fsa_host_stack_t *st, int64_t now_ms, uint16_t vlan_id, uint8_t pcp) {
+    int rc;
+    if (!st || vlan_id > 4094U || pcp > 7U) return -1;
+    host_lock(st);
+    now_ms = resolve_now_ms(st, now_ms);
+    rc = tcpip_stack_eth_set_vlan(&st->sys, now_ms, (int64_t)vlan_id, (int64_t)pcp);
+#if TCPIP_STACK_ENABLE_IPV6_ICMPV6
+    if (rc == FSA_OK) {
+        rc = tcpip_stack_ip6_set_vlan(&st->sys, now_ms, (int64_t)vlan_id, (int64_t)pcp);
+    }
+#endif
+    if (rc == FSA_OK) {
+        st->vlan_tci = (vlan_id > 0U)
+            ? (uint16_t)((((uint16_t)(pcp & 7U)) << 13U) | (vlan_id & 0x0FFFU))
+            : 0U;
+    }
+    host_unlock(st);
+    return rc == FSA_OK ? 0 : -1;
+}
+
+int fsa_host_autoip_start(fsa_host_stack_t *st, int64_t now_ms, const uint8_t mac[6], uint32_t seed) {
+#if TCPIP_STACK_ENABLE_AUTOIP_CLIENT
+    int rc;
+    if (!st || !mac) return -1;
+    host_lock(st);
+    now_ms = resolve_now_ms(st, now_ms);
+    memset(&st->autoip, 0, sizeof(st->autoip));
+    rc = tcpip_stack_autoip_start(&st->sys, now_ms, mac, 6U, (int64_t)seed, (int64_t)st->vlan_tci);
+    flush_tx_locked(st, now_ms);
+    host_unlock(st);
+    return rc == FSA_OK ? 0 : -1;
+#else
+    (void)st; (void)now_ms; (void)mac; (void)seed;
+    return -1;
+#endif
+}
+
+int fsa_host_autoip_stop(fsa_host_stack_t *st, int64_t now_ms) {
+#if TCPIP_STACK_ENABLE_AUTOIP_CLIENT
+    int rc;
+    if (!st) return -1;
+    host_lock(st);
+    now_ms = resolve_now_ms(st, now_ms);
+    rc = tcpip_stack_autoip_stop(&st->sys, now_ms);
+    flush_tx_locked(st, now_ms);
+    host_unlock(st);
+    return rc == FSA_OK ? 0 : -1;
+#else
+    (void)st; (void)now_ms;
+    return -1;
+#endif
+}
+
+int fsa_host_autoip_poll(fsa_host_stack_t *st, fsa_host_autoip_info_t *out) {
+#if TCPIP_STACK_ENABLE_AUTOIP_CLIENT
+    int bound;
+    if (!st) return 0;
+    host_lock(st);
+    bound = st->autoip.bound;
+    if (out) *out = st->autoip;
+    host_unlock(st);
+    return bound;
+#else
+    (void)st;
+    if (out) memset(out, 0, sizeof(*out));
+    return 0;
+#endif
+}
+
+int fsa_host_sntp_query(fsa_host_stack_t *st, int64_t now_ms,
+                        const uint8_t src_ip[4], const uint8_t srv_ip[4], uint32_t orig_sec) {
+#if TCPIP_STACK_ENABLE_SNTP_CLIENT
+    int rc;
+    if (!st || !src_ip || !srv_ip) return -1;
+    host_lock(st);
+    now_ms = resolve_now_ms(st, now_ms);
+    memset(&st->sntp, 0, sizeof(st->sntp));
+    rc = tcpip_stack_sntp_query(&st->sys, now_ms, src_ip, 4U, srv_ip, 4U, (int64_t)orig_sec);
+    flush_tx_locked(st, now_ms);
+    host_unlock(st);
+    return rc == FSA_OK ? 0 : -1;
+#else
+    (void)st; (void)now_ms; (void)src_ip; (void)srv_ip; (void)orig_sec;
+    return -1;
+#endif
+}
+
+int fsa_host_sntp_query6(fsa_host_stack_t *st, int64_t now_ms,
+                         const uint8_t src_ip[16], const uint8_t srv_ip[16], uint32_t orig_sec) {
+#if TCPIP_STACK_ENABLE_SNTP_CLIENT && TCPIP_STACK_ENABLE_IPV6_ICMPV6
+    int rc;
+    if (!st || !src_ip || !srv_ip) return -1;
+    host_lock(st);
+    now_ms = resolve_now_ms(st, now_ms);
+    memset(&st->sntp, 0, sizeof(st->sntp));
+    rc = tcpip_stack_sntp_query(&st->sys, now_ms, src_ip, 16U, srv_ip, 16U, (int64_t)orig_sec);
+    flush_tx_locked(st, now_ms);
+    host_unlock(st);
+    return rc == FSA_OK ? 0 : -1;
+#else
+    (void)st; (void)now_ms; (void)src_ip; (void)srv_ip; (void)orig_sec;
+    return -1;
+#endif
+}
+
+int fsa_host_sntp_poll(fsa_host_stack_t *st, fsa_host_sntp_info_t *out) {
+#if TCPIP_STACK_ENABLE_SNTP_CLIENT
+    int status;
+    if (!st) return 0;
+    host_lock(st);
+    status = st->sntp.synced ? 1 : (st->sntp.failed ? -1 : 0);
+    if (out) *out = st->sntp;
+    host_unlock(st);
+    return status;
+#else
+    (void)st;
+    if (out) memset(out, 0, sizeof(*out));
+    return 0;
+#endif
+}
+
+int fsa_host_raw_open(fsa_host_stack_t *st, int64_t now_ms, uint8_t is_ipv6, uint8_t proto) {
+    uint16_t i;
+    int handle = -1;
+    if (!st) return -1;
+#if !TCPIP_STACK_ENABLE_IPV6_ICMPV6
+    if (is_ipv6) return -1;
+#endif
+    host_lock(st);
+    now_ms = resolve_now_ms(st, now_ms);
+    for (i = 0U; i < (uint16_t)FSA_HOST_RAW_CAP; i++) {
+        if (!st->raw_slots[i].used) {
+            memset(&st->raw_slots[i], 0, sizeof(st->raw_slots[i]));
+            st->raw_slots[i].used = 1;
+            st->raw_slots[i].is_ipv6 = is_ipv6 ? 1U : 0U;
+            st->raw_slots[i].proto = proto;
+            if (is_ipv6) {
+#if TCPIP_STACK_ENABLE_IPV6_ICMPV6
+                if (st->raw6_open_cnt == 0U) {
+                    (void)tcpip_stack_ip6_set_raw(&st->sys, now_ms, 1);
+                }
+                st->raw6_open_cnt++;
+#endif
+            } else {
+                if (st->raw4_open_cnt == 0U) {
+                    (void)tcpip_stack_eth_set_raw(&st->sys, now_ms, 1);
+                }
+                st->raw4_open_cnt++;
+            }
+            handle = (int)i;
+            break;
+        }
+    }
+    host_unlock(st);
+    return handle;
+}
+
+int fsa_host_raw_close(fsa_host_stack_t *st, int64_t now_ms, int handle) {
+    if (!st || handle < 0 || handle >= (int)FSA_HOST_RAW_CAP) return -1;
+    host_lock(st);
+    if (!st->raw_slots[handle].used) {
+        host_unlock(st);
+        return -1;
+    }
+    now_ms = resolve_now_ms(st, now_ms);
+    if (st->raw_slots[handle].is_ipv6) {
+#if TCPIP_STACK_ENABLE_IPV6_ICMPV6
+        if (st->raw6_open_cnt > 0U) {
+            st->raw6_open_cnt--;
+            if (st->raw6_open_cnt == 0U) {
+                (void)tcpip_stack_ip6_set_raw(&st->sys, now_ms, 0);
+            }
+        }
+#endif
+    } else {
+        if (st->raw4_open_cnt > 0U) {
+            st->raw4_open_cnt--;
+            if (st->raw4_open_cnt == 0U) {
+                (void)tcpip_stack_eth_set_raw(&st->sys, now_ms, 0);
+            }
+        }
+    }
+    memset(&st->raw_slots[handle], 0, sizeof(st->raw_slots[handle]));
+    host_unlock(st);
+    return 0;
+}
+
+int fsa_host_raw_sendto4(fsa_host_stack_t *st, int64_t now_ms, int handle,
+                         const uint8_t dst_ip[4], const uint8_t *payload, uint16_t len) {
+    uint8_t src_ip[4];
+    int rc;
+    uint8_t proto;
+    if (!st || handle < 0 || handle >= (int)FSA_HOST_RAW_CAP || !dst_ip || (!payload && len > 0U)) {
+        return -1;
+    }
+    host_lock(st);
+    if (!st->raw_slots[handle].used || st->raw_slots[handle].is_ipv6) {
+        host_unlock(st);
+        return -1;
+    }
+    proto = st->raw_slots[handle].proto ? st->raw_slots[handle].proto : 255U;
+    memset(src_ip, 0, sizeof(src_ip));
+    (void)tcpip_stack_get_eth_ipv4_icmp_var_bytes(&st->sys, 0, FSA_ETH_IP_BVAR_LOCAL_IP, src_ip, 4);
+    now_ms = resolve_now_ms(st, now_ms);
+    rc = tcpip_stack_tx_ip(&st->sys, now_ms, src_ip, 4U, dst_ip, 4U, (int64_t)proto, payload, len);
+    flush_tx_locked(st, now_ms);
+    host_unlock(st);
+    return rc == FSA_OK ? (int)len : -1;
+}
+
+int fsa_host_raw_sendto6(fsa_host_stack_t *st, int64_t now_ms, int handle,
+                         const uint8_t dst_ip[16], const uint8_t *payload, uint16_t len) {
+#if TCPIP_STACK_ENABLE_IPV6_ICMPV6
+    uint8_t ll[16], gua[16], src_ip[16];
+    uint8_t gua_zero = 1U;
+    int dst_ll;
+    int rc;
+    uint8_t proto;
+    size_t i;
+    if (!st || handle < 0 || handle >= (int)FSA_HOST_RAW_CAP || !dst_ip || (!payload && len > 0U)) {
+        return -1;
+    }
+    host_lock(st);
+    if (!st->raw_slots[handle].used || !st->raw_slots[handle].is_ipv6) {
+        host_unlock(st);
+        return -1;
+    }
+    proto = st->raw_slots[handle].proto ? st->raw_slots[handle].proto : 255U;
+    memset(ll, 0, sizeof(ll));
+    memset(gua, 0, sizeof(gua));
+    (void)tcpip_stack_get_ipv6_icmpv6_var_bytes(&st->sys, 0, FSA_IP6_BVAR_LL_IP, ll, 16);
+    (void)tcpip_stack_get_ipv6_icmpv6_var_bytes(&st->sys, 0, FSA_IP6_BVAR_GUA_IP, gua, 16);
+    for (i = 0U; i < 16U; i++) {
+        if (gua[i] != 0U) {
+            gua_zero = 0U;
+            break;
+        }
+    }
+    dst_ll = (dst_ip[0] == 0xFEU && (dst_ip[1] & 0xC0U) == 0x80U);
+    memcpy(src_ip, (dst_ll || gua_zero) ? ll : gua, 16U);
+    now_ms = resolve_now_ms(st, now_ms);
+    rc = tcpip_stack_tx_ip6(&st->sys, now_ms, src_ip, 16U, dst_ip, 16U, (int64_t)proto, payload, len);
+    flush_tx_locked(st, now_ms);
+    host_unlock(st);
+    return rc == FSA_OK ? (int)len : -1;
+#else
+    (void)st; (void)now_ms; (void)handle; (void)dst_ip; (void)payload; (void)len;
+    return -1;
+#endif
+}
+
+int fsa_host_raw_recv_wait(fsa_host_stack_t *st, int handle,
+                           uint8_t *src_ip_out, uint8_t *src_ip_len_out, uint8_t *proto_out,
+                           uint8_t *buf, uint16_t cap, uint32_t timeout_ms) {
+    fsa_host_raw_slot_t *rs;
+    uint16_t copy_n;
+    if (!st || handle < 0 || handle >= (int)FSA_HOST_RAW_CAP || !buf || cap == 0U) return -1;
+    host_lock(st);
+    rs = &st->raw_slots[handle];
+    if (!rs->used) {
+        host_unlock(st);
+        return -1;
+    }
+#if !FSA_HOST_NO_SYS && !defined(FSA_HOST_FREERTOS)
+    if (rs->count == 0U && timeout_ms > 0U && st->actor_running) {
+        struct timespec dl;
+        make_deadline(&dl, timeout_ms);
+        while (rs->used && rs->count == 0U) {
+            if (pthread_cond_timedwait(&st->app_cv, &st->lock, &dl) == ETIMEDOUT) break;
+        }
+    }
+#else
+    (void)timeout_ms;
+#endif
+    if (!rs->used || rs->count == 0U) {
+        host_unlock(st);
+        return -1;
+    }
+    {
+        fsa_host_raw_pkt_t *p = &rs->q[rs->head];
+        copy_n = p->len < cap ? p->len : cap;
+        if (copy_n > 0U) memcpy(buf, p->data, copy_n);
+        if (src_ip_out) memcpy(src_ip_out, p->src_ip, p->src_ip_len);
+        if (src_ip_len_out) *src_ip_len_out = p->src_ip_len;
+        if (proto_out) *proto_out = p->proto;
+        rs->head = (uint16_t)((rs->head + 1U) % FSA_HOST_RAW_QUEUE_CAP);
+        rs->count--;
+    }
+    host_unlock(st);
+    return (int)copy_n;
+}
+
+int fsa_host_raw_recv(fsa_host_stack_t *st, int handle,
+                      uint8_t *src_ip_out, uint8_t *src_ip_len_out, uint8_t *proto_out,
+                      uint8_t *buf, uint16_t cap) {
+    return fsa_host_raw_recv_wait(st, handle, src_ip_out, src_ip_len_out, proto_out, buf, cap, 0U);
 }
 
 /* ---- Deterministic Virtual Ethernet Wire ---- */

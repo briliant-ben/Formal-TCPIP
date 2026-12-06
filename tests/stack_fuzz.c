@@ -52,6 +52,7 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
     static const uint8_t ll_ip6[16] = {0xFE, 0x80, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2};
     static const uint8_t mcast_ip4[4] = {239, 1, 2, 3};
     static const uint8_t mcast_ip6[16] = {0xFF, 0x05, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x42};
+    static const uint8_t sntp_srv4[4] = {10, 77, 0, 1};
     uint8_t mode = data[0];
     if ((mode & 0x01U) != 0U) {
         (void)tcpip_stack_dhcp_start(sys, now_ms, mac, 6U, 0x12345678);
@@ -74,6 +75,17 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
     }
     if ((mode & 0x40U) != 0U) {
         (void)tcpip_stack_mcast6_join(sys, now_ms, 0, 0, ll_ip6, 16U, mcast_ip6, 16U);
+    }
+    if ((mode & 0x80U) != 0U) {
+        if ((mode & 0x08U) != 0U) {
+            (void)tcpip_stack_eth_set_vlan(sys, now_ms, 100, 3);
+            (void)tcpip_stack_ip6_set_vlan(sys, now_ms, 100, 3);
+            (void)tcpip_stack_eth_set_raw(sys, now_ms, 1);
+            (void)tcpip_stack_ip6_set_raw(sys, now_ms, 1);
+        } else {
+            (void)tcpip_stack_autoip_start(sys, now_ms, mac, 6U, 0x050A, 0);
+            (void)tcpip_stack_sntp_query(sys, now_ms, local_ip, 4U, sntp_srv4, 4U, 3800000123LL);
+        }
     }
 
     size_t pos = 1U;
@@ -157,7 +169,7 @@ static void finalize_ipv4(uint8_t *ip, size_t total_len, uint8_t proto, uint16_t
     ip[11] = (uint8_t)(csum & 0xFFU);
 }
 
-#define FSA_FUZZ_NUM_SEEDS 17
+#define FSA_FUZZ_NUM_SEEDS 21
 
 static uint16_t csum16_pseudo6(const uint8_t src[16], const uint8_t dst[16],
                                uint8_t next_hdr, const uint8_t *pay, size_t len) {
@@ -439,37 +451,91 @@ static size_t build_seed(int kind, uint8_t *out, uint8_t *mode_out) {
         icmp[2] = (uint8_t)(ic >> 8); icmp[3] = (uint8_t)(ic & 0xFFU);
         finalize_ipv4(ip, 56U, 1U, 0U);
         return 70U;
+    } else if (kind == 16) {
+        /* kind == 16: DNS CNAME + A Response (UDP 53->5353, txid 0x4242) */
+        if (mode_out) *mode_out = 0x02U;
+        write_eth_hdr(out, 0x0800U);
+        uint8_t *ip = out + 14;
+        uint8_t *udp = ip + 20;
+        uint8_t *dns = udp + 8;
+        dns[0] = 0x42U; dns[1] = 0x42U; dns[2] = 0x81U; dns[3] = 0x80U;
+        dns[5] = 1U; dns[7] = 2U; /* QD=1, AN=2 */
+        static const uint8_t qn[13] = {7,'e','x','a','m','p','l','e',3,'o','r','g',0};
+        size_t pos = 12U;
+        memcpy(dns + pos, qn, 13U); pos += 13U;
+        dns[pos++] = 0U; dns[pos++] = 1U; dns[pos++] = 0U; dns[pos++] = 1U;
+        /* RR#1 CNAME */
+        dns[pos++] = 0xC0U; dns[pos++] = 12U;
+        dns[pos++] = 0U; dns[pos++] = 5U; dns[pos++] = 0U; dns[pos++] = 1U;
+        dns[pos++] = 0U; dns[pos++] = 0U; dns[pos++] = 0U; dns[pos++] = 60U;
+        dns[pos++] = 0U; dns[pos++] = 2U; dns[pos++] = 0xC0U; dns[pos++] = 12U;
+        /* RR#2 A = 93.184.216.34 */
+        dns[pos++] = 0xC0U; dns[pos++] = 12U;
+        dns[pos++] = 0U; dns[pos++] = 1U; dns[pos++] = 0U; dns[pos++] = 1U;
+        dns[pos++] = 0U; dns[pos++] = 0U; dns[pos++] = 0U; dns[pos++] = 120U;
+        dns[pos++] = 0U; dns[pos++] = 4U;
+        dns[pos++] = 93U; dns[pos++] = 184U; dns[pos++] = 216U; dns[pos++] = 34U;
+        size_t ulen = 8U + pos;
+        udp[0] = 0U; udp[1] = 53U; udp[2] = 0x14U; udp[3] = 0xE9U;
+        udp[4] = (uint8_t)(ulen >> 8); udp[5] = (uint8_t)(ulen & 0xFFU);
+        finalize_ipv4(ip, 20U + ulen, 17U, 0U);
+        uint16_t uc = csum16_pseudo4(ip + 12, ip + 16, 17U, udp, ulen);
+        udp[6] = (uint8_t)(uc >> 8); udp[7] = (uint8_t)(uc & 0xFFU);
+        return 14U + 20U + ulen;
+    } else if (kind == 17) {
+        /* IEEE 802.1Q VLAN 100 PCP 3 tagged ICMPv4 Echo */
+        if (mode_out) *mode_out = 0x88U;
+        write_eth_hdr(out, 0x8100U);
+        out[14] = 0x60U; out[15] = 0x64U;
+        out[16] = 0x08U; out[17] = 0x00U;
+        uint8_t *ip = out + 18;
+        uint8_t *icmp = ip + 20;
+        icmp[0] = 8U; icmp[5] = 1U; icmp[7] = 1U;
+        memcpy(icmp + 8, "vlanping", 8U);
+        uint16_t ic = ip_checksum(icmp, 16U);
+        icmp[2] = (uint8_t)(ic >> 8); icmp[3] = (uint8_t)(ic & 0xFFU);
+        finalize_ipv4(ip, 36U, 1U, 0U);
+        return 18U + 36U;
+    } else if (kind == 18) {
+        /* AutoIP ARP probe conflict seed */
+        if (mode_out) *mode_out = 0x80U;
+        write_eth_hdr(out, 0x0806U);
+        uint8_t *a = out + 14;
+        a[0] = 0x00U; a[1] = 0x01U; a[2] = 0x08U; a[3] = 0x00U;
+        a[4] = 6U; a[5] = 4U; a[6] = 0x00U; a[7] = 0x01U;
+        a[8] = 0x02U; a[9] = 0x00U; a[10] = 0x00U; a[11] = 0x00U; a[12] = 0x77U; a[13] = 0x99U;
+        a[14] = 169U; a[15] = 254U; a[16] = 5U; a[17] = 10U;
+        a[24] = 169U; a[25] = 254U; a[26] = 5U; a[27] = 10U;
+        return 42U;
+    } else if (kind == 19) {
+        /* SNTPv4 UDP/123 -> 49123 server response */
+        if (mode_out) *mode_out = 0x80U;
+        write_eth_hdr(out, 0x0800U);
+        uint8_t *ip = out + 14;
+        uint8_t *udp = ip + 20;
+        uint8_t *ntp = udp + 8;
+        ntp[0] = 0x24U; ntp[1] = 2U;
+        /* echo originate sec 3800000123 (0xE27ED47B) */
+        ntp[24] = 0xE2U; ntp[25] = 0x7EU; ntp[26] = 0xD4U; ntp[27] = 0x7BU;
+        ntp[40] = 0xE9U; ntp[41] = 0x00U; ntp[42] = 0x00U; ntp[43] = 0x00U;
+        udp[0] = 0U; udp[1] = 123U; udp[2] = 0xBFU; udp[3] = 0xE3U;
+        udp[4] = 0U; udp[5] = 56U;
+        finalize_ipv4(ip, 76U, 17U, 0U);
+        uint16_t uc = csum16_pseudo4(ip + 12, ip + 16, 17U, udp, 56U);
+        udp[6] = (uint8_t)(uc >> 8); udp[7] = (uint8_t)(uc & 0xFFU);
+        return 14U + 76U;
     }
-    /* kind == 16: DNS CNAME + A Response (UDP 53->5353, txid 0x4242) */
-    if (mode_out) *mode_out = 0x02U;
-    write_eth_hdr(out, 0x0800U);
-    uint8_t *ip = out + 14;
-    uint8_t *udp = ip + 20;
-    uint8_t *dns = udp + 8;
-    dns[0] = 0x42U; dns[1] = 0x42U; dns[2] = 0x81U; dns[3] = 0x80U;
-    dns[5] = 1U; dns[7] = 2U; /* QD=1, AN=2 */
-    static const uint8_t qn[13] = {7,'e','x','a','m','p','l','e',3,'o','r','g',0};
-    size_t pos = 12U;
-    memcpy(dns + pos, qn, 13U); pos += 13U;
-    dns[pos++] = 0U; dns[pos++] = 1U; dns[pos++] = 0U; dns[pos++] = 1U;
-    /* RR#1 CNAME */
-    dns[pos++] = 0xC0U; dns[pos++] = 12U;
-    dns[pos++] = 0U; dns[pos++] = 5U; dns[pos++] = 0U; dns[pos++] = 1U;
-    dns[pos++] = 0U; dns[pos++] = 0U; dns[pos++] = 0U; dns[pos++] = 60U;
-    dns[pos++] = 0U; dns[pos++] = 2U; dns[pos++] = 0xC0U; dns[pos++] = 12U;
-    /* RR#2 A = 93.184.216.34 */
-    dns[pos++] = 0xC0U; dns[pos++] = 12U;
-    dns[pos++] = 0U; dns[pos++] = 1U; dns[pos++] = 0U; dns[pos++] = 1U;
-    dns[pos++] = 0U; dns[pos++] = 0U; dns[pos++] = 0U; dns[pos++] = 120U;
-    dns[pos++] = 0U; dns[pos++] = 4U;
-    dns[pos++] = 93U; dns[pos++] = 184U; dns[pos++] = 216U; dns[pos++] = 34U;
-    size_t ulen = 8U + pos;
-    udp[0] = 0U; udp[1] = 53U; udp[2] = 0x14U; udp[3] = 0xE9U;
-    udp[4] = (uint8_t)(ulen >> 8); udp[5] = (uint8_t)(ulen & 0xFFU);
-    finalize_ipv4(ip, 20U + ulen, 17U, 0U);
-    uint16_t uc = csum16_pseudo4(ip + 12, ip + 16, 17U, udp, ulen);
-    udp[6] = (uint8_t)(uc >> 8); udp[7] = (uint8_t)(uc & 0xFFU);
-    return 14U + 20U + ulen;
+    /* kind == 20: Raw custom protocol 253 over IPv6 */
+    if (mode_out) *mode_out = 0x88U;
+    write_eth_hdr(out, 0x8100U);
+    out[14] = 0x60U; out[15] = 0x64U;
+    out[16] = 0x86U; out[17] = 0xDDU;
+    uint8_t *ip6 = out + 18;
+    ip6[0] = 0x60U; ip6[5] = 8U; ip6[6] = 253U; ip6[7] = 64U;
+    ip6[8] = 0xFDU; ip6[9] = 0x77U; ip6[23] = 1U;
+    ip6[24] = 0xFDU; ip6[25] = 0x77U; ip6[39] = 2U;
+    memcpy(ip6 + 40, "RAW6SEED", 8U);
+    return 18U + 40U + 8U;
 }
 
 int main(int argc, char **argv) {

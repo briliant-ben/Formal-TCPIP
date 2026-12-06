@@ -279,6 +279,71 @@ int fsa_host_dns_query6(fsa_host_stack_t *st, int64_t now_ms,
                         const char *hostname, uint16_t txid, uint16_t qtype);
 int fsa_host_dns_poll(fsa_host_stack_t *st, int slot, fsa_host_dns_slot_t *out);
 
+#ifndef FSA_HOST_RAW_CAP
+#define FSA_HOST_RAW_CAP 4U
+#endif
+#ifndef FSA_HOST_RAW_QUEUE_CAP
+#define FSA_HOST_RAW_QUEUE_CAP 4U
+#endif
+
+typedef struct fsa_host_autoip_info {
+    int bound;
+    int stopped;
+    uint8_t ip[4];
+    uint8_t mask[4];
+    uint8_t gw[4];
+    uint8_t dns_ip[4];
+} fsa_host_autoip_info_t;
+
+typedef struct fsa_host_sntp_info {
+    int synced;
+    int failed;
+    uint64_t unix_sec;
+    uint32_t ntp_frac;
+    uint8_t stratum;
+} fsa_host_sntp_info_t;
+
+typedef struct fsa_host_raw_pkt {
+    uint8_t src_ip[16];
+    uint8_t src_ip_len;
+    uint8_t proto;
+    uint16_t len;
+    uint8_t data[FSA_HOST_MAX_FRAME_LEN];
+} fsa_host_raw_pkt_t;
+
+typedef struct fsa_host_raw_slot {
+    int used;
+    uint8_t is_ipv6;
+    uint8_t proto;
+    uint16_t head;
+    uint16_t count;
+    fsa_host_raw_pkt_t q[FSA_HOST_RAW_QUEUE_CAP];
+} fsa_host_raw_slot_t;
+
+/* VLAN 802.1Q configuration, AutoIP (RFC 3927), SNTPv4 (RFC 4330), and Raw IPv4/IPv6 sockets. */
+int fsa_host_set_vlan(fsa_host_stack_t *st, int64_t now_ms, uint16_t vlan_id, uint8_t pcp);
+int fsa_host_autoip_start(fsa_host_stack_t *st, int64_t now_ms, const uint8_t mac[6], uint32_t seed);
+int fsa_host_autoip_stop(fsa_host_stack_t *st, int64_t now_ms);
+int fsa_host_autoip_poll(fsa_host_stack_t *st, fsa_host_autoip_info_t *out);
+int fsa_host_sntp_query(fsa_host_stack_t *st, int64_t now_ms,
+                        const uint8_t src_ip[4], const uint8_t srv_ip[4], uint32_t orig_sec);
+int fsa_host_sntp_query6(fsa_host_stack_t *st, int64_t now_ms,
+                         const uint8_t src_ip[16], const uint8_t srv_ip[16], uint32_t orig_sec);
+int fsa_host_sntp_poll(fsa_host_stack_t *st, fsa_host_sntp_info_t *out);
+/* Raw sockets queue the IP L4 payload alongside source IP (4B or 16B) and IP protocol number. */
+int fsa_host_raw_open(fsa_host_stack_t *st, int64_t now_ms, uint8_t is_ipv6, uint8_t proto);
+int fsa_host_raw_close(fsa_host_stack_t *st, int64_t now_ms, int handle);
+int fsa_host_raw_sendto4(fsa_host_stack_t *st, int64_t now_ms, int handle,
+                         const uint8_t dst_ip[4], const uint8_t *payload, uint16_t len);
+int fsa_host_raw_sendto6(fsa_host_stack_t *st, int64_t now_ms, int handle,
+                         const uint8_t dst_ip[16], const uint8_t *payload, uint16_t len);
+int fsa_host_raw_recv_wait(fsa_host_stack_t *st, int handle,
+                           uint8_t *src_ip_out, uint8_t *src_ip_len_out, uint8_t *proto_out,
+                           uint8_t *buf, uint16_t cap, uint32_t timeout_ms);
+int fsa_host_raw_recv(fsa_host_stack_t *st, int handle,
+                      uint8_t *src_ip_out, uint8_t *src_ip_len_out, uint8_t *proto_out,
+                      uint8_t *buf, uint16_t cap);
+
 /* Deterministic two-endpoint virtual Ethernet wire with impairment + optional PCAP. */
 typedef struct fsa_host_veth_pkt {
     int valid;

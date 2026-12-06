@@ -9,8 +9,9 @@
 
 #define TCPIP_SOCK_STREAM 1
 #define TCPIP_SOCK_DGRAM  2
+#define TCPIP_SOCK_RAW    3
 #ifndef TCPIP_SOCK_MAX_FDS
-#define TCPIP_SOCK_MAX_FDS (TCPIP_STACK_CAP_TCP_CONNECTION + TCPIP_STACK_CAP_UDP_ENDPOINT)
+#define TCPIP_SOCK_MAX_FDS ((int)(TCPIP_STACK_CAP_TCP_CONNECTION + TCPIP_STACK_CAP_UDP_ENDPOINT + FSA_HOST_RAW_CAP))
 #endif
 
 #define TCPIP_AF_INET 4
@@ -46,6 +47,7 @@ typedef struct tcpip_sockaddr6 {
 typedef struct tcpip_sock_entry {
     int used;
     int type;
+    int protocol;
     int slot;
     int listening;
     int connected;
@@ -73,6 +75,7 @@ typedef struct tcpip_sock_ctx {
 int tcpip_sock_init(tcpip_sock_ctx_t *ctx, fsa_host_stack_t *st);
 int tcpip_socket(tcpip_sock_ctx_t *ctx, int type);
 int tcpip_socket_af(tcpip_sock_ctx_t *ctx, int family, int type);
+int tcpip_socket_proto(tcpip_sock_ctx_t *ctx, int family, int type, int protocol);
 int tcpip_bind(tcpip_sock_ctx_t *ctx, int fd, const tcpip_sockaddr_t *addr, int64_t now_ms);
 int tcpip_bind6(tcpip_sock_ctx_t *ctx, int fd, const tcpip_sockaddr6_t *addr, int64_t now_ms);
 int tcpip_listen(tcpip_sock_ctx_t *ctx, int fd, int backlog, int64_t now_ms);

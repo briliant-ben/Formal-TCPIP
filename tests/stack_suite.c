@@ -3879,6 +3879,603 @@ static int test_protocol_retry_and_expiry_paths(void) {
     return 0;
 }
 
+static size_t wrap_udp_ipv4_frame(uint8_t *out, const uint8_t smac[6], const uint8_t sip[4], uint16_t sp,
+                                  const uint8_t dmac[6], const uint8_t dip[4], uint16_t dp,
+                                  const uint8_t *pay, size_t plen) {
+    uint8_t *ip = out + 14;
+    uint8_t *udp = ip + 20;
+    uint16_t ulen = (uint16_t)(8U + plen);
+    uint16_t tot = (uint16_t)(20U + ulen);
+    uint32_t psum = 0U;
+    size_t i;
+    uint16_t ic, uc;
+    memcpy(out, dmac, 6U);
+    memcpy(out + 6, smac, 6U);
+    out[12] = 0x08U; out[13] = 0x00U;
+    memset(ip, 0, 20U);
+    ip[0] = 0x45U;
+    ip[2] = (uint8_t)(tot >> 8); ip[3] = (uint8_t)(tot & 0xFFU);
+    ip[4] = 0x12U; ip[5] = 0x34U;
+    ip[8] = 64U; ip[9] = 17U;
+    memcpy(ip + 12, sip, 4U);
+    memcpy(ip + 16, dip, 4U);
+    ic = inet_csum16(ip, 20U);
+    ip[10] = (uint8_t)(ic >> 8); ip[11] = (uint8_t)(ic & 0xFFU);
+    udp[0] = (uint8_t)(sp >> 8); udp[1] = (uint8_t)(sp & 0xFFU);
+    udp[2] = (uint8_t)(dp >> 8); udp[3] = (uint8_t)(dp & 0xFFU);
+    udp[4] = (uint8_t)(ulen >> 8); udp[5] = (uint8_t)(ulen & 0xFFU);
+    udp[6] = 0U; udp[7] = 0U;
+    memcpy(udp + 8, pay, plen);
+    for (i = 0U; i < 4U; i += 2U) {
+        psum += ((uint32_t)sip[i] << 8) | (uint32_t)sip[i + 1U];
+        psum += ((uint32_t)dip[i] << 8) | (uint32_t)dip[i + 1U];
+    }
+    psum += (uint32_t)17U + (uint32_t)ulen;
+    for (i = 0U; i + 1U < ulen; i += 2U) {
+        psum += ((uint32_t)udp[i] << 8) | (uint32_t)udp[i + 1U];
+    }
+    if ((ulen & 1U) != 0U) psum += (uint32_t)udp[ulen - 1U] << 8;
+    while ((psum >> 16) != 0U) psum = (psum & 0xFFFFU) + (psum >> 16);
+    uc = (uint16_t)(~psum & 0xFFFFU);
+    udp[6] = (uint8_t)(uc >> 8); udp[7] = (uint8_t)(uc & 0xFFU);
+    return 14U + (size_t)tot;
+}
+
+/* 33. Phase F2: RFC 3927 AutoIP lifecycle, ARP conflict backoff, defend conflict, DHCPv4 preemption. */
+static int test_autoip_rfc3927_lifecycle_conflict_and_dhcp_preempt(void) {
+    static const uint8_t zero4[4] = {0, 0, 0, 0};
+    static const uint8_t mask4[4] = {255, 255, 255, 0};
+    static const uint8_t ll_mask[4] = {255, 255, 0, 0};
+    static const uint8_t mac_a[6] = {0x02, 0x00, 0x00, 0x96, 0x00, 0x0A};
+    static const uint8_t mac_peer[6] = {0x02, 0x00, 0x00, 0x96, 0x00, 0xBB};
+    static const uint8_t dhcp_srv_ip[4] = {10, 0, 96, 1};
+    static const uint8_t bcast4[4] = {255, 255, 255, 255};
+    static const uint8_t dhcp_cli_ip[4] = {10, 0, 96, 44};
+    static const uint8_t dhcp_dns_ip[4] = {10, 0, 96, 53};
+    static const uint8_t mac_dhcp_srv[6] = {0x02, 0x00, 0x00, 0x96, 0x00, 0x01};
+    mcast_cap_t cap;
+    fsa_host_stack_t *st;
+    fsa_host_autoip_info_t aip;
+    uint8_t cfg_ip[4], cfg_mask[4], cfg_gw[4], cfg_dns[4];
+    int64_t now = 1000;
+    int i, pre;
+
+    memset(&cap, 0, sizeof(cap));
+    st = fsa_host_create(mcast_cap_tx, &cap, NULL);
+    CHECK(st != NULL, "create autoip host");
+    CHECK(fsa_host_init_if(st, now, zero4, ll_mask, zero4, mac_a, 1500U) == FSA_OK, "init_if autoip");
+
+    /* Seed 0x050A -> initial candidate 169.254.5.10 */
+    pre = cap.count;
+    CHECK(fsa_host_autoip_start(st, now, mac_a, 0x050AU) == 0, "autoip start");
+    CHECK(cap.count == pre + 1 && cap.lens[cap.count - 1] == 60U, "initial ARP probe emitted");
+    CHECK(cap.frames[cap.count - 1][12] == 0x08U && cap.frames[cap.count - 1][13] == 0x06U, "ARP ethertype");
+    CHECK(cap.frames[cap.count - 1][38] == 169U && cap.frames[cap.count - 1][39] == 254U &&
+          cap.frames[cap.count - 1][40] == 5U && cap.frames[cap.count - 1][41] == 10U, "probe #1 targets 169.254.5.10");
+
+    /* Trigger 11 consecutive ARP conflicts to exercise candidate increment + >10 conflict 1000ms backoff */
+    for (i = 0; i < 11; i++) {
+        uint8_t arp[42];
+        uint8_t cand_lo = (uint8_t)(10 + i);
+        memset(arp, 0, sizeof(arp));
+        memset(arp, 0xFF, 6U);
+        memcpy(arp + 6, mac_peer, 6U);
+        arp[12] = 0x08U; arp[13] = 0x06U;
+        arp[14] = 0U; arp[15] = 1U; arp[16] = 0x08U; arp[17] = 0x00U;
+        arp[18] = 6U; arp[19] = 4U; arp[20] = 0U; arp[21] = 1U;
+        memcpy(arp + 22, mac_peer, 6U);
+        arp[28] = 169U; arp[29] = 254U; arp[30] = 5U; arp[31] = cand_lo;
+        arp[38] = 169U; arp[39] = 254U; arp[40] = 5U; arp[41] = cand_lo;
+        now += 10;
+        CHECK(fsa_host_input_frame(st, now, arp, sizeof(arp)) == FSA_OK, "inject ARP conflict");
+    }
+    CHECK(tcpip_stack_get_autoip_client_var_int(fsa_host_raw_system_unsafe(st), 0, FSA_AUTOIP_SVAR_CONFLICTS) == 10,
+          "autoip conflicts saturates at 10");
+    /* With conflicts >= 10, backoff delay is 1000ms: +300ms must NOT fire probe #2 */
+    pre = cap.count;
+    now += 300;
+    (void)fsa_host_tick(st, now);
+    CHECK(cap.count == pre, "rate-limited autoip does not fire before 1000ms");
+    now += 750;
+    (void)fsa_host_tick(st, now);
+    CHECK(cap.count == pre + 1, "rate-limited autoip fires at >=1000ms");
+    CHECK(cap.frames[cap.count - 1][41] == 21U, "candidate advanced to 169.254.5.21");
+
+    /* Complete probe #3 -> GARP #1 -> GARP #2 -> BOUND */
+    for (i = 0; i < 4; i++) {
+        now += 210;
+        (void)fsa_host_tick(st, now);
+    }
+    CHECK(fsa_host_autoip_poll(st, &aip) == 1, "autoip reached BOUND");
+    CHECK(aip.ip[0] == 169U && aip.ip[1] == 254U && aip.ip[2] == 5U && aip.ip[3] == 21U, "bound 169.254.5.21");
+    fsa_host_get_if_config(st, cfg_ip, cfg_mask, cfg_gw, cfg_dns);
+    CHECK(memcmp(cfg_ip, aip.ip, 4U) == 0, "eth_ipv4_icmp configured with autoip");
+
+    /* Inject active conflict in BOUND -> relinquish to 0.0.0.0 and re-probe .5.22 */
+    {
+        uint8_t arp[42];
+        memset(arp, 0, sizeof(arp));
+        memset(arp, 0xFF, 6U);
+        memcpy(arp + 6, mac_peer, 6U);
+        arp[12] = 0x08U; arp[13] = 0x06U;
+        arp[14] = 0U; arp[15] = 1U; arp[16] = 0x08U; arp[17] = 0x00U;
+        arp[18] = 6U; arp[19] = 4U; arp[20] = 0U; arp[21] = 2U;
+        memcpy(arp + 22, mac_peer, 6U);
+        memcpy(arp + 28, aip.ip, 4U);
+        memcpy(arp + 32, mac_peer, 6U);
+        memcpy(arp + 38, aip.ip, 4U);
+        now += 10;
+        CHECK(fsa_host_input_frame(st, now, arp, sizeof(arp)) == FSA_OK, "defend conflict injected");
+    }
+    CHECK(fsa_host_autoip_poll(st, &aip) == 0 && aip.stopped == 1, "defend conflict relinquished BOUND");
+    fsa_host_get_if_config(st, cfg_ip, cfg_mask, cfg_gw, cfg_dns);
+    CHECK(memcmp(cfg_ip, zero4, 4U) == 0, "relinquished IP cleared to 0.0.0.0");
+
+    /* Re-converge at 169.254.5.22 */
+    for (i = 0; i < 6; i++) {
+        now += 1010;
+        (void)fsa_host_tick(st, now);
+    }
+    CHECK(fsa_host_autoip_poll(st, &aip) == 1 && aip.ip[3] == 22U, "re-bound 169.254.5.22");
+
+    /* Preempt AutoIP automatically via DHCPv4 lease assignment */
+    CHECK(fsa_host_dhcp_start(st, now + 5, mac_a, 0x55AA1122U) == FSA_OK, "dhcp start preempt");
+    for (int step = 0; step < 2; step++) {
+        uint8_t bootp[320];
+        uint8_t pkt[400];
+        size_t blen = build_dhcp_reply(bootp, step == 0 ? 2U : 5U, 0x55AA1122U,
+                                       dhcp_cli_ip, dhcp_srv_ip, mask4, dhcp_srv_ip, dhcp_dns_ip, mac_a);
+        size_t flen = wrap_udp_ipv4_frame(pkt, mac_dhcp_srv, dhcp_srv_ip, 67U,
+                                          mac_a, bcast4, 68U, bootp, blen);
+        now += 20;
+        CHECK(fsa_host_input_frame(st, now, pkt, (uint16_t)flen) == FSA_OK, "inject DHCP reply");
+    }
+    CHECK(fsa_host_dhcp_poll(st, NULL) == 1, "DHCPv4 bound");
+    CHECK(fsa_host_autoip_poll(st, &aip) == 0 && aip.stopped == 1, "DHCP lease preempted AutoIP");
+    fsa_host_get_if_config(st, cfg_ip, cfg_mask, cfg_gw, cfg_dns);
+    CHECK(memcmp(cfg_ip, dhcp_cli_ip, 4U) == 0, "DHCP IP preserved after AutoIP stop");
+
+    /* Explicit fsa_host_autoip_stop while PROBING & while OFF, plus invalid START length */
+    CHECK(fsa_host_autoip_stop(st, now + 5) == 0, "autoip stop noop while OFF");
+    CHECK(fsa_host_autoip_start(st, now + 10, mac_a, 0x0203U) == 0, "autoip restart probing");
+    CHECK(fsa_host_autoip_stop(st, now + 15) == 0 && fsa_host_autoip_poll(st, &aip) == 0 && aip.stopped == 1,
+          "autoip explicit stop while PROBING");
+    CHECK(tcpip_stack_autoip_start((tcpip_stack_system_t *)fsa_host_raw_system_unsafe(st), now + 20, mac_a, 3U, 1, 0) == FSA_OK,
+          "autoip invalid mac len hits AUTOIP.START_BAD_OFF noop");
+
+    fsa_host_destroy(st, now + 25);
+    return 0;
+}
+
+static size_t build_sntp_reply_payload(uint8_t out[48], uint8_t b0, uint8_t stratum,
+                                       uint32_t orig_sec, uint32_t tx_sec, uint32_t tx_frac) {
+    memset(out, 0, 48U);
+    out[0] = b0;
+    out[1] = stratum;
+    out[24] = (uint8_t)((orig_sec >> 24) & 0xFFU);
+    out[25] = (uint8_t)((orig_sec >> 16) & 0xFFU);
+    out[26] = (uint8_t)((orig_sec >> 8) & 0xFFU);
+    out[27] = (uint8_t)(orig_sec & 0xFFU);
+    out[40] = (uint8_t)((tx_sec >> 24) & 0xFFU);
+    out[41] = (uint8_t)((tx_sec >> 16) & 0xFFU);
+    out[42] = (uint8_t)((tx_sec >> 8) & 0xFFU);
+    out[43] = (uint8_t)(tx_sec & 0xFFU);
+    out[44] = (uint8_t)((tx_frac >> 24) & 0xFFU);
+    out[45] = (uint8_t)((tx_frac >> 16) & 0xFFU);
+    out[46] = (uint8_t)((tx_frac >> 8) & 0xFFU);
+    out[47] = (uint8_t)(tx_frac & 0xFFU);
+    return 48U;
+}
+
+static size_t wrap_udp_ipv6_frame(uint8_t *out, const uint8_t smac[6], const uint8_t sip[16], uint16_t sp,
+                                  const uint8_t dmac[6], const uint8_t dip[16], uint16_t dp,
+                                  const uint8_t *pay, size_t plen) {
+    uint8_t *ip6 = out + 14;
+    uint8_t *udp = ip6 + 40;
+    uint16_t ulen = (uint16_t)(8U + plen);
+    uint32_t psum = 0U;
+    size_t i;
+    memcpy(out, dmac, 6U);
+    memcpy(out + 6, smac, 6U);
+    out[12] = 0x86U; out[13] = 0xDDU;
+    memset(ip6, 0, 40U);
+    ip6[0] = 0x60U;
+    ip6[4] = (uint8_t)(ulen >> 8); ip6[5] = (uint8_t)(ulen & 0xFFU);
+    ip6[6] = 17U; ip6[7] = 64U;
+    memcpy(ip6 + 8, sip, 16U);
+    memcpy(ip6 + 24, dip, 16U);
+    udp[0] = (uint8_t)(sp >> 8); udp[1] = (uint8_t)(sp & 0xFFU);
+    udp[2] = (uint8_t)(dp >> 8); udp[3] = (uint8_t)(dp & 0xFFU);
+    udp[4] = (uint8_t)(ulen >> 8); udp[5] = (uint8_t)(ulen & 0xFFU);
+    udp[6] = 0U; udp[7] = 0U;
+    memcpy(udp + 8, pay, plen);
+    for (i = 0U; i < 16U; i += 2U) {
+        psum += ((uint32_t)sip[i] << 8) | (uint32_t)sip[i + 1U];
+        psum += ((uint32_t)dip[i] << 8) | (uint32_t)dip[i + 1U];
+    }
+    psum += (uint32_t)17U + (uint32_t)ulen;
+    for (i = 0U; i + 1U < ulen; i += 2U) {
+        psum += ((uint32_t)udp[i] << 8) | (uint32_t)udp[i + 1U];
+    }
+    if ((ulen & 1U) != 0U) psum += (uint32_t)udp[ulen - 1U] << 8;
+    while ((psum >> 16) != 0U) psum = (psum & 0xFFFFU) + (psum >> 16);
+    uint16_t uc = (uint16_t)(~psum & 0xFFFFU);
+    if (uc == 0U) uc = 0xFFFFU;
+    udp[6] = (uint8_t)(uc >> 8); udp[7] = (uint8_t)(uc & 0xFFU);
+    return 14U + 40U + ulen;
+}
+
+/* 34. Phase F2: RFC 4330 SNTPv4 v4/v6 sync, KoD/LI/originate-sec rejection, and timeout. */
+static int test_sntp_rfc4330_v4_v6_sync_kod_reject_and_timeout(void) {
+    static const uint8_t ip4_cli[4] = {10, 0, 97, 2};
+    static const uint8_t ip4_srv[4] = {10, 0, 97, 1};
+    static const uint8_t mask4[4] = {255, 255, 255, 0};
+    static const uint8_t mac_cli[6] = {0x02, 0x00, 0x00, 0x97, 0x00, 0x02};
+    static const uint8_t mac_srv[6] = {0x02, 0x00, 0x00, 0x97, 0x00, 0x01};
+    static const uint8_t ip6_cli[16] = {0xFD, 0x97, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2};
+    static const uint8_t ip6_srv[16] = {0xFD, 0x97, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1};
+    static const uint32_t ntp_epoch_off = 2208988800U;
+    mcast_cap_t cap;
+    fsa_host_stack_t *st;
+    fsa_host_sntp_info_t si;
+    uint8_t ntp[48], frame[160], arp[42];
+    size_t flen;
+    int64_t now = 1000;
+    int i;
+
+    memset(&cap, 0, sizeof(cap));
+    st = fsa_host_create(mcast_cap_tx, &cap, NULL);
+    CHECK(st != NULL, "create sntp host");
+    CHECK(fsa_host_init_if(st, now, ip4_cli, mask4, ip4_srv, mac_cli, 1500U) == FSA_OK, "sntp init4");
+    CHECK(fsa_host_init_if6(st, now, ip6_cli, 64U, ip6_srv, mac_cli, 1500U) == FSA_OK, "sntp init6");
+
+    /* Pre-populate ARP and NDP cache entries for servers */
+    memset(arp, 0, sizeof(arp));
+    memcpy(arp, mac_cli, 6U); memcpy(arp + 6, mac_srv, 6U);
+    arp[12] = 0x08U; arp[13] = 0x06U;
+    arp[14] = 0U; arp[15] = 1U; arp[16] = 0x08U; arp[17] = 0x00U;
+    arp[18] = 6U; arp[19] = 4U; arp[20] = 0U; arp[21] = 2U;
+    memcpy(arp + 22, mac_srv, 6U); memcpy(arp + 28, ip4_srv, 4U);
+    memcpy(arp + 32, mac_cli, 6U); memcpy(arp + 38, ip4_cli, 4U);
+    CHECK(fsa_host_input_frame(st, now + 5, arp, sizeof(arp)) == FSA_OK, "seed ARP for sntp");
+
+    /* Query #1 over IPv4 */
+    CHECK(fsa_host_sntp_query(st, now + 10, ip4_cli, ip4_srv, 3800000123U) == 0, "sntp query v4");
+    /* Inject KoD (stratum=0), LI=3 (0xE4), and wrong originate-sec -> all rejected */
+    (void)build_sntp_reply_payload(ntp, 0x24U, 0U, 3800000123U, ntp_epoch_off + 1700000000U, 0x01020304U);
+    flen = wrap_udp_ipv4_frame(frame, mac_srv, ip4_srv, 123U, mac_cli, ip4_cli, 49123U, ntp, 48U);
+    CHECK(fsa_host_input_frame(st, now + 20, frame, (uint16_t)flen) == FSA_OK &&
+          fsa_host_sntp_poll(st, &si) == 0, "reject KoD stratum 0");
+    (void)build_sntp_reply_payload(ntp, 0xE4U, 2U, 3800000123U, ntp_epoch_off + 1700000000U, 0x01020304U);
+    flen = wrap_udp_ipv4_frame(frame, mac_srv, ip4_srv, 123U, mac_cli, ip4_cli, 49123U, ntp, 48U);
+    CHECK(fsa_host_input_frame(st, now + 30, frame, (uint16_t)flen) == FSA_OK &&
+          fsa_host_sntp_poll(st, &si) == 0, "reject LI=3 alarm");
+    (void)build_sntp_reply_payload(ntp, 0x24U, 2U, 12345U, ntp_epoch_off + 1700000000U, 0x01020304U);
+    flen = wrap_udp_ipv4_frame(frame, mac_srv, ip4_srv, 123U, mac_cli, ip4_cli, 49123U, ntp, 48U);
+    CHECK(fsa_host_input_frame(st, now + 40, frame, (uint16_t)flen) == FSA_OK &&
+          fsa_host_sntp_poll(st, &si) == 0, "reject originate mismatch");
+
+    /* Valid IPv4 NTPv4 reply */
+    (void)build_sntp_reply_payload(ntp, 0x24U, 2U, 3800000123U, ntp_epoch_off + 1700000000U, 0x11223344U);
+    flen = wrap_udp_ipv4_frame(frame, mac_srv, ip4_srv, 123U, mac_cli, ip4_cli, 49123U, ntp, 48U);
+    CHECK(fsa_host_input_frame(st, now + 50, frame, (uint16_t)flen) == FSA_OK, "inject valid v4 sntp");
+    CHECK(fsa_host_sntp_poll(st, &si) == 1 &&
+          si.unix_sec == 1700000000ULL && si.ntp_frac == 0x11223344U && si.stratum == 2U,
+          "SNTPv4 IPv4 synced Unix epoch");
+
+    /* Query #2 over IPv6 */
+    CHECK(fsa_host_sntp_query6(st, now + 100, ip6_cli, ip6_srv, 3800000999U) == 0, "sntp query v6");
+    (void)build_sntp_reply_payload(ntp, 0x24U, 1U, 3800000999U, ntp_epoch_off + 1700000555U, 0xAABBCCDDU);
+    flen = wrap_udp_ipv6_frame(frame, mac_srv, ip6_srv, 123U, mac_cli, ip6_cli, 49123U, ntp, 48U);
+    CHECK(fsa_host_input_frame(st, now + 110, frame, (uint16_t)flen) == FSA_OK, "inject valid v6 sntp");
+    CHECK(fsa_host_sntp_poll(st, &si) == 1 &&
+          si.unix_sec == 1700000555ULL && si.ntp_frac == 0xAABBCCDDU && si.stratum == 1U,
+          "SNTPv4 IPv6 synced Unix epoch");
+
+    /* Query #3 timeout failure after 4 retries + bad query noop */
+    CHECK(fsa_host_sntp_query(st, now + 200, ip4_cli, ip4_srv, 0U) == 0, "sntp query timeout setup");
+    for (i = 0; i < 4; i++) {
+        now += 1050;
+        (void)fsa_host_tick(st, now);
+    }
+    CHECK(fsa_host_sntp_poll(st, &si) == -1 && si.failed == 1, "SNTP retry exhaustion -> failed");
+    CHECK(tcpip_stack_sntp_query((tcpip_stack_system_t *)fsa_host_raw_system_unsafe(st), now + 5, ip4_cli, 3U, ip4_srv, 4U, 0) == FSA_OK,
+          "invalid sntp_query len hits SNTP.QUERY_BAD_IDLE noop");
+
+    fsa_host_destroy(st, now + 10);
+    return 0;
+}
+
+typedef struct {
+    fsa_host_veth_link_t *veth;
+    int dir;
+    int saw_vlan_tag;
+    uint16_t last_tci;
+    int saw_untagged;
+} vlan_obs_ctx_t;
+
+static void vlan_obs_tx_a(void *raw, const uint8_t *frame, uint16_t len, int64_t now_ms) {
+    vlan_obs_ctx_t *obs = (vlan_obs_ctx_t *)raw;
+    if (len >= 18U && frame[12] == 0x81U && frame[13] == 0x00U) {
+        obs->saw_vlan_tag++;
+        obs->last_tci = (uint16_t)(((uint16_t)frame[14] << 8) | (uint16_t)frame[15]);
+    } else if (len >= 14U) {
+        obs->saw_untagged++;
+    }
+    fsa_host_veth_tx_fn_a()(obs->veth, frame, len, now_ms);
+}
+
+/* 35. Phase F2: IEEE 802.1Q VLAN tagging & RX filtering across IPv4/ARP and IPv6/NDP. */
+static int test_vlan_8021q_tagging_and_filtering_v4_v6(void) {
+    static const uint8_t ip_a[4] = {10, 0, 98, 2};
+    static const uint8_t ip_b[4] = {10, 0, 98, 3};
+    static const uint8_t mask4[4] = {255, 255, 255, 0};
+    static const uint8_t gw4[4] = {10, 0, 98, 1};
+    static const uint8_t mac_a[6] = {0x02, 0x00, 0x00, 0x98, 0x00, 0x02};
+    static const uint8_t mac_b[6] = {0x02, 0x00, 0x00, 0x98, 0x00, 0x03};
+    static const uint8_t ip6_a[16] = {0xFD, 0x98, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2};
+    static const uint8_t ip6_b[16] = {0xFD, 0x98, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 3};
+    static const uint8_t gw6[16] = {0xFD, 0x98, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1};
+    fsa_host_veth_link_t veth;
+    vlan_obs_ctx_t obs;
+    fsa_host_stack_t *ha, *hb;
+    int ua, ub, ua6, ub6;
+    fsa_host_udp_dgram_t dg;
+    int64_t now = 1000;
+
+    fsa_host_veth_init(&veth, NULL);
+    memset(&obs, 0, sizeof(obs));
+    obs.veth = &veth;
+    ha = fsa_host_create(vlan_obs_tx_a, &obs, NULL);
+    hb = fsa_host_create(fsa_host_veth_tx_fn_b(), &veth, NULL);
+    CHECK(ha && hb, "create vlan hosts");
+    fsa_host_veth_attach(&veth, ha, hb);
+
+    CHECK(fsa_host_init_if(ha, now, ip_a, mask4, gw4, mac_a, 1500U) == FSA_OK, "init A4");
+    CHECK(fsa_host_init_if(hb, now, ip_b, mask4, gw4, mac_b, 1500U) == FSA_OK, "init B4");
+    CHECK(fsa_host_init_if6(ha, now, ip6_a, 64U, gw6, mac_a, 1500U) == FSA_OK, "init A6");
+    CHECK(fsa_host_init_if6(hb, now, ip6_b, 64U, gw6, mac_b, 1500U) == FSA_OK, "init B6");
+
+    /* Enable VLAN 100 PCP 3 -> TCI = (3<<13)|100 = 0x6064 */
+    CHECK(fsa_host_set_vlan(ha, now, 100U, 3U) == 0, "set vlan A=100");
+    CHECK(fsa_host_set_vlan(hb, now, 100U, 3U) == 0, "set vlan B=100");
+
+    ua = fsa_host_udp_open(ha); ub = fsa_host_udp_open(hb);
+    ua6 = fsa_host_udp_open(ha); ub6 = fsa_host_udp_open(hb);
+    CHECK(fsa_host_udp_bind(ha, now, ua, ip_a, 7100U) == FSA_OK, "bind A4");
+    CHECK(fsa_host_udp_bind(hb, now, ub, ip_b, 7100U) == FSA_OK, "bind B4");
+    CHECK(fsa_host_udp6_bind(ha, now, ua6, ip6_a, 7106U) == FSA_OK, "bind A6");
+    CHECK(fsa_host_udp6_bind(hb, now, ub6, ip6_b, 7106U) == FSA_OK, "bind B6");
+
+    CHECK(fsa_host_udp_sendto(ha, now + 5, ua, ip_a, ip_b, 7100U, (const uint8_t *)"VLAN4", 5U) == FSA_OK, "send vlan v4");
+    CHECK(fsa_host_veth_step_until_quiescent(&veth, now + 20, 16) >= 0, "pump vlan v4");
+    CHECK(obs.saw_vlan_tag > 0 && obs.last_tci == 0x6064U, "TX tagged with TPID 0x8100 TCI 0x6064");
+    CHECK(fsa_host_udp_recv(hb, ub, &dg, 0U) == 5 && memcmp(dg.data, "VLAN4", 5U) == 0, "B accepted matching VLAN 100 IPv4");
+
+    /* IPv6 + NDP over VLAN 100 */
+    CHECK(fsa_host_udp6_sendto(ha, now + 30, ua6, ip6_a, ip6_b, 7106U, (const uint8_t *)"VLAN6", 5U) == FSA_OK, "send vlan v6");
+    CHECK(fsa_host_veth_step_until_quiescent(&veth, now + 40, 16) >= 0, "pump vlan v6");
+    CHECK(fsa_host_udp_recv(hb, ub6, &dg, 0U) == 5 && memcmp(dg.data, "VLAN6", 5U) == 0, "B accepted matching VLAN 100 IPv6");
+
+    /* TCP connection + exchange + close over VLAN 100 (ETH.RX_TCP_V) */
+    {
+        int lt = fsa_host_tcp_open(hb), ct = fsa_host_tcp_open(ha), acc;
+        uint8_t tbuf[16];
+        int eof = 0;
+        CHECK(lt >= 0 && fsa_host_tcp_listen(hb, now + 41, lt, ip_b, 7180U) == FSA_OK, "vlan tcp listen");
+        CHECK(ct >= 0 && fsa_host_tcp_connect(ha, now + 42, ct, ip_a, 51100U, ip_b, 7180U, 0x20000100U) == FSA_OK, "vlan tcp connect");
+        CHECK(fsa_host_veth_step_until_quiescent(&veth, now + 45, 24) >= 0, "pump vlan syn");
+        acc = fsa_host_tcp_accept(hb, lt, NULL, 0U);
+        CHECK(acc >= 0 && fsa_host_tcp_write(ha, now + 46, ct, (const uint8_t *)"V_TCP", 5U) == 5, "vlan tcp write");
+        CHECK(fsa_host_veth_step_until_quiescent(&veth, now + 48, 24) >= 0, "pump vlan tcp data");
+        CHECK(fsa_host_tcp_recv(hb, now + 48, acc, tbuf, sizeof(tbuf), &eof, 0U) == 5 && memcmp(tbuf, "V_TCP", 5U) == 0,
+              "B received TCP over VLAN 100");
+        (void)fsa_host_tcp_close(ha, now + 49, ct);
+        (void)fsa_host_tcp_close(hb, now + 49, acc);
+        (void)fsa_host_tcp_close(hb, now + 49, lt);
+        CHECK(fsa_host_veth_step_until_quiescent(&veth, now + 50, 24) >= 0, "pump vlan fin");
+    }
+
+    /* Fragmented IPv4 UDP over VLAN 100 (ETH.RX_IP_FRAG_V), plus Raw v4/ICMP/proto253 over VLAN 100 */
+    {
+        uint8_t big_udp[1600];
+        uint8_t icmp4[16], rbuf[64];
+        uint8_t rsrc[16], rslen = 0, rproto = 0;
+        int ra_icmp, rb_icmp, rb_raw, ra_raw;
+        size_t j;
+        for (j = 0U; j < sizeof(big_udp); j++) big_udp[j] = (uint8_t)(j & 0xFFU);
+        CHECK(fsa_host_udp_sendto(ha, now + 51, ua, ip_a, ip_b, 7100U, big_udp, 1520U) == FSA_OK, "send vlan frag v4");
+        CHECK(fsa_host_veth_step_until_quiescent(&veth, now + 52, 24) >= 0, "pump vlan frag");
+        CHECK(fsa_host_udp_recv(hb, ub, &dg, 0U) == 1520 && dg.data[1519] == (uint8_t)(1519U & 0xFFU),
+              "B received reassembled 1520B UDP over VLAN 100");
+        ra_icmp = fsa_host_raw_open(ha, now + 52, 0U, 1U);
+        rb_icmp = fsa_host_raw_open(hb, now + 52, 0U, 1U);
+        ra_raw = fsa_host_raw_open(ha, now + 52, 0U, 253U);
+        rb_raw = fsa_host_raw_open(hb, now + 52, 0U, 253U);
+        CHECK(ra_icmp >= 0 && rb_icmp >= 0 && ra_raw >= 0 && rb_raw >= 0, "open vlan raw sockets");
+        memset(icmp4, 0, sizeof(icmp4));
+        icmp4[0] = 8U; icmp4[4] = 0xABU; icmp4[7] = 1U;
+        {
+            uint16_t ic = inet_csum16(icmp4, sizeof(icmp4));
+            icmp4[2] = (uint8_t)(ic >> 8); icmp4[3] = (uint8_t)(ic & 0xFFU);
+        }
+        CHECK(fsa_host_raw_sendto4(ha, now + 53, ra_icmp, ip_b, icmp4, sizeof(icmp4)) == (int)sizeof(icmp4), "vlan raw icmp");
+        CHECK(fsa_host_udp_sendto(ha, now + 53, ua, ip_a, ip_b, 7100U, (const uint8_t *)"RAWV", 4U) == FSA_OK, "vlan udp raw");
+        CHECK(fsa_host_raw_sendto4(ha, now + 53, ra_raw, ip_b, (const uint8_t *)"V253", 4U) == 4, "vlan raw p253");
+        CHECK(fsa_host_veth_step_until_quiescent(&veth, now + 54, 24) >= 0, "pump vlan raw");
+        CHECK(fsa_host_raw_recv(hb, rb_icmp, rsrc, &rslen, &rproto, rbuf, sizeof(rbuf)) == (int)sizeof(icmp4) && rbuf[0] == 8U,
+              "B tapped VLAN ICMPv4 echo");
+        CHECK(fsa_host_raw_recv(ha, ra_icmp, rsrc, &rslen, &rproto, rbuf, sizeof(rbuf)) == (int)sizeof(icmp4) && rbuf[0] == 0U,
+              "A received VLAN ICMPv4 echo reply");
+        CHECK(fsa_host_raw_recv(hb, rb_raw, rsrc, &rslen, &rproto, rbuf, sizeof(rbuf)) == 4 && memcmp(rbuf, "V253", 4U) == 0,
+              "B received VLAN raw p253");
+        CHECK(fsa_host_udp_recv(hb, ub, &dg, 0U) == 4 && memcmp(dg.data, "RAWV", 4U) == 0, "B received VLAN UDP while raw open");
+        (void)fsa_host_raw_close(hb, now + 54, rb_icmp);
+        (void)fsa_host_raw_close(hb, now + 54, rb_raw);
+        /* Tagged ICMPv4 Echo without raw on B + tagged non-IP/ARP 0x88CC drop + untagged frame drop while B on VLAN 100 */
+        CHECK(fsa_host_raw_sendto4(ha, now + 54, ra_icmp, ip_b, icmp4, sizeof(icmp4)) == (int)sizeof(icmp4), "vlan ping4 no-raw");
+        CHECK(fsa_host_raw_sendto4(ha, now + 54, ra_raw, ip_b, (const uint8_t *)"DROP", 4U) == 4, "vlan drop other proto no-raw");
+        CHECK(fsa_host_veth_step_until_quiescent(&veth, now + 54, 16) >= 0, "pump vlan ping4");
+        (void)fsa_host_raw_close(ha, now + 54, ra_icmp);
+        (void)fsa_host_raw_close(ha, now + 54, ra_raw);
+        uint8_t misc[60];
+        memset(misc, 0, sizeof(misc));
+        memcpy(misc, mac_b, 6U); memcpy(misc + 6, mac_a, 6U);
+        misc[12] = 0x81U; misc[13] = 0x00U; misc[14] = 0x60U; misc[15] = 0x64U;
+        misc[16] = 0x88U; misc[17] = 0xCCU;
+        CHECK(fsa_host_input_frame(hb, now + 54, misc, 60U) == FSA_OK, "drop tagged non-IP 0x88CC on VLAN 100");
+        misc[12] = 0x08U; misc[13] = 0x00U;
+        CHECK(fsa_host_input_frame(hb, now + 54, misc, 60U) == FSA_OK, "drop untagged frame while B on VLAN 100");
+    }
+
+    /* Mismatched VLAN 200 on A -> B (still VLAN 100) must drop */
+    CHECK(fsa_host_set_vlan(ha, now + 55, 200U, 1U) == 0, "switch A to vlan 200");
+    CHECK(fsa_host_udp_sendto(ha, now + 56, ua, ip_a, ip_b, 7100U, (const uint8_t *)"DROP4", 5U) == FSA_OK, "send mismatch v4");
+    CHECK(fsa_host_veth_step_until_quiescent(&veth, now + 65, 16) >= 0, "pump mismatch");
+    CHECK(fsa_host_udp_recv(hb, ub, &dg, 0U) < 0, "B filtered out wrong VLAN 200 frame");
+
+    /* Untag B to VLAN 0 while A still sends VLAN 200 -> hit ETH.RX_DROP_TAG_WHEN_UNTAGGED */
+    CHECK(fsa_host_set_vlan(hb, now + 68, 0U, 0U) == 0, "untag B first");
+    CHECK(fsa_host_udp_sendto(ha, now + 69, ua, ip_a, ip_b, 7100U, (const uint8_t *)"DROPTAG", 7U) == FSA_OK, "send tagged to untagged B");
+    CHECK(fsa_host_veth_step_until_quiescent(&veth, now + 69, 16) >= 0, "pump tagged->untagged drop");
+    CHECK(fsa_host_udp_recv(hb, ub, &dg, 0U) < 0, "untagged B dropped tagged frame");
+
+    /* Untag A back to VLAN 0 and confirm untagged delivery + invalid VLAN param checks */
+    CHECK(fsa_host_set_vlan(ha, now + 70, 0U, 0U) == 0, "untag A");
+    CHECK(fsa_host_set_vlan(ha, now + 70, 4095U, 0U) == -1, "reject invalid VLAN id 4095");
+    CHECK(tcpip_stack_eth_set_vlan((tcpip_stack_system_t *)fsa_host_raw_system_unsafe(ha), now + 70, 4095, 0) == FSA_OK, "eth SET_VLAN_NOP");
+    CHECK(tcpip_stack_ip6_set_vlan((tcpip_stack_system_t *)fsa_host_raw_system_unsafe(ha), now + 70, 4095, 0) == FSA_OK, "ip6 SET_VLAN_NOP");
+    obs.saw_untagged = 0;
+    CHECK(fsa_host_udp_sendto(ha, now + 75, ua, ip_a, ip_b, 7100U, (const uint8_t *)"UNTAG", 5U) == FSA_OK, "send untagged");
+    CHECK(fsa_host_veth_step_until_quiescent(&veth, now + 85, 16) >= 0, "pump untagged");
+    CHECK(obs.saw_untagged > 0, "TX untagged after VLAN 0 reset");
+    CHECK(fsa_host_udp_recv(hb, ub, &dg, 0U) == 5 && memcmp(dg.data, "UNTAG", 5U) == 0, "B accepted untagged frame");
+
+    fsa_host_destroy(ha, now + 90);
+    fsa_host_destroy(hb, now + 90);
+    return 0;
+}
+
+/* 36. Phase F2: Raw IPv4 & IPv6 sockets (ICMP/ICMPv6 + custom proto 253 + disable on close). */
+static int test_raw_ipv4_ipv6_sockets_icmp_and_custom_proto(void) {
+    static const uint8_t ip_a[4] = {10, 0, 99, 2};
+    static const uint8_t ip_b[4] = {10, 0, 99, 3};
+    static const uint8_t mask4[4] = {255, 255, 255, 0};
+    static const uint8_t gw4[4] = {10, 0, 99, 1};
+    static const uint8_t mac_a[6] = {0x02, 0x00, 0x00, 0x99, 0x00, 0x02};
+    static const uint8_t mac_b[6] = {0x02, 0x00, 0x00, 0x99, 0x00, 0x03};
+    static const uint8_t ip6_a[16] = {0xFD, 0x99, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2};
+    static const uint8_t ip6_b[16] = {0xFD, 0x99, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 3};
+    static const uint8_t gw6[16] = {0xFD, 0x99, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1};
+    fsa_host_veth_link_t veth;
+    fsa_host_stack_t *ha, *hb;
+    tcpip_sock_ctx_t ca, cb;
+    tcpip_sockaddr_t dst4, src4;
+    tcpip_sockaddr6_t dst6, src6;
+    uint8_t rbuf[128], icmp4[16], icmp6[16];
+    int fd_a4, fd_b4, fd_b_icmp4, fd_a6, fd_b6, fd_b_icmp6;
+    int n;
+    int64_t now = 1000;
+
+    fsa_host_veth_init(&veth, NULL);
+    ha = fsa_host_create(fsa_host_veth_tx_fn_a(), &veth, NULL);
+    hb = fsa_host_create(fsa_host_veth_tx_fn_b(), &veth, NULL);
+    CHECK(ha && hb, "create raw sock hosts");
+    fsa_host_veth_attach(&veth, ha, hb);
+    CHECK(fsa_host_init_if(ha, now, ip_a, mask4, gw4, mac_a, 1500U) == FSA_OK, "raw init4 A");
+    CHECK(fsa_host_init_if(hb, now, ip_b, mask4, gw4, mac_b, 1500U) == FSA_OK, "raw init4 B");
+    CHECK(fsa_host_init_if6(ha, now, ip6_a, 64U, gw6, mac_a, 1500U) == FSA_OK, "raw init6 A");
+    CHECK(fsa_host_init_if6(hb, now, ip6_b, 64U, gw6, mac_b, 1500U) == FSA_OK, "raw init6 B");
+
+    CHECK(tcpip_sock_init(&ca, ha) == 0 && tcpip_sock_init(&cb, hb) == 0, "sock init");
+    fd_a4 = tcpip_socket_proto(&ca, TCPIP_AF_INET, TCPIP_SOCK_RAW, 253);
+    fd_b4 = tcpip_socket_proto(&cb, TCPIP_AF_INET, TCPIP_SOCK_RAW, 253);
+    fd_b_icmp4 = tcpip_socket_proto(&cb, TCPIP_AF_INET, TCPIP_SOCK_RAW, 1);
+    fd_a6 = tcpip_socket_proto(&ca, TCPIP_AF_INET6, TCPIP_SOCK_RAW, 253);
+    fd_b6 = tcpip_socket_proto(&cb, TCPIP_AF_INET6, TCPIP_SOCK_RAW, 253);
+    fd_b_icmp6 = tcpip_socket_proto(&cb, TCPIP_AF_INET6, TCPIP_SOCK_RAW, 58);
+    CHECK(fd_a4 >= 0 && fd_b4 >= 0 && fd_b_icmp4 >= 0 && fd_a6 >= 0 && fd_b6 >= 0 && fd_b_icmp6 >= 0,
+          "open raw v4/v6 sockets");
+    CHECK(tcpip_stack_get_eth_ipv4_icmp_var_int(fsa_host_raw_system_unsafe(hb), 0, FSA_ETH_IP_SVAR_RAW_ENABLED) == 1,
+          "IPv4 raw_enabled == 1 while open");
+    CHECK(tcpip_stack_get_ipv6_icmpv6_var_int(fsa_host_raw_system_unsafe(hb), 0, FSA_IP6_SVAR_RAW_ENABLED) == 1,
+          "IPv6 raw_enabled == 1 while open");
+
+    /* Custom protocol 253 over IPv4 */
+    memset(&dst4, 0, sizeof(dst4));
+    memcpy(dst4.ip, ip_b, 4U);
+    CHECK(tcpip_sendto(&ca, fd_a4, "RAW4_P253", 9U, &dst4, now + 5) == 9, "send raw4 p253");
+    CHECK(fsa_host_veth_step_until_quiescent(&veth, now + 20, 16) >= 0, "pump raw4");
+    n = tcpip_recvfrom(&cb, fd_b4, rbuf, sizeof(rbuf), &src4, 0U);
+    CHECK(n == 9 && memcmp(rbuf, "RAW4_P253", 9U) == 0 &&
+          memcmp(src4.ip, ip_a, 4U) == 0 && src4.port == 253U, "recv raw4 custom proto 253");
+
+    /* ICMPv4 Echo tap via raw socket */
+    memset(icmp4, 0, sizeof(icmp4));
+    icmp4[0] = 8U; icmp4[4] = 0x12U; icmp4[5] = 0x34U; icmp4[7] = 1U;
+    memcpy(icmp4 + 8, "RAW_ECHO", 8U);
+    {
+        uint16_t ic = inet_csum16(icmp4, sizeof(icmp4));
+        icmp4[2] = (uint8_t)(ic >> 8); icmp4[3] = (uint8_t)(ic & 0xFFU);
+    }
+    int fd_a_icmp4 = tcpip_socket_proto(&ca, TCPIP_AF_INET, TCPIP_SOCK_RAW, 1);
+    CHECK(fd_a_icmp4 >= 0, "open raw4 icmp sender");
+    CHECK(tcpip_sendto(&ca, fd_a_icmp4, icmp4, sizeof(icmp4), &dst4, now + 25) == (int)sizeof(icmp4), "send raw icmp4");
+    CHECK(fsa_host_veth_step_until_quiescent(&veth, now + 35, 16) >= 0, "pump raw icmp4");
+    n = tcpip_recvfrom(&cb, fd_b_icmp4, rbuf, sizeof(rbuf), &src4, 0U);
+    CHECK(n == (int)sizeof(icmp4) && rbuf[0] == 8U && src4.port == 1U, "B tapped ICMPv4 echo on raw socket");
+    n = tcpip_recvfrom(&ca, fd_a_icmp4, rbuf, sizeof(rbuf), &src4, 0U);
+    CHECK(n == (int)sizeof(icmp4) && rbuf[0] == 0U && memcmp(src4.ip, ip_b, 4U) == 0, "A received ICMPv4 echo reply on raw socket");
+
+    /* Custom protocol 253 over IPv6 */
+    memset(&dst6, 0, sizeof(dst6));
+    memcpy(dst6.ip, ip6_b, 16U);
+    CHECK(tcpip_sendto6(&ca, fd_a6, "RAW6_P253", 9U, &dst6, now + 40) == 9, "send raw6 p253");
+    CHECK(fsa_host_veth_step_until_quiescent(&veth, now + 55, 16) >= 0, "pump raw6");
+    n = tcpip_recvfrom6(&cb, fd_b6, rbuf, sizeof(rbuf), &src6, 0U);
+    CHECK(n == 9 && memcmp(rbuf, "RAW6_P253", 9U) == 0 &&
+          memcmp(src6.ip, ip6_a, 16U) == 0 && src6.port == 253U, "recv raw6 custom proto 253");
+
+    /* ICMPv6 Echo over raw6 (checksum auto/supplied via pseudoheader) */
+    memset(icmp6, 0, sizeof(icmp6));
+    icmp6[0] = 128U; icmp6[4] = 0x56U; icmp6[5] = 0x78U; icmp6[7] = 1U;
+    memcpy(icmp6 + 8, "RAW6PING", 8U);
+    {
+        uint32_t sum = 58U + 16U;
+        size_t j;
+        for (j = 0U; j < 16U; j += 2U) {
+            sum += ((uint32_t)ip6_a[j] << 8) | (uint32_t)ip6_a[j + 1U];
+            sum += ((uint32_t)ip6_b[j] << 8) | (uint32_t)ip6_b[j + 1U];
+        }
+        for (j = 0U; j < 16U; j += 2U) {
+            sum += ((uint32_t)icmp6[j] << 8) | (uint32_t)icmp6[j + 1U];
+        }
+        while ((sum >> 16) != 0U) sum = (sum & 0xFFFFU) + (sum >> 16);
+        uint16_t ic6 = (uint16_t)(~sum & 0xFFFFU);
+        icmp6[2] = (uint8_t)(ic6 >> 8); icmp6[3] = (uint8_t)(ic6 & 0xFFU);
+    }
+    int fd_a_icmp6 = tcpip_socket_proto(&ca, TCPIP_AF_INET6, TCPIP_SOCK_RAW, 58);
+    CHECK(fd_a_icmp6 >= 0, "open raw6 icmpv6 sender");
+    CHECK(tcpip_sendto6(&ca, fd_a_icmp6, icmp6, sizeof(icmp6), &dst6, now + 60) == (int)sizeof(icmp6), "send raw icmp6");
+    CHECK(fsa_host_veth_step_until_quiescent(&veth, now + 70, 16) >= 0, "pump raw icmp6");
+    n = tcpip_recvfrom6(&cb, fd_b_icmp6, rbuf, sizeof(rbuf), &src6, 0U);
+    CHECK(n == (int)sizeof(icmp6) && rbuf[0] == 128U && src6.port == 58U, "B tapped ICMPv6 echo on raw6");
+
+    /* Close all raw sockets and confirm raw_enabled turns off */
+    CHECK(tcpip_close(&ca, fd_a4, now + 75) == 0 && tcpip_close(&ca, fd_a_icmp4, now + 75) == 0, "close A4 raw");
+    CHECK(tcpip_close(&ca, fd_a6, now + 75) == 0 && tcpip_close(&ca, fd_a_icmp6, now + 75) == 0, "close A6 raw");
+    CHECK(tcpip_close(&cb, fd_b4, now + 75) == 0 && tcpip_close(&cb, fd_b_icmp4, now + 75) == 0, "close B4 raw");
+    CHECK(tcpip_close(&cb, fd_b6, now + 75) == 0 && tcpip_close(&cb, fd_b_icmp6, now + 75) == 0, "close B6 raw");
+    CHECK(tcpip_stack_get_eth_ipv4_icmp_var_int(fsa_host_raw_system_unsafe(hb), 0, FSA_ETH_IP_SVAR_RAW_ENABLED) == 0,
+          "IPv4 raw_enabled cleared to 0 on close");
+    CHECK(tcpip_stack_get_ipv6_icmpv6_var_int(fsa_host_raw_system_unsafe(hb), 0, FSA_IP6_SVAR_RAW_ENABLED) == 0,
+          "IPv6 raw_enabled cleared to 0 on close");
+
+    fsa_host_destroy(ha, now + 80);
+    fsa_host_destroy(hb, now + 80);
+    return 0;
+}
+
 int main(void) {
     struct {
         const char *name;
@@ -3916,6 +4513,10 @@ int main(void) {
         {"dns_cname_nxdomain_and_cache_hit", test_dns_cname_nxdomain_and_cache_hit},
         {"socket_error_and_option_paths", test_socket_error_and_option_paths},
         {"protocol_retry_and_expiry_paths", test_protocol_retry_and_expiry_paths},
+        {"autoip_rfc3927_lifecycle_conflict_and_dhcp_preempt", test_autoip_rfc3927_lifecycle_conflict_and_dhcp_preempt},
+        {"sntp_rfc4330_v4_v6_sync_kod_reject_and_timeout", test_sntp_rfc4330_v4_v6_sync_kod_reject_and_timeout},
+        {"vlan_8021q_tagging_and_filtering_v4_v6", test_vlan_8021q_tagging_and_filtering_v4_v6},
+        {"raw_ipv4_ipv6_sockets_icmp_and_custom_proto", test_raw_ipv4_ipv6_sockets_icmp_and_custom_proto},
 #if !FSA_HOST_NO_SYS
         {"posix_multithreaded_actor", test_posix_multithreaded_actor},
 #endif

@@ -19,13 +19,13 @@
 #define FSA_ARP_STEP_SCRATCH_BYTES 4096U
 #endif
 #define FSA_ARP_NUM_STATES 3
-#define FSA_ARP_NUM_SCALAR_VARS 1
+#define FSA_ARP_NUM_SCALAR_VARS 2
 #define FSA_ARP_NUM_BYTE_VARS 5
 #define FSA_ARP_NUM_EVENTS 5
 #define FSA_ARP_NUM_TIMERS 2
 #define FSA_ARP_NUM_MESSAGES 1
 #define FSA_ARP_NUM_STRINGS 0
-#define FSA_ARP_NUM_RULES 22
+#define FSA_ARP_NUM_RULES 25
 
 #ifndef FSA_ARP_CHECK_CONFLICTS
 #ifdef FSA_STRICT
@@ -80,6 +80,7 @@ enum {
 /* Scalar variables */
 enum {
     FSA_ARP_SVAR_RETRIES = 0,
+    FSA_ARP_SVAR_VLAN_TCI = 1,
 };
 
 /* Byte variables */
@@ -116,7 +117,7 @@ enum {
 typedef struct fsa_arp_machine {
     int state;
     int64_t now_ms;
-    int64_t v[1];
+    int64_t v[2];
     uint16_t blen[5];
     uint8_t bpool[FSA_ARP_BYTE_POOL_BYTES];
     int64_t due[2];

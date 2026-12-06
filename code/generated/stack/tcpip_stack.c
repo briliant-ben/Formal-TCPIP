@@ -158,6 +158,16 @@ static int tcpip_stack_step_mod(tcpip_stack_system_t *sys, int mod_id, int slot,
             if (slot >= TCPIP_STACK_CAP_IGMPV2_HOST) return -FSA_ERR_INVALID_ARG;
             return fsa_igmp_step_ws(&sys->m_igmpv2_host[slot], now_ms, event, args, nargs, tcpip_stack_on_mod_emit, &ec, &arena, &sys->shared_saved.igmpv2_host, NULL);
 #endif
+#if TCPIP_STACK_ENABLE_AUTOIP_CLIENT
+        case TCPIP_STACK_MOD_AUTOIP_CLIENT:
+            if (slot >= TCPIP_STACK_CAP_AUTOIP_CLIENT) return -FSA_ERR_INVALID_ARG;
+            return fsa_autoip_step_ws(&sys->m_autoip_client[slot], now_ms, event, args, nargs, tcpip_stack_on_mod_emit, &ec, &arena, &sys->shared_saved.autoip_client, NULL);
+#endif
+#if TCPIP_STACK_ENABLE_SNTP_CLIENT
+        case TCPIP_STACK_MOD_SNTP_CLIENT:
+            if (slot >= TCPIP_STACK_CAP_SNTP_CLIENT) return -FSA_ERR_INVALID_ARG;
+            return fsa_sntp_step_ws(&sys->m_sntp_client[slot], now_ms, event, args, nargs, tcpip_stack_on_mod_emit, &ec, &arena, &sys->shared_saved.sntp_client, NULL);
+#endif
         default: return -FSA_ERR_INVALID_ARG;
     }
 }
@@ -249,7 +259,7 @@ typedef struct {
     uint8_t nargs;
 } tcpip_stack_route_entry_t;
 
-static const tcpip_stack_route_entry_t tcpip_stack_route_tbl[42] = {
+static const tcpip_stack_route_entry_t tcpip_stack_route_tbl[50] = {
     { 255U, 0U, 0U, 0U },
     { 0U, (uint16_t)TCPIP_STACK_OUT_WIRE_TX, 0U, 0U },
 #if TCPIP_STACK_ENABLE_IPV6_ICMPV6
@@ -259,6 +269,12 @@ static const tcpip_stack_route_entry_t tcpip_stack_route_tbl[42] = {
 #endif
     { 2U, 0U, 0U, 0U },
     { 2U, 1U, 0U, 0U },
+#if TCPIP_STACK_ENABLE_AUTOIP_CLIENT
+    { 1U, (uint16_t)TCPIP_STACK_MOD_AUTOIP_CLIENT, (uint16_t)FSA_AUTOIP_EV_AUTOIP_ARP_RX, 4U },
+#else
+    { 255U, 0U, 0U, 0U },
+#endif
+    { 0U, (uint16_t)TCPIP_STACK_OUT_RAW4_RX, 0U, 0U },
     { 2U, 2U, 0U, 0U },
     { 2U, 3U, 0U, 0U },
     { 2U, 4U, 0U, 0U },
@@ -285,6 +301,7 @@ static const tcpip_stack_route_entry_t tcpip_stack_route_tbl[42] = {
 #else
     { 255U, 0U, 0U, 0U },
 #endif
+    { 0U, (uint16_t)TCPIP_STACK_OUT_RAW6_RX, 0U, 0U },
     { 2U, 10U, 0U, 0U },
     { 2U, 11U, 0U, 0U },
 #if TCPIP_STACK_ENABLE_IPV6_ICMPV6
@@ -332,58 +349,73 @@ static const tcpip_stack_route_entry_t tcpip_stack_route_tbl[42] = {
     { 0U, (uint16_t)TCPIP_STACK_OUT_DNS_RESOLVED, 0U, 0U },
     { 0U, (uint16_t)TCPIP_STACK_OUT_DNS_FAILED, 0U, 0U },
     { 1U, (uint16_t)TCPIP_STACK_MOD_ETH_IPV4_ICMP, (uint16_t)FSA_ETH_IP_EV_CFG_MCAST_SET, 3U },
+    { 2U, 17U, 0U, 0U },
+    { 1U, (uint16_t)TCPIP_STACK_MOD_ETH_IPV4_ICMP, (uint16_t)FSA_ETH_IP_EV_CFG_SET_IP, 4U },
+    { 0U, (uint16_t)TCPIP_STACK_OUT_AUTOIP_STOPPED, 0U, 0U },
+    { 0U, (uint16_t)TCPIP_STACK_OUT_SNTP_SYNCED, 0U, 0U },
+    { 0U, (uint16_t)TCPIP_STACK_OUT_SNTP_FAILED, 0U, 0U },
 };
 
-static const uint8_t tcpip_stack_mod_msg_route[TCPIP_STACK_NUM_MODULES][11] = {
-    { 0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U },
-    { 0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U },
-    { 0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U },
-    { 1U, 2U, 3U, 4U, 5U, 7U, 6U, 8U, 0U, 0U, 0U },
-    { 1U, 0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U },
+static const uint8_t tcpip_stack_mod_msg_route[TCPIP_STACK_NUM_MODULES][12] = {
+    { 0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U },
+    { 0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U },
+    { 0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U },
+    { 1U, 2U, 3U, 5U, 4U, 7U, 9U, 8U, 6U, 10U, 0U, 0U },
+    { 1U, 0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U },
 #if TCPIP_STACK_ENABLE_IPV4_REASS
-    { 9U, 10U, 0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U },
+    { 11U, 12U, 0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U },
 #else
     { 0U },
 #endif
 #if TCPIP_STACK_ENABLE_IPV6_ICMPV6
-    { 1U, 15U, 16U, 17U, 18U, 12U, 13U, 14U, 11U, 19U, 20U },
+    { 1U, 17U, 18U, 19U, 20U, 14U, 15U, 16U, 13U, 22U, 21U, 23U },
 #else
     { 0U },
 #endif
 #if TCPIP_STACK_ENABLE_MLDV2_HOST
-    { 21U, 22U, 0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U },
+    { 24U, 25U, 0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U },
 #else
     { 0U },
 #endif
 #if TCPIP_STACK_ENABLE_DHCPV6_CLIENT
-    { 23U, 24U, 25U, 0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U },
+    { 26U, 27U, 28U, 0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U },
 #else
     { 0U },
 #endif
 #if TCPIP_STACK_ENABLE_NDP_NEIGHBOR
-    { 1U, 0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U },
+    { 1U, 0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U },
 #else
     { 0U },
 #endif
 #if TCPIP_STACK_ENABLE_IPV6_REASS
-    { 26U, 27U, 0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U },
+    { 29U, 30U, 0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U },
 #else
     { 0U },
 #endif
-    { 28U, 29U, 0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U },
-    { 28U, 30U, 31U, 32U, 33U, 34U, 0U, 0U, 0U, 0U, 0U },
+    { 31U, 32U, 0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U },
+    { 31U, 33U, 34U, 35U, 36U, 37U, 0U, 0U, 0U, 0U, 0U, 0U },
 #if TCPIP_STACK_ENABLE_DHCPV4_CLIENT
-    { 35U, 36U, 37U, 0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U },
+    { 38U, 39U, 40U, 0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U },
 #else
     { 0U },
 #endif
 #if TCPIP_STACK_ENABLE_DNS_RESOLVER
-    { 28U, 38U, 39U, 40U, 0U, 0U, 0U, 0U, 0U, 0U, 0U },
+    { 31U, 41U, 42U, 43U, 0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U },
 #else
     { 0U },
 #endif
 #if TCPIP_STACK_ENABLE_IGMPV2_HOST
-    { 35U, 41U, 0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U },
+    { 38U, 44U, 0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U },
+#else
+    { 0U },
+#endif
+#if TCPIP_STACK_ENABLE_AUTOIP_CLIENT
+    { 1U, 45U, 46U, 47U, 0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U },
+#else
+    { 0U },
+#endif
+#if TCPIP_STACK_ENABLE_SNTP_CLIENT
+    { 31U, 48U, 49U, 0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U },
 #else
     { 0U },
 #endif
@@ -397,7 +429,7 @@ static void tcpip_stack_drain_bus(tcpip_stack_system_t *sys, int64_t now_ms) {
         const tcpip_stack_bus_item_t *it = &item;
         sys->bus_head = (uint16_t)((sys->bus_head + 1U) % (uint16_t)TCPIP_STACK_BUS_QUEUE_CAP);
         sys->bus_count--;
-        uint8_t ridx = (it->src_mod < TCPIP_STACK_NUM_MODULES && it->msg_id >= 0 && it->msg_id < 11)
+        uint8_t ridx = (it->src_mod < TCPIP_STACK_NUM_MODULES && it->msg_id >= 0 && it->msg_id < 12)
             ? tcpip_stack_mod_msg_route[it->src_mod][it->msg_id] : 0U;
         const tcpip_stack_route_entry_t re = tcpip_stack_route_tbl[ridx];
         if (re.kind == 0U) {
@@ -441,7 +473,7 @@ static void tcpip_stack_drain_bus(tcpip_stack_system_t *sys, int64_t now_ms) {
                             }
                             if (target_slot < 0) target_slot = tcpip_stack_upsert_slot_arp_neighbor(sys);
                             if (target_slot >= 0) {
-                                (void)tcpip_stack_step_mod(sys, TCPIP_STACK_MOD_ARP_NEIGHBOR, target_slot, now_ms, FSA_ARP_EV_ARP_RESOLVE_TX, it->fields, 4);
+                                (void)tcpip_stack_step_mod(sys, TCPIP_STACK_MOD_ARP_NEIGHBOR, target_slot, now_ms, FSA_ARP_EV_ARP_RESOLVE_TX, it->fields, 5);
                                 matched = 1;
                             }
                         }
@@ -564,6 +596,25 @@ static void tcpip_stack_drain_bus(tcpip_stack_system_t *sys, int64_t now_ms) {
                                     matched = 1;
                                 }
                             rb3_L1: (void)0;
+                            }
+                        }
+        #endif
+        #if TCPIP_STACK_ENABLE_SNTP_CLIENT
+                        if (!matched) {
+                            {
+                                if (!((it->fields[2].i64 == INT64_C(123)) && (it->fields[3].i64 == INT64_C(49123)))) goto rb3_L2;
+                                int target_slot = -1;
+                                for (int i = 0; i < TCPIP_STACK_CAP_SNTP_CLIENT; i++) {
+                                    const fsa_sntp_machine_t *cand = &sys->m_sntp_client[i];
+                                    if (!(cand->state == FSA_SNTP_STATE_QUERYING)) continue;
+                                    target_slot = i; break;
+                                }
+                                if (target_slot >= 0) {
+                                    fsa_val_t rargs[1] = { it->fields[4] };
+                                    (void)tcpip_stack_step_mod(sys, TCPIP_STACK_MOD_SNTP_CLIENT, target_slot, now_ms, FSA_SNTP_EV_SNTP_RX, rargs, 1);
+                                    matched = 1;
+                                }
+                            rb3_L2: (void)0;
                             }
                         }
         #endif
@@ -732,7 +783,7 @@ static void tcpip_stack_drain_bus(tcpip_stack_system_t *sys, int64_t now_ms) {
                             }
                             if (target_slot < 0) target_slot = tcpip_stack_upsert_slot_ndp_neighbor(sys);
                             if (target_slot >= 0) {
-                                (void)tcpip_stack_step_mod(sys, TCPIP_STACK_MOD_NDP_NEIGHBOR, target_slot, now_ms, FSA_NDP_EV_NDP_RESOLVE_TX, it->fields, 4);
+                                (void)tcpip_stack_step_mod(sys, TCPIP_STACK_MOD_NDP_NEIGHBOR, target_slot, now_ms, FSA_NDP_EV_NDP_RESOLVE_TX, it->fields, 5);
                                 matched = 1;
                             }
                         }
@@ -905,6 +956,25 @@ static void tcpip_stack_drain_bus(tcpip_stack_system_t *sys, int64_t now_ms) {
                             }
                         }
         #endif
+        #if TCPIP_STACK_ENABLE_SNTP_CLIENT
+                        if (!matched) {
+                            {
+                                if (!((it->fields[2].i64 == INT64_C(123)) && (it->fields[3].i64 == INT64_C(49123)))) goto rb10_L2;
+                                int target_slot = -1;
+                                for (int i = 0; i < TCPIP_STACK_CAP_SNTP_CLIENT; i++) {
+                                    const fsa_sntp_machine_t *cand = &sys->m_sntp_client[i];
+                                    if (!(cand->state == FSA_SNTP_STATE_QUERYING)) continue;
+                                    target_slot = i; break;
+                                }
+                                if (target_slot >= 0) {
+                                    fsa_val_t rargs[1] = { it->fields[4] };
+                                    (void)tcpip_stack_step_mod(sys, TCPIP_STACK_MOD_SNTP_CLIENT, target_slot, now_ms, FSA_SNTP_EV_SNTP_RX, rargs, 1);
+                                    matched = 1;
+                                }
+                            rb10_L2: (void)0;
+                            }
+                        }
+        #endif
                         if (!matched) {
         #if TCPIP_STACK_ENABLE_IPV6_ICMPV6
                             {
@@ -1002,6 +1072,11 @@ static void tcpip_stack_drain_bus(tcpip_stack_system_t *sys, int64_t now_ms) {
                     {
                         (void)tcpip_stack_step_mod(sys, TCPIP_STACK_MOD_ETH_IPV4_ICMP, (int)(0), now_ms, FSA_ETH_IP_EV_CFG_SET_IP, it->fields, 4);
                     }
+        #if TCPIP_STACK_ENABLE_AUTOIP_CLIENT
+                    {
+                        (void)tcpip_stack_step_mod(sys, TCPIP_STACK_MOD_AUTOIP_CLIENT, (int)(0), now_ms, FSA_AUTOIP_EV_AUTOIP_STOP, NULL, 0);
+                    }
+        #endif
                     {
                         if (sys->on_output) sys->on_output(sys->output_ctx, TCPIP_STACK_OUT_DHCP_BOUND, it->src_slot, it->fields, it->nfields);
                     }
@@ -1037,6 +1112,15 @@ static void tcpip_stack_drain_bus(tcpip_stack_system_t *sys, int64_t now_ms) {
                         }
         #endif
                         (void)matched;
+                    }
+                    break;
+                }
+                case 17: {
+                    {
+                        (void)tcpip_stack_step_mod(sys, TCPIP_STACK_MOD_ETH_IPV4_ICMP, (int)(0), now_ms, FSA_ETH_IP_EV_CFG_SET_IP, it->fields, 4);
+                    }
+                    {
+                        if (sys->on_output) sys->on_output(sys->output_ctx, TCPIP_STACK_OUT_AUTOIP_BOUND, it->src_slot, it->fields, it->nfields);
                     }
                     break;
                 }
@@ -1150,6 +1234,18 @@ int tcpip_stack_init(tcpip_stack_system_t *sys, tcpip_stack_host_output_fn on_ou
         if (rc != FSA_OK) return rc;
     }
 #endif
+#if TCPIP_STACK_ENABLE_AUTOIP_CLIENT
+    for (int i = 0; i < TCPIP_STACK_CAP_AUTOIP_CLIENT; i++) {
+        int rc = fsa_autoip_init(&sys->m_autoip_client[i]);
+        if (rc != FSA_OK) return rc;
+    }
+#endif
+#if TCPIP_STACK_ENABLE_SNTP_CLIENT
+    for (int i = 0; i < TCPIP_STACK_CAP_SNTP_CLIENT; i++) {
+        int rc = fsa_sntp_init(&sys->m_sntp_client[i]);
+        if (rc != FSA_OK) return rc;
+    }
+#endif
     (void)tcpip_stack_step_mod(sys, TCPIP_STACK_MOD_SYS_PORT, 0, 0, FSA_SYS_PORT_EV_PORT_START, NULL, 0);
     (void)tcpip_stack_step_mod(sys, TCPIP_STACK_MOD_STACK_ACTOR, 0, 0, FSA_STACK_ACTOR_EV_ACTOR_START, NULL, 0);
     tcpip_stack_drain_bus(sys, 0);
@@ -1228,6 +1324,18 @@ int64_t tcpip_stack_next_due_ms(const tcpip_stack_system_t *sys) {
 #if TCPIP_STACK_ENABLE_IGMPV2_HOST
     for (int i = 0; i < TCPIP_STACK_CAP_IGMPV2_HOST; i++) {
         int64_t d = fsa_igmp_next_due_ms(&sys->m_igmpv2_host[i]);
+        if (d >= 0 && (best < 0 || d < best)) best = d;
+    }
+#endif
+#if TCPIP_STACK_ENABLE_AUTOIP_CLIENT
+    for (int i = 0; i < TCPIP_STACK_CAP_AUTOIP_CLIENT; i++) {
+        int64_t d = fsa_autoip_next_due_ms(&sys->m_autoip_client[i]);
+        if (d >= 0 && (best < 0 || d < best)) best = d;
+    }
+#endif
+#if TCPIP_STACK_ENABLE_SNTP_CLIENT
+    for (int i = 0; i < TCPIP_STACK_CAP_SNTP_CLIENT; i++) {
+        int64_t d = fsa_sntp_next_due_ms(&sys->m_sntp_client[i]);
         if (d >= 0 && (best < 0 || d < best)) best = d;
     }
 #endif
@@ -1363,6 +1471,30 @@ int tcpip_stack_tick(tcpip_stack_system_t *sys, int64_t now_ms) {
                 fsa_arena_t arena = { sys->shared_arena_buf, 0U, (uint32_t)TCPIP_STACK_SHARED_ARENA_CAP };
                 tcpip_stack_emit_ctx_t ec = { sys, (uint8_t)TCPIP_STACK_MOD_IGMPV2_HOST, (uint16_t)i };
                 int rc = fsa_igmp_tick_one_ws(&sys->m_igmpv2_host[i], now_ms, tcpip_stack_on_mod_emit, &ec, &arena, &sys->shared_saved.igmpv2_host, NULL);
+                if (rc < 0) return rc;
+                if (rc > 0) { progressed = 1; steps++; }
+            }
+        }
+#endif
+#if TCPIP_STACK_ENABLE_AUTOIP_CLIENT
+        for (int i = 0; i < TCPIP_STACK_CAP_AUTOIP_CLIENT; i++) {
+            int64_t d = fsa_autoip_next_due_ms(&sys->m_autoip_client[i]);
+            if (d >= 0 && d <= now_ms) {
+                fsa_arena_t arena = { sys->shared_arena_buf, 0U, (uint32_t)TCPIP_STACK_SHARED_ARENA_CAP };
+                tcpip_stack_emit_ctx_t ec = { sys, (uint8_t)TCPIP_STACK_MOD_AUTOIP_CLIENT, (uint16_t)i };
+                int rc = fsa_autoip_tick_one_ws(&sys->m_autoip_client[i], now_ms, tcpip_stack_on_mod_emit, &ec, &arena, &sys->shared_saved.autoip_client, NULL);
+                if (rc < 0) return rc;
+                if (rc > 0) { progressed = 1; steps++; }
+            }
+        }
+#endif
+#if TCPIP_STACK_ENABLE_SNTP_CLIENT
+        for (int i = 0; i < TCPIP_STACK_CAP_SNTP_CLIENT; i++) {
+            int64_t d = fsa_sntp_next_due_ms(&sys->m_sntp_client[i]);
+            if (d >= 0 && d <= now_ms) {
+                fsa_arena_t arena = { sys->shared_arena_buf, 0U, (uint32_t)TCPIP_STACK_SHARED_ARENA_CAP };
+                tcpip_stack_emit_ctx_t ec = { sys, (uint8_t)TCPIP_STACK_MOD_SNTP_CLIENT, (uint16_t)i };
+                int rc = fsa_sntp_tick_one_ws(&sys->m_sntp_client[i], now_ms, tcpip_stack_on_mod_emit, &ec, &arena, &sys->shared_saved.sntp_client, NULL);
                 if (rc < 0) return rc;
                 if (rc > 0) { progressed = 1; steps++; }
             }

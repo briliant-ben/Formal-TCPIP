@@ -258,6 +258,30 @@
         "group_ip": 4,
         "local_ip": 4
       }
+    },
+    "autoip_client": {
+      "model": "stack/autoip_client.json",
+      "prefix": "fsa_autoip",
+      "capacity": 1,
+      "optional": true,
+      "byte_cap": 64,
+      "arena_cap": 2048,
+      "byte_var_caps": {
+        "local_mac": 6,
+        "cand_ip": 4
+      }
+    },
+    "sntp_client": {
+      "model": "stack/sntp_client.json",
+      "prefix": "fsa_sntp",
+      "capacity": 1,
+      "optional": true,
+      "byte_cap": 128,
+      "arena_cap": 2048,
+      "byte_var_caps": {
+        "src_ip": 16,
+        "server_ip": 16
+      }
     }
   },
   "architecture_hooks": {
@@ -285,7 +309,13 @@
     "DNS_RESOLVED",
     "DNS_FAILED",
     "IPV6_SLAAC_BOUND",
-    "DHCP6_BOUND"
+    "DHCP6_BOUND",
+    "AUTOIP_BOUND",
+    "AUTOIP_STOPPED",
+    "SNTP_SYNCED",
+    "SNTP_FAILED",
+    "RAW4_RX",
+    "RAW6_RX"
   ],
   "routes": {
     "eth_ipv4_icmp.wire_tx": {
@@ -362,6 +392,9 @@
         },
         {
           "from_field": "pkt"
+        },
+        {
+          "from_field": "vlan_tci"
         }
       ]
     },
@@ -689,8 +722,38 @@
         },
         {
           "from_field": "pkt"
+        },
+        {
+          "from_field": "vlan_tci"
         }
       ]
+    },
+    "eth_ipv4_icmp.arp_obs": {
+      "kind": "singleton",
+      "target": "autoip_client",
+      "event": "autoip.arp_rx",
+      "args": [
+        {
+          "from_field": "op"
+        },
+        {
+          "from_field": "spa"
+        },
+        {
+          "from_field": "tpa"
+        },
+        {
+          "from_field": "sha"
+        }
+      ]
+    },
+    "eth_ipv4_icmp.raw_rx": {
+      "kind": "host_out",
+      "out_id": "RAW4_RX"
+    },
+    "ipv6_icmpv6.raw6_rx": {
+      "kind": "host_out",
+      "out_id": "RAW6_RX"
     },
     "eth_ipv4_icmp.frag_in": {
       "kind": "upsert",
@@ -942,6 +1005,30 @@
           ],
           "match_vars": [],
           "event": "dns.rx",
+          "args": [
+            {
+              "from_field": "data"
+            }
+          ]
+        },
+        {
+          "kind": "match",
+          "target": "sntp_client",
+          "in_states": [
+            "QUERYING"
+          ],
+          "when_field_eq": [
+            {
+              "field": "src_port",
+              "int": 123
+            },
+            {
+              "field": "dst_port",
+              "int": 49123
+            }
+          ],
+          "match_vars": [],
+          "event": "sntp.rx",
           "args": [
             {
               "from_field": "data"
@@ -1648,6 +1735,30 @@
               "from_field": "data"
             }
           ]
+        },
+        {
+          "kind": "match",
+          "target": "sntp_client",
+          "in_states": [
+            "QUERYING"
+          ],
+          "when_field_eq": [
+            {
+              "field": "src_port",
+              "int": 123
+            },
+            {
+              "field": "dst_port",
+              "int": 49123
+            }
+          ],
+          "match_vars": [],
+          "event": "sntp.rx",
+          "args": [
+            {
+              "from_field": "data"
+            }
+          ]
         }
       ],
       "on_miss": {
@@ -2148,6 +2259,12 @@
         ]
       },
       {
+        "kind": "singleton",
+        "target": "autoip_client",
+        "event": "autoip.stop",
+        "args": []
+      },
+      {
         "kind": "host_out",
         "out_id": "DHCP_BOUND"
       }
@@ -2228,6 +2345,118 @@
     "dns_resolver.dns_failed": {
       "kind": "host_out",
       "out_id": "DNS_FAILED"
+    },
+    "autoip_client.wire_tx": {
+      "kind": "host_out",
+      "out_id": "WIRE_TX"
+    },
+    "autoip_client.autoip_bound": [
+      {
+        "kind": "singleton",
+        "target": "eth_ipv4_icmp",
+        "event": "cfg.set_ip",
+        "args": [
+          {
+            "from_field": "ip"
+          },
+          {
+            "from_field": "mask"
+          },
+          {
+            "from_field": "gw"
+          },
+          {
+            "from_field": "dns_ip"
+          }
+        ]
+      },
+      {
+        "kind": "host_out",
+        "out_id": "AUTOIP_BOUND"
+      }
+    ],
+    "autoip_client.autoip_relinquish": {
+      "kind": "singleton",
+      "target": "eth_ipv4_icmp",
+      "event": "cfg.set_ip",
+      "args": [
+        {
+          "from_field": "ip"
+        },
+        {
+          "from_field": "mask"
+        },
+        {
+          "from_field": "gw"
+        },
+        {
+          "from_field": "dns_ip"
+        }
+      ]
+    },
+    "autoip_client.autoip_stopped": {
+      "kind": "host_out",
+      "out_id": "AUTOIP_STOPPED"
+    },
+    "sntp_client.tx_ip": [
+      {
+        "kind": "singleton",
+        "target": "eth_ipv4_icmp",
+        "when_field_eq": [
+          {
+            "field": "dst_ip",
+            "bytes_len": 4
+          }
+        ],
+        "event": "l3.tx_ip",
+        "args": [
+          {
+            "from_field": "src_ip"
+          },
+          {
+            "from_field": "dst_ip"
+          },
+          {
+            "from_field": "proto"
+          },
+          {
+            "from_field": "payload"
+          }
+        ]
+      },
+      {
+        "kind": "singleton",
+        "target": "ipv6_icmpv6",
+        "when_field_eq": [
+          {
+            "field": "dst_ip",
+            "bytes_len": 16
+          }
+        ],
+        "event": "l3.tx_ip6",
+        "args": [
+          {
+            "from_field": "src_ip"
+          },
+          {
+            "from_field": "dst_ip"
+          },
+          {
+            "from_field": "proto"
+          },
+          {
+            "from_field": "payload"
+          }
+        ]
+      }
+    ],
+    "sntp_client.sntp_synced": {
+      "kind": "host_out",
+      "out_id": "SNTP_SYNCED"
+    },
+    "sntp_client.sntp_failed": {
+      "kind": "host_out",
+      "out_id": "SNTP_FAILED"
     }
   },
   "entrypoints": [
@@ -2818,6 +3047,116 @@
       "slot_mode": "singleton",
       "event": "dhcp6.release",
       "params": [],
+      "is_api": true
+    },
+    {
+      "name": "eth_set_vlan",
+      "target": "eth_ipv4_icmp",
+      "slot_mode": "singleton",
+      "event": "cfg.set_vlan",
+      "params": [
+        {
+          "name": "vlan_id",
+          "type": "int"
+        },
+        {
+          "name": "pcp",
+          "type": "int"
+        }
+      ],
+      "is_api": true
+    },
+    {
+      "name": "eth_set_raw",
+      "target": "eth_ipv4_icmp",
+      "slot_mode": "singleton",
+      "event": "cfg.set_raw",
+      "params": [
+        {
+          "name": "enabled",
+          "type": "int"
+        }
+      ],
+      "is_api": true
+    },
+    {
+      "name": "ip6_set_vlan",
+      "target": "ipv6_icmpv6",
+      "slot_mode": "singleton",
+      "event": "cfg.set_vlan",
+      "params": [
+        {
+          "name": "vlan_id",
+          "type": "int"
+        },
+        {
+          "name": "pcp",
+          "type": "int"
+        }
+      ],
+      "is_api": true
+    },
+    {
+      "name": "ip6_set_raw",
+      "target": "ipv6_icmpv6",
+      "slot_mode": "singleton",
+      "event": "cfg.set_raw",
+      "params": [
+        {
+          "name": "enabled",
+          "type": "int"
+        }
+      ],
+      "is_api": true
+    },
+    {
+      "name": "autoip_start",
+      "target": "autoip_client",
+      "slot_mode": "singleton",
+      "event": "autoip.start",
+      "params": [
+        {
+          "name": "mac",
+          "type": "bytes"
+        },
+        {
+          "name": "seed",
+          "type": "int"
+        },
+        {
+          "name": "vlan_tci",
+          "type": "int"
+        }
+      ],
+      "is_api": true
+    },
+    {
+      "name": "autoip_stop",
+      "target": "autoip_client",
+      "slot_mode": "singleton",
+      "event": "autoip.stop",
+      "params": [],
+      "is_api": true
+    },
+    {
+      "name": "sntp_query",
+      "target": "sntp_client",
+      "slot_mode": "singleton",
+      "event": "sntp.query",
+      "params": [
+        {
+          "name": "src_ip",
+          "type": "bytes"
+        },
+        {
+          "name": "server_ip",
+          "type": "bytes"
+        },
+        {
+          "name": "orig_sec",
+          "type": "int"
+        }
+      ],
       "is_api": true
     },
     {

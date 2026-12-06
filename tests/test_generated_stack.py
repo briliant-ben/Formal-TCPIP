@@ -28,10 +28,10 @@ class GeneratedStackTests(unittest.TestCase):
         stack_code_pin = json.loads((ROOT / 'code/stack_framework.json').read_text(encoding='utf-8'))
         stack_formal_pin = json.loads((ROOT / 'formal/stack/framework.json').read_text(encoding='utf-8'))
         self.assertEqual(stack_code_pin['commit'], stack_formal_pin['commit'])
-        self.assertEqual(len(stack_formal_pin['modules']), 16)
+        self.assertEqual(len(stack_formal_pin['modules']), 18)
 
         manifest = build_stack.verify_manifest()
-        self.assertEqual(len(manifest['modules']), 16)
+        self.assertEqual(len(manifest['modules']), 18)
 
         scan_roots = [
             ROOT / 'spec/arch', ROOT / 'spec/stack',
@@ -93,7 +93,7 @@ class GeneratedStackTests(unittest.TestCase):
                 check=True,
             )
             r_nosys = subprocess.run([str(nosys_bin)], capture_output=True, text=True, timeout=60, check=True)
-            self.assertIn('ALL 32 STACK SUITE TESTS PASSED (NO_SYS=1)', r_nosys.stdout)
+            self.assertIn('ALL 36 STACK SUITE TESTS PASSED (NO_SYS=1)', r_nosys.stdout)
 
             # 2. NO_SYS=0 multi-threaded POSIX actor suite (with -DFSA_STRICT=1 runtime checks!)
             posix_bin = troot / 'suite_posix_strict'
@@ -103,7 +103,7 @@ class GeneratedStackTests(unittest.TestCase):
                 check=True,
             )
             r_posix = subprocess.run([str(posix_bin)], capture_output=True, text=True, timeout=60, check=True)
-            self.assertIn('ALL 33 STACK SUITE TESTS PASSED (NO_SYS=0)', r_posix.stdout)
+            self.assertIn('ALL 37 STACK SUITE TESTS PASSED (NO_SYS=0)', r_posix.stdout)
 
             # 3. Live PCAP demo
             demo_res = stack_demo.run_demo(troot / 'demo_out')
@@ -143,7 +143,7 @@ class GeneratedStackTests(unittest.TestCase):
         )
         comp_data = json.loads(comp_res.stdout)
         self.assertEqual(comp_data['status'], 'pass')
-        self.assertEqual(comp_data['modules'], 16)
+        self.assertEqual(comp_data['modules'], 18)
         self.assertEqual(comp_data['cycles'], [])
         self.assertEqual(comp_data['errors'], [])
 

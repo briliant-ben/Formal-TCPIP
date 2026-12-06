@@ -2,7 +2,7 @@
   "schema": "fsa-system-v1",
   "system_prefix": "tcpip_stack",
   "recipe": "tcpip-stack-system.json",
-  "recipe_sha256": "f5db2f427559b254def9015121328597827b88281eeac53013b5dcb7f98f9d80",
+  "recipe_sha256": "88a5bb6b8c4c3621f6a7090bc462a3731d646352d75aae838062745f96a22655",
   "fast_dispatch": true,
   "modules": {
     "sys_port": {
@@ -34,21 +34,21 @@
     },
     "eth_ipv4_icmp": {
       "model": "stack/eth_ipv4_icmp.json",
-      "model_sha256": "53beb9d0b8e256c0626a8ee313464c8b314c0819ddefd366ab95f6af6a2764e0",
+      "model_sha256": "4ea3ef06ead02bc38e6ed7622015ad16d144833d1a7e2c16f87dd8fd94919903",
       "prefix": "fsa_eth_ip",
       "capacity": 1,
       "byte_pool_bytes": 94,
-      "rules": 34,
-      "shared_helpers": 151
+      "rules": 64,
+      "shared_helpers": 232
     },
     "arp_neighbor": {
       "model": "stack/arp_neighbor.json",
-      "model_sha256": "50f2e81197eb8184294bab51a7ceeb4436492b6387792678d28e9d997817f375",
+      "model_sha256": "633ecc29032ab8ffe6311430c83a2c2813524e2ab2579fca547fa3a5352c0685",
       "prefix": "fsa_arp",
       "capacity": 16,
       "byte_pool_bytes": 1520,
-      "rules": 22,
-      "shared_helpers": 10
+      "rules": 25,
+      "shared_helpers": 13
     },
     "ipv4_reass": {
       "model": "stack/ipv4_reass.json",
@@ -61,12 +61,12 @@
     },
     "ipv6_icmpv6": {
       "model": "stack/ipv6_icmpv6.json",
-      "model_sha256": "f45c6baf9de333b98206a17ca1985f6e6319b30f8f7c5ba659a28df22d7604d3",
+      "model_sha256": "8fa848986ce21b9e075a14f7cf2161cde946363b766097c409bfeb2784de8692",
       "prefix": "fsa_ip6",
       "capacity": 1,
       "byte_pool_bytes": 364,
-      "rules": 73,
-      "shared_helpers": 279
+      "rules": 80,
+      "shared_helpers": 288
     },
     "mldv2_host": {
       "model": "stack/mldv2_host.json",
@@ -88,12 +88,12 @@
     },
     "ndp_neighbor": {
       "model": "stack/ndp_neighbor.json",
-      "model_sha256": "26953fe2e10027cac31be19200edbf76b3a1d55e158c12693a4c932173e0d979",
+      "model_sha256": "172e8efcd3cbef2a6ce259eb1106548e09ebbc5cc9f6cd80eb3ec0351cabbab7",
       "prefix": "fsa_ndp",
       "capacity": 8,
       "byte_pool_bytes": 1544,
       "rules": 39,
-      "shared_helpers": 17
+      "shared_helpers": 21
     },
     "ipv6_reass": {
       "model": "stack/ipv6_reass.json",
@@ -148,6 +148,24 @@
       "byte_pool_bytes": 8,
       "rules": 14,
       "shared_helpers": 3
+    },
+    "autoip_client": {
+      "model": "stack/autoip_client.json",
+      "model_sha256": "e989750464d8dd5b36cbc3da2b2193fdaac8cab3757ba7c427631b30c73f2c50",
+      "prefix": "fsa_autoip",
+      "capacity": 1,
+      "byte_pool_bytes": 10,
+      "rules": 25,
+      "shared_helpers": 17
+    },
+    "sntp_client": {
+      "model": "stack/sntp_client.json",
+      "model_sha256": "192ef1db42f11f61eb4935896d5c34120f76f8d24102b85368cd8aad853383ea",
+      "prefix": "fsa_sntp",
+      "capacity": 1,
+      "byte_pool_bytes": 32,
+      "rules": 17,
+      "shared_helpers": 10
     }
   },
   "outputs": {
@@ -158,20 +176,20 @@
     "fsa_frame_pool.c": "72220f766c451f3c401c16a7125b38ff5a37f495bd4d982ce470d22c6d81a701",
     "fsa_stack_actor.h": "823482b81c7e55a2660d6334d67bd78489cf4b15ac0bf34d0b48b8edb7a9a07b",
     "fsa_stack_actor.c": "cb88a89f32c792b9db2a4d53ea348241ca58a03160f114d3448af89faa8d076e",
-    "fsa_eth_ip.h": "bee820a5a48e62696b4835718cd0f1bca0eeea72a257a6ac373efbef0dcf07f5",
-    "fsa_eth_ip.c": "6984f79ecf8edb743ae6bfa07072f46cd946f9939ada97446082943bc1f12e38",
-    "fsa_arp.h": "a91f63c17c88fdaa2e7e50ba2e6715b0e747da6fbce5fde9611489592cefb555",
-    "fsa_arp.c": "5f1275de54ed8717c2cc63b270cbf36af1d22b3cdc4e0db47fa3cb024a0ab1c9",
+    "fsa_eth_ip.h": "59f0ece68c0f08378d3f5a347d46ac7a2d0a02a4158b223094ffd3a8a1bd15b0",
+    "fsa_eth_ip.c": "bb374d32946c63e9c50f690fd3cf4963d03208d91a5dc4c0f2af5297d5f88ae2",
+    "fsa_arp.h": "17fbe52fd307d6ecb61d069c34c14f79422ee2b490f99577536bebb42ea5d264",
+    "fsa_arp.c": "60f531a322f17d10a9b7ac4f482407cf13f8271457993d2267fc6da30ff16de3",
     "fsa_reass.h": "ebe93d0972214ea24b76aa31a37bf5e65c9de539adb55b85599c6ff5717ba742",
     "fsa_reass.c": "a2a685a788b11111876652e01622c3daa0952f748e16d408039eb02ce3311a71",
-    "fsa_ip6.h": "61403b18257996b32b629b5437c06faab9d6a2279a9678378bad022e2212f1c0",
-    "fsa_ip6.c": "06278896d89072966b94218ac5085f2c01ce3f93269eb0ba9693258245dc4b97",
+    "fsa_ip6.h": "f70452a920274446282e05a3cbb6abea100aa41b112ade3c325263d59385bbf4",
+    "fsa_ip6.c": "834c92321fcafbc5c9123b5714dbe970f4ac9699bc7031e257ad32f0b6a1bd56",
     "fsa_mldv2.h": "4f2d52b46aff21095d869320fb96bcb6a5f493041441e8ae85a6967aee926c18",
     "fsa_mldv2.c": "02957799e2622730b7bdc1e913cc20dc540ab8270eda6a0907d0e5762cef73cf",
     "fsa_dhcp6.h": "9d565736a7b151b53478f9453c8c89ffb835b5b552137e41cf3f2bf39551bff3",
     "fsa_dhcp6.c": "960cce5b400d3d9ce2e03b659c0b2c3d61063a98a792b29ccad9c441a1e7cbe2",
-    "fsa_ndp.h": "2b995361eb8201d677a0b5082c482daabbc342d9c6a01e9fc5e3b8d9aee0d002",
-    "fsa_ndp.c": "f321314ffe79b6171c10fff43cb2cc200131b51c96625c3b8a93735546805b75",
+    "fsa_ndp.h": "1b8515fdee146951cacece6fbcfe5fc815b9883cc100391ff5bae2f5b82485df",
+    "fsa_ndp.c": "1811aa29931cc9e29df182863d430808ed07282c24e7db11c505d8c7ae291f05",
     "fsa_reass6.h": "4b968832c04e3070fdc4e86ca6e49a6f686706c7d523cf471d57fbe69856099b",
     "fsa_reass6.c": "215be3b7dd2f5171c86f74cc0277f93ea5c5dc4846c76de57b26a525e7f95a3e",
     "fsa_udp.h": "c010f6f96c0530fe3e3d4ead4cd0cbe419bd4d835c52b5d11f4eb4c15766ea7f",
@@ -184,7 +202,11 @@
     "fsa_dns.c": "64413f080cade0a9b8dde6634f5b8a75aa20dc488846dcf92e7b0c9b6ecf407f",
     "fsa_igmp.h": "93f918b82f8b39b025432a7282a6cb000843d7102813870d2ff46134d45c9471",
     "fsa_igmp.c": "3782bc65a058322ecc54671555707214181e42f4942087e6e56a529c54e24ac3",
-    "tcpip_stack.h": "03d1c8775aaf9e2626e7d2efdbed0eab36385263ff001bc773677a08769d8db8",
-    "tcpip_stack.c": "a66574d922743f1115423848ce7804550bea6eaccaf3d6068510016f9d9b3d3a"
+    "fsa_autoip.h": "d40d62c64bc7e2995e864e22ec2d80f84e2159725f308088107b1738a9508ae6",
+    "fsa_autoip.c": "9be449c2f30c657949f7cb9f3b42510cd41dfbce6781910fc8b780e26173979a",
+    "fsa_sntp.h": "7318ab07ba0857bcacd3b631eb0a838e8c3e6025691f25bc87bdfb3203298f00",
+    "fsa_sntp.c": "dc4abdcfb4bd1ca546f78ba1bbb54d03d5e26b477d2e196fc93049436f446eb8",
+    "tcpip_stack.h": "9bb7e0a2d8a57e4813165cf2ccd2852bcc54386551540eaf9b968f92393cb1e1",
+    "tcpip_stack.c": "0cc4e19ff89530a1e155d53db6da1504f2cd1157930d2b29a3f40ba50b109e42"
   }
 }

@@ -26,7 +26,7 @@
       "id": "stack/arp_neighbor",
       "model": "model/stack/arp_neighbor.json",
       "manifest": "formal/stack/stack/arp_neighbor/manifest.json",
-      "proof_manifest_sha256": "903d1943c5cd56cab8ca4ade9880d263dda55efb8fe69c7b3e309df65eb01450"
+      "proof_manifest_sha256": "8bba1abb9f3f6c2e1fdda19711b1d4c8134319915c2350be08171226156e4771"
     },
     {
       "id": "stack/ipv4_reass",
@@ -38,19 +38,19 @@
       "id": "stack/eth_ipv4_icmp",
       "model": "model/stack/eth_ipv4_icmp.json",
       "manifest": "formal/stack/stack/eth_ipv4_icmp/manifest.json",
-      "proof_manifest_sha256": "ffe799aa620c7a3dd9c91777168831f244e440d16b23cbacc01e1ba41adf7f22"
+      "proof_manifest_sha256": "de1db0f0b0a83da2b16e50f865d22a0219d88c9839018903f768732c739d824c"
     },
     {
       "id": "stack/ipv6_icmpv6",
       "model": "model/stack/ipv6_icmpv6.json",
       "manifest": "formal/stack/stack/ipv6_icmpv6/manifest.json",
-      "proof_manifest_sha256": "cd42a53e5be6afd0ef20dad7b1ae1e1a4d4f8fd3d33aa168ed152c90ec5ec8ad"
+      "proof_manifest_sha256": "5b68555aff5536fc6f5cc4647e35706477619e5e7328e67e8bb10414b7d262a7"
     },
     {
       "id": "stack/ndp_neighbor",
       "model": "model/stack/ndp_neighbor.json",
       "manifest": "formal/stack/stack/ndp_neighbor/manifest.json",
-      "proof_manifest_sha256": "4456826471212552ffdca68254c317b2b056c5555da2408b712652f935889c37"
+      "proof_manifest_sha256": "baf6475c901b3ad297ed0e80e10948da80fda635813998cd8843757b38106a2e"
     },
     {
       "id": "stack/ipv6_reass",
@@ -99,6 +99,18 @@
       "model": "model/stack/dhcpv6_client.json",
       "manifest": "formal/stack/stack/dhcpv6_client/manifest.json",
       "proof_manifest_sha256": "13999b19af44810da23046c0b073d2f85c547a8e7f2c9878f57de5dbc741dec8"
+    },
+    {
+      "id": "stack/autoip_client",
+      "model": "model/stack/autoip_client.json",
+      "manifest": "formal/stack/stack/autoip_client/manifest.json",
+      "proof_manifest_sha256": "c53c1fda9b502adc4cff8192c1a17a3f6aa91a52da0dee61bf7d20e48971a067"
+    },
+    {
+      "id": "stack/sntp_client",
+      "model": "model/stack/sntp_client.json",
+      "manifest": "formal/stack/stack/sntp_client/manifest.json",
+      "proof_manifest_sha256": "103dc914c11c68c9c91bf0f8210bd93cc1adf117295020822cea2fb3a4258973"
     }
   ]
 }

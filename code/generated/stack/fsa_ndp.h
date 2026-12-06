@@ -19,7 +19,7 @@
 #define FSA_NDP_STEP_SCRATCH_BYTES 4096U
 #endif
 #define FSA_NDP_NUM_STATES 5
-#define FSA_NDP_NUM_SCALAR_VARS 2
+#define FSA_NDP_NUM_SCALAR_VARS 3
 #define FSA_NDP_NUM_BYTE_VARS 5
 #define FSA_NDP_NUM_EVENTS 4
 #define FSA_NDP_NUM_TIMERS 2
@@ -81,7 +81,8 @@ enum {
 /* Scalar variables */
 enum {
     FSA_NDP_SVAR_RETRIES = 0,
-    FSA_NDP_SVAR_HAS_PENDING = 1,
+    FSA_NDP_SVAR_VLAN_TCI = 1,
+    FSA_NDP_SVAR_HAS_PENDING = 2,
 };
 
 /* Byte variables */
@@ -118,7 +119,7 @@ enum {
 typedef struct fsa_ndp_machine {
     int state;
     int64_t now_ms;
-    int64_t v[2];
+    int64_t v[3];
     uint16_t blen[5];
     uint8_t bpool[FSA_NDP_BYTE_POOL_BYTES];
     int64_t due[2];
