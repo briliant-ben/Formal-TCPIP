@@ -134,6 +134,22 @@ jobs:
         run: |
           set -o pipefail
           make stack-fuzz CC=gcc OUT=/tmp/tcpip-ci-stack 2>&1 | tee -a stack-c99.log
+      - name: Ensure Clang & LLVM coverage tools are installed
+        run: |
+          if ! command -v llvm-cov >/dev/null 2>&1 || ! command -v llvm-profdata >/dev/null 2>&1 || ! command -v clang >/dev/null 2>&1; then
+            sudo apt-get update
+            sudo apt-get install -y --no-install-recommends clang llvm
+          fi
+          clang --version
+          llvm-cov --version
+      - name: Run Clang libFuzzer (50,000 runs, ASan/UBSan + FSA_STRICT)
+        run: |
+          set -o pipefail
+          python3 tests/run_libfuzzer.py --out /tmp/tcpip-ci-libfuzzer --runs 50000 --require-libfuzzer 2>&1 | tee -a stack-c99.log
+      - name: Run llvm-cov coverage gate (>= 85% total, >= 88% generated C, >= 90% functions)
+        run: |
+          set -o pipefail
+          python3 tests/run_coverage.py --out /tmp/tcpip-ci-cov --min-line-cov 85.0 --min-gen-line-cov 88.0 --min-fn-cov 90.0 2>&1 | tee -a stack-c99.log
       - name: Build and test out-of-tree via CMake + CTest
         run: |
           set -o pipefail
@@ -141,14 +157,14 @@ jobs:
           cmake -S . -B /tmp/tcpip-ci-cmake -DCMAKE_BUILD_TYPE=Release 2>&1 | tee -a stack-c99.log
           cmake --build /tmp/tcpip-ci-cmake -j"$(nproc)" 2>&1 | tee -a stack-c99.log
           ctest --test-dir /tmp/tcpip-ci-cmake --output-on-failure 2>&1 | tee -a stack-c99.log
-      - name: Run live PCAP demo, Linux TAP interop, and -O2 benchmark
+      - name: Run live PCAP demo, isolated Linux netns+TAP interop, and -O2 benchmark
         run: |
           set -o pipefail
           make stack-demo stack-bench CC=gcc OUT=/tmp/tcpip-ci-stack 2>&1 | tee -a stack-c99.log
           if command -v tcpdump >/dev/null 2>&1; then
             tcpdump -nn -r /tmp/tcpip-ci-stack/demo/stack-live.pcap 2>&1 | tee -a stack-c99.log
           fi
-          sudo -E "$(command -v python3)" demo/tap_interop.py --out /tmp/tcpip-ci-tap --require-tap 2>&1 | tee -a stack-c99.log
+          sudo -E "$(command -v python3)" demo/tap_interop.py --out /tmp/tcpip-ci-tap --require-tap --netns 2>&1 | tee -a stack-c99.log
       - name: Publish stack build & test summary
         if: always()
         run: |
@@ -167,6 +183,11 @@ jobs:
             stack-c99.log
             /tmp/tcpip-ci-stack/demo/stack-live.pcap
             /tmp/tcpip-ci-stack/demo/summary.json
+            /tmp/tcpip-ci-cov/coverage-summary.json
+            /tmp/tcpip-ci-cov/coverage-report.txt
+            /tmp/tcpip-ci-libfuzzer/libfuzzer-summary.json
+            /tmp/tcpip-ci-tap/tap-summary.json
+            /tmp/tcpip-ci-tap/tap_capture.pcap
           if-no-files-found: warn
   tcpip-stack-formal:
     runs-on: ubuntu-24.04

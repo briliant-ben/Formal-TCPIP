@@ -1,5 +1,5 @@
 .DEFAULT_GOAL := help
-.PHONY: help run live formal demo test stack-build stack-tiny stack-cortex-m stack-test stack-asan stack-tsan stack-fuzz stack-demo stack-bench stack-tap stack-composition stack-regen stack-formal clean
+.PHONY: help run live formal demo test stack-build stack-tiny stack-cortex-m stack-test stack-asan stack-tsan stack-fuzz stack-libfuzzer stack-cov stack-demo stack-bench stack-tap stack-composition stack-regen stack-formal clean
 
 PYTHON ?= python3
 LEAN ?= lean
@@ -32,7 +32,9 @@ help:
 	@echo "  make stack-test     OUT=/tmp/tcpip-stack-out"
 	@echo "  make stack-asan   OUT=/tmp/tcpip-stack-out"
 	@echo "  make stack-tsan   OUT=/tmp/tcpip-stack-out"
-	@echo "  make stack-fuzz   OUT=/tmp/tcpip-stack-out"
+	@echo "  make stack-fuzz      OUT=/tmp/tcpip-stack-out"
+	@echo "  make stack-libfuzzer OUT=/tmp/tcpip-stack-out"
+	@echo "  make stack-cov       OUT=/tmp/tcpip-stack-out"
 	@echo "  make stack-demo   OUT=/tmp/tcpip-stack-out"
 	@echo "  make stack-bench  OUT=/tmp/tcpip-stack-out"
 	@echo "  make stack-tap    OUT=/tmp/tcpip-stack-out"
@@ -100,6 +102,14 @@ stack-fuzz:
 	$(PYTHON) code/build_stack.py --cc "$(CC)" --out "$(OUT)/fuzz" --opt=-O2 --extra-cflags="-g -DFSA_STRICT=1 -fsanitize=address,undefined -fno-omit-frame-pointer"
 	$(CC) $(CFLAGS_STACK) -O2 -g -DFSA_STRICT=1 -DFSA_FUZZ_STANDALONE -DFSA_HOST_NO_SYS=1 -fsanitize=address,undefined -fno-omit-frame-pointer tests/stack_fuzz.c "$(OUT)/fuzz/libtcpip_stack_nosys.a" -o "$(OUT)/fuzz/stack_fuzz"
 	$(ASAN_ENV) "$(OUT)/fuzz/stack_fuzz" --iters 20000
+
+stack-libfuzzer:
+	rm -rf "$(OUT)/libfuzzer"
+	$(PYTHON) tests/run_libfuzzer.py --out "$(OUT)/libfuzzer" --runs 50000 --cc clang
+
+stack-cov:
+	rm -rf "$(OUT)/cov"
+	$(PYTHON) tests/run_coverage.py --out "$(OUT)/cov" --cc clang --min-line-cov 85.0 --min-gen-line-cov 88.0 --min-fn-cov 90.0
 
 stack-tap:
 	$(PYTHON) demo/tap_interop.py --out "$(OUT)/tap"

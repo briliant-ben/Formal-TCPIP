@@ -3568,6 +3568,145 @@ static int test_dns_cname_nxdomain_and_cache_hit(void) {
     return 0;
 }
 
+/* 31. Phase D: Comprehensive socket facade error, option, v4-mapped, and resolve paths. */
+static int test_socket_error_and_option_paths(void) {
+    static const uint8_t ip4[4] = {10, 88, 0, 2};
+    static const uint8_t mask4[4] = {255, 255, 255, 0};
+    static const uint8_t gw4[4] = {10, 88, 0, 1};
+    static const uint8_t mac[6] = {0x02, 0x00, 0x00, 0x00, 0x88, 0x02};
+    static const uint8_t ip6[16] = {0xFD, 0x88, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2};
+    static const uint8_t gw6[16] = {0xFD, 0x88, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1};
+    fsa_host_stack_t *st;
+    tcpip_sock_ctx_t ctx;
+    uint8_t buf[32];
+    int s_tcp4, s_udp4, s_tcp6, s_udp6;
+    int optval = 0;
+    size_t optlen = sizeof(optval);
+    int64_t now = 5000;
+
+    CHECK(tcpip_sock_init(NULL, NULL) == -1, "sock_init null fails");
+    st = fsa_host_create(NULL, NULL, NULL);
+    CHECK(st != NULL, "create sock test stack");
+    CHECK(fsa_host_init_if(st, now, ip4, mask4, gw4, mac, 1500U) == FSA_OK, "init_if sock test");
+    CHECK(fsa_host_init_if6(st, now, ip6, 64U, gw6, mac, 1500U) == FSA_OK, "init_if6 sock test");
+    CHECK(tcpip_sock_init(&ctx, st) == 0, "sock_init ok");
+
+    /* Invalid fds & arguments */
+    CHECK(tcpip_socket(&ctx, 99) == -1, "invalid socket type");
+    CHECK(tcpip_socket_af(&ctx, 99, TCPIP_SOCK_STREAM) == -1, "invalid family");
+    CHECK(tcpip_close(&ctx, -1, now) == -1, "close invalid fd");
+    CHECK(tcpip_close(&ctx, 0, now) == -1, "close unused fd");
+    CHECK(tcpip_bind(&ctx, 0, NULL, now) == -1, "bind unused/null fd");
+    CHECK(tcpip_bind6(&ctx, 0, NULL, now) == -1, "bind6 unused/null fd");
+    CHECK(tcpip_listen(&ctx, 0, 1, now) == -1, "listen unused fd");
+    CHECK(tcpip_accept(&ctx, 0, NULL, 0U) == -1, "accept unused fd");
+    CHECK(tcpip_accept6(&ctx, 0, NULL, 0U) == -1, "accept6 unused fd");
+    CHECK(tcpip_connect(&ctx, 0, NULL, now, 0U) == -1, "connect unused fd");
+    CHECK(tcpip_connect6(&ctx, 0, NULL, now, 0U) == -1, "connect6 unused fd");
+    CHECK(tcpip_send(&ctx, 0, buf, 4U, now) == -1, "send unused fd");
+    CHECK(tcpip_recv(&ctx, 0, buf, sizeof(buf), now, 0U) == -1, "recv unused fd");
+    CHECK(tcpip_sendto(&ctx, 0, buf, 4U, NULL, now) == -1, "sendto unused fd");
+    CHECK(tcpip_recvfrom(&ctx, 0, buf, sizeof(buf), NULL, 0U) == -1, "recvfrom unused fd");
+    CHECK(tcpip_sendto6(&ctx, 0, buf, 4U, NULL, now) == -1, "sendto6 unused fd");
+    CHECK(tcpip_recvfrom6(&ctx, 0, buf, sizeof(buf), NULL, 0U) == -1, "recvfrom6 unused fd");
+
+    s_tcp4 = tcpip_socket(&ctx, TCPIP_SOCK_STREAM);
+    s_udp4 = tcpip_socket(&ctx, TCPIP_SOCK_DGRAM);
+    s_tcp6 = tcpip_socket_af(&ctx, TCPIP_AF_INET6, TCPIP_SOCK_STREAM);
+    s_udp6 = tcpip_socket_af(&ctx, TCPIP_AF_INET6, TCPIP_SOCK_DGRAM);
+    CHECK(s_tcp4 >= 0 && s_udp4 >= 0 && s_tcp6 >= 0 && s_udp6 >= 0, "open 4 sockets");
+
+    /* Wrong family / type checks */
+    tcpip_sockaddr_t a4;
+    tcpip_sockaddr6_t a6;
+    memset(&a4, 0, sizeof(a4));
+    memset(&a6, 0, sizeof(a6));
+    memcpy(a4.ip, ip4, 4U); a4.port = 9001U;
+    memcpy(a6.ip, ip6, 16U); a6.port = 9001U;
+    CHECK(tcpip_bind(&ctx, s_tcp4, NULL, now) == -1, "bind4 null addr rejected");
+    CHECK(tcpip_connect(&ctx, s_tcp4, NULL, now, 0U) == -1, "connect4 null peer rejected");
+    CHECK(tcpip_accept(&ctx, s_tcp4, NULL, 0U) == -1, "accept on non-listening tcp4 rejected");
+    CHECK(tcpip_bind6(&ctx, s_tcp4, &a6, now) == -1, "bind6 on AF_INET rejected");
+    CHECK(tcpip_connect6(&ctx, s_tcp4, &a6, now, 0U) == -1, "connect6 on AF_INET rejected");
+    CHECK(tcpip_accept6(&ctx, s_tcp4, NULL, 0U) == -1, "accept6 on AF_INET rejected");
+    CHECK(tcpip_listen(&ctx, s_udp4, 1, now) == -1, "listen on DGRAM rejected");
+    CHECK(tcpip_sendto(&ctx, s_tcp4, buf, 4U, &a4, now) == -1, "sendto on STREAM rejected");
+    CHECK(tcpip_sendto6(&ctx, s_tcp6, buf, 4U, &a6, now) == -1, "sendto6 on STREAM rejected");
+    CHECK(tcpip_recvfrom(&ctx, s_tcp4, buf, sizeof(buf), NULL, 0U) == -1, "recvfrom on STREAM rejected");
+    CHECK(tcpip_recvfrom6(&ctx, s_tcp6, buf, sizeof(buf), NULL, 0U) == -1, "recvfrom6 on STREAM rejected");
+    CHECK(tcpip_send(&ctx, s_udp4, buf, 4U, now) == -1, "unconnected UDP send rejected");
+    CHECK(tcpip_send(&ctx, s_udp6, buf, 4U, now) == -1, "unconnected UDP6 send rejected");
+
+    /* Socket options valid + invalid + clamping */
+    optval = 1;
+    CHECK(tcpip_setsockopt(&ctx, s_tcp4, TCPIP_SOL_SOCKET, TCPIP_SO_KEEPALIVE, &optval, sizeof(int), now) == 0, "set keepalive");
+    optval = 0;
+    CHECK(tcpip_getsockopt(&ctx, s_tcp4, TCPIP_SOL_SOCKET, TCPIP_SO_KEEPALIVE, &optval, &optlen) == 0 && optval == 1, "get keepalive");
+    CHECK(tcpip_getsockopt(&ctx, s_tcp4, TCPIP_SOL_SOCKET, TCPIP_SO_TYPE, &optval, &optlen) == 0 && optval == TCPIP_SOCK_STREAM, "get type");
+    CHECK(tcpip_getsockopt(&ctx, s_tcp4, TCPIP_SOL_SOCKET, TCPIP_SO_ERROR, &optval, &optlen) == 0 && optval == 0, "get so_error");
+    CHECK(tcpip_getsockopt(&ctx, s_tcp4, TCPIP_SOL_SOCKET, 99, &optval, &optlen) == -1, "get invalid sol opt");
+
+    optval = 1;
+    CHECK(tcpip_setsockopt(&ctx, s_tcp4, TCPIP_IPPROTO_TCP, TCPIP_TCP_NODELAY, &optval, sizeof(int), now) == 0, "set nodelay");
+    optval = 2;
+    CHECK(tcpip_setsockopt(&ctx, s_tcp4, TCPIP_IPPROTO_TCP, TCPIP_TCP_KEEPIDLE, &optval, sizeof(int), now) == 0, "set keepidle s");
+    optval = 50;
+    CHECK(tcpip_setsockopt(&ctx, s_tcp4, TCPIP_IPPROTO_TCP, TCPIP_TCP_KEEPIDLE_MS, &optval, sizeof(int), now) == 0, "set keepidle ms clamp");
+    optval = 3;
+    CHECK(tcpip_setsockopt(&ctx, s_tcp4, TCPIP_IPPROTO_TCP, TCPIP_TCP_KEEPINTVL, &optval, sizeof(int), now) == 0, "set keepintvl s");
+    optval = 10;
+    CHECK(tcpip_setsockopt(&ctx, s_tcp4, TCPIP_IPPROTO_TCP, TCPIP_TCP_KEEPINTVL_MS, &optval, sizeof(int), now) == 0, "set keepintvl ms clamp");
+    optval = 99;
+    CHECK(tcpip_setsockopt(&ctx, s_tcp4, TCPIP_IPPROTO_TCP, TCPIP_TCP_KEEPCNT, &optval, sizeof(int), now) == 0, "set keepcnt clamp");
+    CHECK(tcpip_setsockopt(&ctx, s_tcp4, TCPIP_IPPROTO_TCP, 99, &optval, sizeof(int), now) == -1, "set invalid tcp opt");
+
+    CHECK(tcpip_getsockopt(&ctx, s_tcp4, TCPIP_IPPROTO_TCP, TCPIP_TCP_NODELAY, &optval, &optlen) == 0 && optval == 1, "get nodelay");
+    CHECK(tcpip_getsockopt(&ctx, s_tcp4, TCPIP_IPPROTO_TCP, TCPIP_TCP_KEEPIDLE_MS, &optval, &optlen) == 0 && optval == 100, "get keepidle ms");
+    CHECK(tcpip_getsockopt(&ctx, s_tcp4, TCPIP_IPPROTO_TCP, TCPIP_TCP_KEEPIDLE, &optval, &optlen) == 0, "get keepidle s");
+    CHECK(tcpip_getsockopt(&ctx, s_tcp4, TCPIP_IPPROTO_TCP, TCPIP_TCP_KEEPINTVL_MS, &optval, &optlen) == 0 && optval == 50, "get keepintvl ms");
+    CHECK(tcpip_getsockopt(&ctx, s_tcp4, TCPIP_IPPROTO_TCP, TCPIP_TCP_KEEPINTVL, &optval, &optlen) == 0, "get keepintvl s");
+    CHECK(tcpip_getsockopt(&ctx, s_tcp4, TCPIP_IPPROTO_TCP, TCPIP_TCP_KEEPCNT, &optval, &optlen) == 0 && optval == 20, "get keepcnt");
+    CHECK(tcpip_getsockopt(&ctx, s_tcp4, TCPIP_IPPROTO_TCP, 99, &optval, &optlen) == -1, "get invalid tcp opt");
+
+    CHECK(tcpip_setsockopt(&ctx, s_udp4, TCPIP_SOL_SOCKET, TCPIP_SO_KEEPALIVE, &optval, sizeof(int), now) == -1, "keepalive on udp rejected");
+    CHECK(tcpip_setsockopt(&ctx, s_udp4, TCPIP_IPPROTO_TCP, TCPIP_TCP_NODELAY, &optval, sizeof(int), now) == -1, "nodelay on udp rejected");
+    CHECK(tcpip_setsockopt(&ctx, s_udp4, TCPIP_IPPROTO_IPV6, TCPIP_IPV6_V6ONLY, &optval, sizeof(int), now) == -1, "v6only on AF_INET rejected");
+    optval = 1;
+    CHECK(tcpip_setsockopt(&ctx, s_udp6, TCPIP_IPPROTO_IPV6, TCPIP_IPV6_V6ONLY, &optval, sizeof(int), now) == 0, "v6only on udp6 ok");
+    CHECK(tcpip_getsockopt(&ctx, s_udp6, TCPIP_IPPROTO_IPV6, TCPIP_IPV6_V6ONLY, &optval, &optlen) == 0 && optval == 1, "get v6only ok");
+    CHECK(tcpip_setsockopt(&ctx, s_tcp4, TCPIP_IPPROTO_TCP, TCPIP_TCP_NODELAY, &optval, 1U, now) == -1, "short optlen rejected");
+    CHECK(tcpip_getsockopt(&ctx, s_tcp4, 77, 1, &optval, &optlen) == -1, "invalid level rejected");
+
+    /* v4-mapped IPv6 connect + sendto with v6only blocking */
+    tcpip_sockaddr6_t v4m;
+    memset(&v4m, 0, sizeof(v4m));
+    v4m.ip[10] = 0xFFU; v4m.ip[11] = 0xFFU;
+    memcpy(v4m.ip + 12, gw4, 4U);
+    v4m.port = 7777U;
+    CHECK(tcpip_sendto6(&ctx, s_udp6, "hi", 2U, &v4m, now) == -1, "v4-mapped sendto6 blocked by v6only");
+    optval = 0;
+    CHECK(tcpip_setsockopt(&ctx, s_udp6, TCPIP_IPPROTO_IPV6, TCPIP_IPV6_V6ONLY, &optval, sizeof(int), now) == 0, "disable v6only udp6");
+    CHECK(tcpip_bind6(&ctx, s_udp6, &a6, now) == 0, "bind6 udp6");
+    CHECK(tcpip_connect6(&ctx, s_udp6, &v4m, now, 0U) == 0, "connect6 v4-mapped udp");
+    CHECK(tcpip_send(&ctx, s_udp6, "v4m", 3U, now) == 3, "connected v4-mapped udp send");
+    CHECK(tcpip_recv(&ctx, s_udp6, buf, sizeof(buf), now, 0U) == -1, "empty udp6 recv returns -1");
+    CHECK(tcpip_recv(&ctx, s_udp4, buf, sizeof(buf), now, 0U) == -1, "empty udp4 recv returns -1");
+
+    /* DNS resolve argument checks */
+    CHECK(tcpip_resolve(NULL, now, gw4, "a.b", 1U, buf) == -1, "resolve null fails");
+    CHECK(tcpip_resolve6(NULL, now, gw6, "a.b", 1U, buf) == -1, "resolve6 null fails");
+
+    CHECK(tcpip_bind(&ctx, s_tcp4, &a4, now) == 0, "bind tcp4");
+    CHECK(tcpip_listen(&ctx, s_tcp4, 4, now) == 0, "listen tcp4 before close");
+    CHECK(tcpip_close(&ctx, s_tcp4, now) == 0, "close listening tcp4");
+    CHECK(tcpip_close(&ctx, s_tcp6, now) == -1, "close idle tcp6 returns -1");
+    CHECK(tcpip_bind(&ctx, s_udp4, &a4, now) == 0, "bind udp4");
+    CHECK(tcpip_close(&ctx, s_udp4, now) == 0, "close bound udp4");
+    CHECK(tcpip_close(&ctx, s_udp6, now) == 0, "close bound udp6");
+    fsa_host_destroy(st, now);
+    return 0;
+}
+
 int main(void) {
     struct {
         const char *name;
@@ -3603,6 +3742,7 @@ int main(void) {
         {"ipv4_reass_overlap_and_tmo", test_ipv4_reass_overlap_and_tmo},
         {"dhcpv4_renew_rebind_nak_release_decline", test_dhcpv4_renew_rebind_nak_release_decline},
         {"dns_cname_nxdomain_and_cache_hit", test_dns_cname_nxdomain_and_cache_hit},
+        {"socket_error_and_option_paths", test_socket_error_and_option_paths},
 #if !FSA_HOST_NO_SYS
         {"posix_multithreaded_actor", test_posix_multithreaded_actor},
 #endif
