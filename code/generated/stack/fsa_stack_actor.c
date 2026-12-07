@@ -37,7 +37,7 @@ static int fsa_stack_actor_check_inv_err(const fsa_stack_actor_machine_t *m, con
 int fsa_stack_actor_check_invariants(const fsa_stack_actor_machine_t *m) {
     int err = FSA_OK;
     uint8_t scratch[FSA_STACK_ACTOR_STEP_SCRATCH_BYTES];
-    fsa_arena_t arena = { scratch, 0U, FSA_STACK_ACTOR_STEP_SCRATCH_BYTES };
+    fsa_arena_t arena = fsa_arena_make(scratch, FSA_STACK_ACTOR_STEP_SCRATCH_BYTES);
     fsa_rt_ctx_t rt = { &arena, &err, FSA_STACK_ACTOR_BYTE_CAP, NULL };
     if (!m) return -FSA_ERR_INVALID_ARG;
     if (!fsa_stack_actor_check_inv_err(m, &rt)) return err ? -err : -FSA_ERR_INVARIANT;
@@ -49,7 +49,7 @@ int fsa_stack_actor_init(fsa_stack_actor_machine_t *m) {
     int err = FSA_OK;
     if (!m) return -FSA_ERR_INVALID_ARG;
     memset(m, 0, sizeof(*m));
-    fsa_arena_t _init_arena = { NULL, 0U, 0U };
+    fsa_arena_t _init_arena = fsa_arena_make(NULL, 0U);
     fsa_rt_ctx_t _init_rt = { &_init_arena, &err, FSA_STACK_ACTOR_BYTE_CAP, NULL };
     const fsa_rt_ctx_t *rt = &_init_rt;
     (void)rt;
@@ -120,7 +120,7 @@ static void fsa_stack_actor_eval_bucket(const fsa_stack_actor_machine_t *m, cons
     (void)count;
     for (int i = 0; i < n; i++) {
         uint16_t r = rlist[i];
-        rt->arena->used = saved_used;
+        fsa_arena_rewind(rt->arena, saved_used);
         if (fsa_stack_actor_eval_guard(m, ev, rt, (int)fsa_stack_actor_rule_gidx[r])) {
 #if FSA_STACK_ACTOR_CHECK_CONFLICTS
             *match = (int)r;
@@ -140,6 +140,8 @@ static int fsa_stack_actor_fire(fsa_stack_actor_machine_t *m, int event, const f
     int handled = 0;
     (void)count;
     uint32_t saved_used = rt->arena->used;
+    uint8_t saved_nr = rt->arena->no_retain;
+    rt->arena->no_retain = 1U;
 #if FSA_STACK_ACTOR_GUARD_MEMO_COUNT > 0
     int64_t _gvals[FSA_STACK_ACTOR_GUARD_MEMO_COUNT];
     fsa_guard_memo_t _gm = { UINT32_C(0), _gvals };
@@ -156,6 +158,7 @@ static int fsa_stack_actor_fire(fsa_stack_actor_machine_t *m, int event, const f
             fsa_stack_actor_eval_bucket(m, ev, grt, saved_used, &fsa_stack_actor_bkt_rules[fsa_stack_actor_bkt_off[bid]], (int)fsa_stack_actor_bkt_len[bid], &match, &count);
         }
     }
+    rt->arena->no_retain = saved_nr;
     if (*rt->err) return 0;
 #if FSA_STACK_ACTOR_CHECK_CONFLICTS
     if (count != 1) { *rt->err = count ? FSA_ERR_CONFLICT : FSA_ERR_UNCOVERED; return 0; }
@@ -164,7 +167,7 @@ static int fsa_stack_actor_fire(fsa_stack_actor_machine_t *m, int event, const f
 #endif
     (void)expiring;
     if (last_rule_out) *last_rule_out = match;
-    rt->arena->used = saved_used;
+    fsa_arena_rewind(rt->arena, saved_used);
     return fsa_stack_actor_run_action(m, ev, (int)fsa_stack_actor_rule_aidx[match], (int)fsa_stack_actor_rule_to_state[match], on_emit, ctx, rt);
 }
 
@@ -187,6 +190,7 @@ int fsa_stack_actor_step_ws(fsa_stack_actor_machine_t *m, int64_t now_ms, int ev
     int err = FSA_OK;
     fsa_val_t ev_norm[1];
     if (!m || !arena || !arena->buf) return -FSA_ERR_INVALID_ARG;
+    uint32_t entry_used = arena->used;
     fsa_rt_ctx_t rt = { arena, &err, FSA_STACK_ACTOR_BYTE_CAP, NULL };
 #if FSA_STACK_ACTOR_ATOMIC_ROLLBACK
     if (!saved_buf) return -FSA_ERR_INVALID_ARG;
@@ -199,8 +203,14 @@ int fsa_stack_actor_step_ws(fsa_stack_actor_machine_t *m, int64_t now_ms, int ev
 #else
     (void)saved_buf;
 #endif
-    if (!fsa_stack_actor_advance(m, now_ms, on_emit, ctx, &rt)) goto fail;
-    arena->used = 0U;
+    {
+        uint8_t saved_nr = arena->no_retain;
+        arena->no_retain = 1U;
+        int adv_ok = fsa_stack_actor_advance(m, now_ms, on_emit, ctx, &rt);
+        arena->no_retain = saved_nr;
+        if (!adv_ok) goto fail;
+    }
+    fsa_arena_rewind(arena, entry_used);
     if (event >= 0) {
         if (!fsa_stack_actor_fire(m, event, ev_norm, -1, on_emit, ctx, last_rule_out, &rt)) goto fail;
     }
@@ -250,7 +260,7 @@ int fsa_stack_actor_step_with_arena(fsa_stack_actor_machine_t *m, int64_t now_ms
 
 int fsa_stack_actor_step(fsa_stack_actor_machine_t *m, int64_t now_ms, int event, const fsa_val_t *args, int nargs, fsa_stack_actor_emit_fn on_emit, void *ctx, int *last_rule_out) {
     uint8_t scratch[FSA_STACK_ACTOR_STEP_SCRATCH_BYTES];
-    fsa_arena_t arena = { scratch, 0U, FSA_STACK_ACTOR_STEP_SCRATCH_BYTES };
+    fsa_arena_t arena = fsa_arena_make(scratch, FSA_STACK_ACTOR_STEP_SCRATCH_BYTES);
     return fsa_stack_actor_step_with_arena(m, now_ms, event, args, nargs, on_emit, ctx, &arena, last_rule_out);
 }
 
@@ -260,7 +270,7 @@ int fsa_stack_actor_tick(fsa_stack_actor_machine_t *m, int64_t now_ms, fsa_stack
 
 int fsa_stack_actor_tick_one(fsa_stack_actor_machine_t *m, int64_t up_to_ms, fsa_stack_actor_emit_fn on_emit, void *ctx, int *last_rule_out) {
     uint8_t scratch[FSA_STACK_ACTOR_STEP_SCRATCH_BYTES];
-    fsa_arena_t arena = { scratch, 0U, FSA_STACK_ACTOR_STEP_SCRATCH_BYTES };
+    fsa_arena_t arena = fsa_arena_make(scratch, FSA_STACK_ACTOR_STEP_SCRATCH_BYTES);
 #if FSA_STACK_ACTOR_ATOMIC_ROLLBACK
     fsa_stack_actor_machine_t saved_local;
     return fsa_stack_actor_tick_one_ws(m, up_to_ms, on_emit, ctx, &arena, &saved_local, last_rule_out);

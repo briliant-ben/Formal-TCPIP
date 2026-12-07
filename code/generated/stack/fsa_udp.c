@@ -24,8 +24,6 @@ static const uint8_t fsa_udp_event_kinds[7][5] = {
 
 static const uint8_t fsa_udp_lit_0[4] = { 0, 0, 0, 0 };
 static const uint8_t fsa_udp_lit_1[16] = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 };
-static const uint8_t fsa_udp_lit_2[2] = { 0, 0 };
-static const uint8_t fsa_udp_lit_3[2] = { 0, 17 };
 static fsa_slice_t fsa_udp_bvar(const fsa_udp_machine_t *m, int bi) {
     return fsa_slice_make(fsa_udp_bvar_cptr(m, bi), m->blen[bi]);
 }
@@ -42,7 +40,7 @@ static int64_t fsa_udp_expr_15(const fsa_val_t *ev, const fsa_rt_ctx_t *rt) {
     if (rt->memo && !*rt->err) { rt->memo->vals[0U] = (int64_t)_mv; rt->memo->valid |= (UINT32_C(1) << 0U); }
     return _mv;
 }
-static fsa_slice_t fsa_udp_expr_27(const fsa_udp_machine_t *m, const fsa_val_t *ev, const fsa_rt_ctx_t *rt) {
+static fsa_slice_t fsa_udp_expr_25(const fsa_udp_machine_t *m, const fsa_val_t *ev, const fsa_rt_ctx_t *rt) {
     return (((!fsa_slice_eq(ev[0].bytes, fsa_slice_make(fsa_udp_lit_0, 4U))) && (!fsa_slice_eq(ev[0].bytes, fsa_slice_make(fsa_udp_lit_1, 16U)))) ? fsa_udp_expr_2(ev, rt) : ((((int64_t)(fsa_udp_bvar(m, 0)).len) == ((int64_t)(ev[0].bytes).len)) ? fsa_rt_slice(rt, fsa_udp_bvar(m, 0), INT64_C(0), INT64_C(16)) : fsa_udp_expr_2(ev, rt)));
 }
 
@@ -60,7 +58,7 @@ static int fsa_udp_check_inv_err(const fsa_udp_machine_t *m, const fsa_rt_ctx_t 
 int fsa_udp_check_invariants(const fsa_udp_machine_t *m) {
     int err = FSA_OK;
     uint8_t scratch[FSA_UDP_STEP_SCRATCH_BYTES];
-    fsa_arena_t arena = { scratch, 0U, FSA_UDP_STEP_SCRATCH_BYTES };
+    fsa_arena_t arena = fsa_arena_make(scratch, FSA_UDP_STEP_SCRATCH_BYTES);
     fsa_rt_ctx_t rt = { &arena, &err, FSA_UDP_BYTE_CAP, NULL };
     if (!m) return -FSA_ERR_INVALID_ARG;
     if (!fsa_udp_check_inv_err(m, &rt)) return err ? -err : -FSA_ERR_INVARIANT;
@@ -72,7 +70,7 @@ int fsa_udp_init(fsa_udp_machine_t *m) {
     int err = FSA_OK;
     if (!m) return -FSA_ERR_INVALID_ARG;
     memset(m, 0, sizeof(*m));
-    fsa_arena_t _init_arena = { NULL, 0U, 0U };
+    fsa_arena_t _init_arena = fsa_arena_make(NULL, 0U);
     fsa_rt_ctx_t _init_rt = { &_init_arena, &err, FSA_UDP_BYTE_CAP, NULL };
     const fsa_rt_ctx_t *rt = &_init_rt;
     (void)rt;
@@ -126,15 +124,14 @@ static void fsa_udp_etmpl_0(const fsa_udp_machine_t *m, const fsa_val_t *ev, fsa
     const fsa_rt_ctx_t *rt = ec->rt;
     (void)rt; (void)_p0; (void)_p1; (void)_p2;
     if (*rt->err) return;
-    fsa_slice_t _tcse_0 = fsa_udp_expr_27(m, ev, rt);
+    fsa_slice_t _tcse_0 = fsa_udp_expr_25(m, ev, rt);
     int64_t _tcse_1 = (INT64_C(8) + ((int64_t)(_p2).len));
-    fsa_slice_t _tcse_2 = fsa_rt_catv(rt, (const fsa_slice_t[]){ fsa_rt_p16(rt, m->v[0]), fsa_rt_p16(rt, _p1), fsa_rt_p16(rt, _tcse_1), fsa_slice_make(fsa_udp_lit_2, 2U), _p2 }, 5U);
-    int64_t _tcse_3 = ((int64_t)(_tcse_2).len);
-    int64_t _tcse_4 = fsa_rt_csumv(rt, (const fsa_slice_t[]){ _tcse_0, _p0, fsa_slice_make(fsa_udp_lit_3, 2U), fsa_rt_p16(rt, _tcse_3), fsa_rt_p16(rt, m->v[0]), fsa_rt_p16(rt, _p1), fsa_rt_p16(rt, _tcse_1), fsa_slice_make(fsa_udp_lit_2, 2U), _p2 }, 9U);
+    int64_t _tcse_2 = fsa_rt_len_cap(rt, _tcse_1);
+    int64_t _tcse_3 = fsa_rt_csumv(rt, (const fsa_slice_t[]){ _tcse_0, _p0, fsa_slice_make((const uint8_t[12]){ UINT8_C(0), UINT8_C(17), (uint8_t)((((uint64_t)(_tcse_2)) >> 8) & UINT64_C(0xFF)), (uint8_t)(((uint64_t)(_tcse_2)) & UINT64_C(0xFF)), (uint8_t)((((uint64_t)(m->v[0])) >> 8) & UINT64_C(0xFF)), (uint8_t)(((uint64_t)(m->v[0])) & UINT64_C(0xFF)), (uint8_t)((((uint64_t)(_p1)) >> 8) & UINT64_C(0xFF)), (uint8_t)(((uint64_t)(_p1)) & UINT64_C(0xFF)), (uint8_t)((((uint64_t)(_tcse_1)) >> 8) & UINT64_C(0xFF)), (uint8_t)(((uint64_t)(_tcse_1)) & UINT64_C(0xFF)), UINT8_C(0), UINT8_C(0) }, 12U), _p2 }, 4U);
     fsa_slice_t _ef0 = _tcse_0;
     fsa_slice_t _ef1 = _p0;
     int64_t _ef2 = INT64_C(17);
-    fsa_slice_t _ef3 = fsa_rt_catv(rt, (const fsa_slice_t[]){ fsa_rt_p16(rt, m->v[0]), fsa_rt_p16(rt, _p1), fsa_rt_p16(rt, _tcse_1), fsa_rt_p16(rt, ((_tcse_4 == INT64_C(0)) ? INT64_C(65535) : _tcse_4)), _p2 }, 5U);
+    fsa_slice_t _ef3 = fsa_rt_cat3(rt, fsa_slice_make((const uint8_t[6]){ (uint8_t)((((uint64_t)(m->v[0])) >> 8) & UINT64_C(0xFF)), (uint8_t)(((uint64_t)(m->v[0])) & UINT64_C(0xFF)), (uint8_t)((((uint64_t)(_p1)) >> 8) & UINT64_C(0xFF)), (uint8_t)(((uint64_t)(_p1)) & UINT64_C(0xFF)), (uint8_t)((((uint64_t)(_tcse_1)) >> 8) & UINT64_C(0xFF)), (uint8_t)(((uint64_t)(_tcse_1)) & UINT64_C(0xFF)) }, 6U), fsa_pk16((uint8_t[2]){0}, ((_tcse_3 == INT64_C(0)) ? INT64_C(65535) : _tcse_3)), _p2);
     fsa_udp_push_msg_0(ec, _ef0, _ef1, _ef2, _ef3);
 }
 
@@ -241,7 +238,7 @@ static void fsa_udp_eval_bucket(const fsa_udp_machine_t *m, const fsa_val_t *ev,
     (void)count;
     for (int i = 0; i < n; i++) {
         uint16_t r = rlist[i];
-        rt->arena->used = saved_used;
+        fsa_arena_rewind(rt->arena, saved_used);
         if (fsa_udp_eval_guard(m, ev, rt, (int)fsa_udp_rule_gidx[r])) {
 #if FSA_UDP_CHECK_CONFLICTS
             *match = (int)r;
@@ -261,6 +258,8 @@ static int fsa_udp_fire(fsa_udp_machine_t *m, int event, const fsa_val_t *ev, in
     int handled = 0;
     (void)count;
     uint32_t saved_used = rt->arena->used;
+    uint8_t saved_nr = rt->arena->no_retain;
+    rt->arena->no_retain = 1U;
 #if FSA_UDP_GUARD_MEMO_COUNT > 0
     int64_t _gvals[FSA_UDP_GUARD_MEMO_COUNT];
     fsa_guard_memo_t _gm = { UINT32_C(0), _gvals };
@@ -277,6 +276,7 @@ static int fsa_udp_fire(fsa_udp_machine_t *m, int event, const fsa_val_t *ev, in
             fsa_udp_eval_bucket(m, ev, grt, saved_used, &fsa_udp_bkt_rules[fsa_udp_bkt_off[bid]], (int)fsa_udp_bkt_len[bid], &match, &count);
         }
     }
+    rt->arena->no_retain = saved_nr;
     if (*rt->err) return 0;
 #if FSA_UDP_CHECK_CONFLICTS
     if (count != 1) { *rt->err = count ? FSA_ERR_CONFLICT : FSA_ERR_UNCOVERED; return 0; }
@@ -285,7 +285,7 @@ static int fsa_udp_fire(fsa_udp_machine_t *m, int event, const fsa_val_t *ev, in
 #endif
     (void)expiring;
     if (last_rule_out) *last_rule_out = match;
-    rt->arena->used = saved_used;
+    fsa_arena_rewind(rt->arena, saved_used);
     return fsa_udp_run_action(m, ev, (int)fsa_udp_rule_aidx[match], (int)fsa_udp_rule_to_state[match], on_emit, ctx, rt);
 }
 
@@ -308,6 +308,7 @@ int fsa_udp_step_ws(fsa_udp_machine_t *m, int64_t now_ms, int event, const fsa_v
     int err = FSA_OK;
     fsa_val_t ev_norm[5];
     if (!m || !arena || !arena->buf) return -FSA_ERR_INVALID_ARG;
+    uint32_t entry_used = arena->used;
     fsa_rt_ctx_t rt = { arena, &err, FSA_UDP_BYTE_CAP, NULL };
 #if FSA_UDP_ATOMIC_ROLLBACK
     if (!saved_buf) return -FSA_ERR_INVALID_ARG;
@@ -320,8 +321,14 @@ int fsa_udp_step_ws(fsa_udp_machine_t *m, int64_t now_ms, int event, const fsa_v
 #else
     (void)saved_buf;
 #endif
-    if (!fsa_udp_advance(m, now_ms, on_emit, ctx, &rt)) goto fail;
-    arena->used = 0U;
+    {
+        uint8_t saved_nr = arena->no_retain;
+        arena->no_retain = 1U;
+        int adv_ok = fsa_udp_advance(m, now_ms, on_emit, ctx, &rt);
+        arena->no_retain = saved_nr;
+        if (!adv_ok) goto fail;
+    }
+    fsa_arena_rewind(arena, entry_used);
     if (event >= 0) {
         if (!fsa_udp_fire(m, event, ev_norm, -1, on_emit, ctx, last_rule_out, &rt)) goto fail;
     }
@@ -371,7 +378,7 @@ int fsa_udp_step_with_arena(fsa_udp_machine_t *m, int64_t now_ms, int event, con
 
 int fsa_udp_step(fsa_udp_machine_t *m, int64_t now_ms, int event, const fsa_val_t *args, int nargs, fsa_udp_emit_fn on_emit, void *ctx, int *last_rule_out) {
     uint8_t scratch[FSA_UDP_STEP_SCRATCH_BYTES];
-    fsa_arena_t arena = { scratch, 0U, FSA_UDP_STEP_SCRATCH_BYTES };
+    fsa_arena_t arena = fsa_arena_make(scratch, FSA_UDP_STEP_SCRATCH_BYTES);
     return fsa_udp_step_with_arena(m, now_ms, event, args, nargs, on_emit, ctx, &arena, last_rule_out);
 }
 
@@ -381,7 +388,7 @@ int fsa_udp_tick(fsa_udp_machine_t *m, int64_t now_ms, fsa_udp_emit_fn on_emit, 
 
 int fsa_udp_tick_one(fsa_udp_machine_t *m, int64_t up_to_ms, fsa_udp_emit_fn on_emit, void *ctx, int *last_rule_out) {
     uint8_t scratch[FSA_UDP_STEP_SCRATCH_BYTES];
-    fsa_arena_t arena = { scratch, 0U, FSA_UDP_STEP_SCRATCH_BYTES };
+    fsa_arena_t arena = fsa_arena_make(scratch, FSA_UDP_STEP_SCRATCH_BYTES);
 #if FSA_UDP_ATOMIC_ROLLBACK
     fsa_udp_machine_t saved_local;
     return fsa_udp_tick_one_ws(m, up_to_ms, on_emit, ctx, &arena, &saved_local, last_rule_out);

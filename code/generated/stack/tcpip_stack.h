@@ -209,6 +209,7 @@ typedef void (*tcpip_stack_host_output_fn)(void *ctx, int out_id, uint16_t src_s
 
 typedef struct {
     uint8_t src_mod;
+    uint8_t in_arena;
     uint16_t src_slot;
     int msg_id;
     int nfields;
@@ -331,6 +332,11 @@ typedef struct tcpip_stack_system {
     tcpip_stack_saved_union_t shared_saved;
     tcpip_stack_host_output_fn on_output;
     void *output_ctx;
+    uint32_t arena_used;
+    uint8_t *arena_hr_ptr;
+    uint16_t arena_hr_len;
+    uint16_t arena_hr_avail;
+    uint8_t arena_queued;
     int bus_overflow;
     int initialized;
 } tcpip_stack_system_t;

@@ -6,6 +6,7 @@ typedef struct {
     tcpip_stack_system_t *sys;
     uint8_t src_mod;
     uint16_t src_slot;
+    fsa_arena_t *arena;
 } tcpip_stack_emit_ctx_t;
 
 static int tcpip_stack_try_direct_output(tcpip_stack_system_t *sys, uint8_t src_mod, uint16_t src_slot, int msg_id, const fsa_val_t *fields, int nfields);
@@ -23,6 +24,45 @@ static void tcpip_stack_on_mod_emit(void *raw_ctx, int msg_id, const fsa_val_t *
     if (sys->bus_count >= TCPIP_STACK_BUS_QUEUE_CAP) {
         sys->bus_overflow = 1;
         return;
+    }
+    if (ec->arena != NULL && !ec->arena->no_retain && sys->bus_count == 0U && !sys->arena_queued &&
+        ec->arena->used <= (uint32_t)(TCPIP_STACK_SHARED_ARENA_CAP / 2U)) {
+        uintptr_t base = (uintptr_t)sys->shared_arena_buf;
+        uint32_t aused = ec->arena->used;
+        int all_in = 1;
+        for (int i = 0; i < nfields; i++) {
+            if (fields[i].kind == FSA_KIND_BYTES && fields[i].bytes.len > 0U) {
+                const uint8_t *fp = fields[i].bytes.ptr;
+                uintptr_t faddr = (uintptr_t)fp;
+                if (!fp || faddr < base) { all_in = 0; break; }
+                size_t off_a = (size_t)(faddr - base);
+                if (off_a > (size_t)aused || (size_t)aused - off_a < (size_t)fields[i].bytes.len) {
+                    all_in = 0;
+                    break;
+                }
+            }
+        }
+        if (all_in) {
+            tcpip_stack_bus_item_t *it = &sys->bus[sys->bus_tail];
+            it->src_mod = ec->src_mod;
+            it->in_arena = 1U;
+            it->src_slot = ec->src_slot;
+            it->msg_id = msg_id;
+            it->nfields = nfields;
+            it->pool_off = 0U;
+            it->pool_len = 0U;
+            for (int i = 0; i < nfields; i++) {
+                it->fields[i] = fields[i];
+            }
+            sys->bus_tail = (uint16_t)((sys->bus_tail + 1U) % (uint16_t)TCPIP_STACK_BUS_QUEUE_CAP);
+            sys->bus_count++;
+            sys->arena_used = aused;
+            sys->arena_hr_ptr = ec->arena->hr_ptr;
+            sys->arena_hr_len = ec->arena->hr_len;
+            sys->arena_hr_avail = ec->arena->hr_avail;
+            sys->arena_queued = 1U;
+            return;
+        }
     }
     uint32_t need = 0U;
     for (int i = 0; i < nfields; i++) {
@@ -64,6 +104,7 @@ static void tcpip_stack_on_mod_emit(void *raw_ctx, int msg_id, const fsa_val_t *
     }
     tcpip_stack_bus_item_t *it = &sys->bus[sys->bus_tail];
     it->src_mod = ec->src_mod;
+    it->in_arena = 0U;
     it->src_slot = ec->src_slot;
     it->msg_id = msg_id;
     it->nfields = nfields;
@@ -97,88 +138,121 @@ static int tcpip_stack_bytes_match(const uint8_t *a, uint16_t alen, fsa_slice_t 
 
 static int tcpip_stack_step_mod(tcpip_stack_system_t *sys, int mod_id, int slot, int64_t now_ms, int event, const fsa_val_t *args, int nargs) {
     if (!sys || slot < 0) return -FSA_ERR_INVALID_ARG;
-    fsa_arena_t arena = { sys->shared_arena_buf, 0U, (uint32_t)TCPIP_STACK_SHARED_ARENA_CAP };
-    tcpip_stack_emit_ctx_t ec = { sys, (uint8_t)mod_id, (uint16_t)slot };
+    fsa_arena_t arena = fsa_arena_make(sys->shared_arena_buf, (uint32_t)TCPIP_STACK_SHARED_ARENA_CAP);
+    arena.used = sys->arena_used;
+    arena.hr_ptr = sys->arena_hr_ptr;
+    arena.hr_len = sys->arena_hr_len;
+    arena.hr_avail = sys->arena_hr_avail;
+    tcpip_stack_emit_ctx_t ec = { sys, (uint8_t)mod_id, (uint16_t)slot, &arena };
     (void)now_ms; (void)event; (void)args; (void)nargs; (void)arena; (void)ec;
+    int rc = -FSA_ERR_INVALID_ARG;
     switch (mod_id) {
         case TCPIP_STACK_MOD_SYS_PORT:
             if (slot >= TCPIP_STACK_CAP_SYS_PORT) return -FSA_ERR_INVALID_ARG;
-            return fsa_sys_port_step_ws(&sys->m_sys_port[slot], now_ms, event, args, nargs, tcpip_stack_on_mod_emit, &ec, &arena, &sys->shared_saved.sys_port, NULL);
+            rc = fsa_sys_port_step_ws(&sys->m_sys_port[slot], now_ms, event, args, nargs, tcpip_stack_on_mod_emit, &ec, &arena, &sys->shared_saved.sys_port, NULL);
+            break;
         case TCPIP_STACK_MOD_FRAME_POOL:
             if (slot >= TCPIP_STACK_CAP_FRAME_POOL) return -FSA_ERR_INVALID_ARG;
-            return fsa_frame_pool_step_ws(&sys->m_frame_pool[slot], now_ms, event, args, nargs, tcpip_stack_on_mod_emit, &ec, &arena, &sys->shared_saved.frame_pool, NULL);
+            rc = fsa_frame_pool_step_ws(&sys->m_frame_pool[slot], now_ms, event, args, nargs, tcpip_stack_on_mod_emit, &ec, &arena, &sys->shared_saved.frame_pool, NULL);
+            break;
         case TCPIP_STACK_MOD_STACK_ACTOR:
             if (slot >= TCPIP_STACK_CAP_STACK_ACTOR) return -FSA_ERR_INVALID_ARG;
-            return fsa_stack_actor_step_ws(&sys->m_stack_actor[slot], now_ms, event, args, nargs, tcpip_stack_on_mod_emit, &ec, &arena, &sys->shared_saved.stack_actor, NULL);
+            rc = fsa_stack_actor_step_ws(&sys->m_stack_actor[slot], now_ms, event, args, nargs, tcpip_stack_on_mod_emit, &ec, &arena, &sys->shared_saved.stack_actor, NULL);
+            break;
         case TCPIP_STACK_MOD_ETH_IPV4_ICMP:
             if (slot >= TCPIP_STACK_CAP_ETH_IPV4_ICMP) return -FSA_ERR_INVALID_ARG;
-            return fsa_eth_ip_step_ws(&sys->m_eth_ipv4_icmp[slot], now_ms, event, args, nargs, tcpip_stack_on_mod_emit, &ec, &arena, &sys->shared_saved.eth_ipv4_icmp, NULL);
+            rc = fsa_eth_ip_step_ws(&sys->m_eth_ipv4_icmp[slot], now_ms, event, args, nargs, tcpip_stack_on_mod_emit, &ec, &arena, &sys->shared_saved.eth_ipv4_icmp, NULL);
+            break;
         case TCPIP_STACK_MOD_ARP_NEIGHBOR:
             if (slot >= TCPIP_STACK_CAP_ARP_NEIGHBOR) return -FSA_ERR_INVALID_ARG;
-            return fsa_arp_step_ws(&sys->m_arp_neighbor[slot], now_ms, event, args, nargs, tcpip_stack_on_mod_emit, &ec, &arena, &sys->shared_saved.arp_neighbor, NULL);
+            rc = fsa_arp_step_ws(&sys->m_arp_neighbor[slot], now_ms, event, args, nargs, tcpip_stack_on_mod_emit, &ec, &arena, &sys->shared_saved.arp_neighbor, NULL);
+            break;
 #if TCPIP_STACK_ENABLE_IPV4_REASS
         case TCPIP_STACK_MOD_IPV4_REASS:
             if (slot >= TCPIP_STACK_CAP_IPV4_REASS) return -FSA_ERR_INVALID_ARG;
-            return fsa_reass_step_ws(&sys->m_ipv4_reass[slot], now_ms, event, args, nargs, tcpip_stack_on_mod_emit, &ec, &arena, &sys->shared_saved.ipv4_reass, NULL);
+            rc = fsa_reass_step_ws(&sys->m_ipv4_reass[slot], now_ms, event, args, nargs, tcpip_stack_on_mod_emit, &ec, &arena, &sys->shared_saved.ipv4_reass, NULL);
+            break;
 #endif
 #if TCPIP_STACK_ENABLE_IPV6_ICMPV6
         case TCPIP_STACK_MOD_IPV6_ICMPV6:
             if (slot >= TCPIP_STACK_CAP_IPV6_ICMPV6) return -FSA_ERR_INVALID_ARG;
-            return fsa_ip6_step_ws(&sys->m_ipv6_icmpv6[slot], now_ms, event, args, nargs, tcpip_stack_on_mod_emit, &ec, &arena, &sys->shared_saved.ipv6_icmpv6, NULL);
+            rc = fsa_ip6_step_ws(&sys->m_ipv6_icmpv6[slot], now_ms, event, args, nargs, tcpip_stack_on_mod_emit, &ec, &arena, &sys->shared_saved.ipv6_icmpv6, NULL);
+            break;
 #endif
 #if TCPIP_STACK_ENABLE_MLDV2_HOST
         case TCPIP_STACK_MOD_MLDV2_HOST:
             if (slot >= TCPIP_STACK_CAP_MLDV2_HOST) return -FSA_ERR_INVALID_ARG;
-            return fsa_mldv2_step_ws(&sys->m_mldv2_host[slot], now_ms, event, args, nargs, tcpip_stack_on_mod_emit, &ec, &arena, &sys->shared_saved.mldv2_host, NULL);
+            rc = fsa_mldv2_step_ws(&sys->m_mldv2_host[slot], now_ms, event, args, nargs, tcpip_stack_on_mod_emit, &ec, &arena, &sys->shared_saved.mldv2_host, NULL);
+            break;
 #endif
 #if TCPIP_STACK_ENABLE_DHCPV6_CLIENT
         case TCPIP_STACK_MOD_DHCPV6_CLIENT:
             if (slot >= TCPIP_STACK_CAP_DHCPV6_CLIENT) return -FSA_ERR_INVALID_ARG;
-            return fsa_dhcp6_step_ws(&sys->m_dhcpv6_client[slot], now_ms, event, args, nargs, tcpip_stack_on_mod_emit, &ec, &arena, &sys->shared_saved.dhcpv6_client, NULL);
+            rc = fsa_dhcp6_step_ws(&sys->m_dhcpv6_client[slot], now_ms, event, args, nargs, tcpip_stack_on_mod_emit, &ec, &arena, &sys->shared_saved.dhcpv6_client, NULL);
+            break;
 #endif
 #if TCPIP_STACK_ENABLE_NDP_NEIGHBOR
         case TCPIP_STACK_MOD_NDP_NEIGHBOR:
             if (slot >= TCPIP_STACK_CAP_NDP_NEIGHBOR) return -FSA_ERR_INVALID_ARG;
-            return fsa_ndp_step_ws(&sys->m_ndp_neighbor[slot], now_ms, event, args, nargs, tcpip_stack_on_mod_emit, &ec, &arena, &sys->shared_saved.ndp_neighbor, NULL);
+            rc = fsa_ndp_step_ws(&sys->m_ndp_neighbor[slot], now_ms, event, args, nargs, tcpip_stack_on_mod_emit, &ec, &arena, &sys->shared_saved.ndp_neighbor, NULL);
+            break;
 #endif
 #if TCPIP_STACK_ENABLE_IPV6_REASS
         case TCPIP_STACK_MOD_IPV6_REASS:
             if (slot >= TCPIP_STACK_CAP_IPV6_REASS) return -FSA_ERR_INVALID_ARG;
-            return fsa_reass6_step_ws(&sys->m_ipv6_reass[slot], now_ms, event, args, nargs, tcpip_stack_on_mod_emit, &ec, &arena, &sys->shared_saved.ipv6_reass, NULL);
+            rc = fsa_reass6_step_ws(&sys->m_ipv6_reass[slot], now_ms, event, args, nargs, tcpip_stack_on_mod_emit, &ec, &arena, &sys->shared_saved.ipv6_reass, NULL);
+            break;
 #endif
         case TCPIP_STACK_MOD_UDP_ENDPOINT:
             if (slot >= TCPIP_STACK_CAP_UDP_ENDPOINT) return -FSA_ERR_INVALID_ARG;
-            return fsa_udp_step_ws(&sys->m_udp_endpoint[slot], now_ms, event, args, nargs, tcpip_stack_on_mod_emit, &ec, &arena, &sys->shared_saved.udp_endpoint, NULL);
+            rc = fsa_udp_step_ws(&sys->m_udp_endpoint[slot], now_ms, event, args, nargs, tcpip_stack_on_mod_emit, &ec, &arena, &sys->shared_saved.udp_endpoint, NULL);
+            break;
         case TCPIP_STACK_MOD_TCP_CONNECTION:
             if (slot >= TCPIP_STACK_CAP_TCP_CONNECTION) return -FSA_ERR_INVALID_ARG;
-            return fsa_tcp_step_ws(&sys->m_tcp_connection[slot], now_ms, event, args, nargs, tcpip_stack_on_mod_emit, &ec, &arena, &sys->shared_saved.tcp_connection, NULL);
+            rc = fsa_tcp_step_ws(&sys->m_tcp_connection[slot], now_ms, event, args, nargs, tcpip_stack_on_mod_emit, &ec, &arena, &sys->shared_saved.tcp_connection, NULL);
+            break;
 #if TCPIP_STACK_ENABLE_DHCPV4_CLIENT
         case TCPIP_STACK_MOD_DHCPV4_CLIENT:
             if (slot >= TCPIP_STACK_CAP_DHCPV4_CLIENT) return -FSA_ERR_INVALID_ARG;
-            return fsa_dhcp_step_ws(&sys->m_dhcpv4_client[slot], now_ms, event, args, nargs, tcpip_stack_on_mod_emit, &ec, &arena, &sys->shared_saved.dhcpv4_client, NULL);
+            rc = fsa_dhcp_step_ws(&sys->m_dhcpv4_client[slot], now_ms, event, args, nargs, tcpip_stack_on_mod_emit, &ec, &arena, &sys->shared_saved.dhcpv4_client, NULL);
+            break;
 #endif
 #if TCPIP_STACK_ENABLE_DNS_RESOLVER
         case TCPIP_STACK_MOD_DNS_RESOLVER:
             if (slot >= TCPIP_STACK_CAP_DNS_RESOLVER) return -FSA_ERR_INVALID_ARG;
-            return fsa_dns_step_ws(&sys->m_dns_resolver[slot], now_ms, event, args, nargs, tcpip_stack_on_mod_emit, &ec, &arena, &sys->shared_saved.dns_resolver, NULL);
+            rc = fsa_dns_step_ws(&sys->m_dns_resolver[slot], now_ms, event, args, nargs, tcpip_stack_on_mod_emit, &ec, &arena, &sys->shared_saved.dns_resolver, NULL);
+            break;
 #endif
 #if TCPIP_STACK_ENABLE_IGMPV2_HOST
         case TCPIP_STACK_MOD_IGMPV2_HOST:
             if (slot >= TCPIP_STACK_CAP_IGMPV2_HOST) return -FSA_ERR_INVALID_ARG;
-            return fsa_igmp_step_ws(&sys->m_igmpv2_host[slot], now_ms, event, args, nargs, tcpip_stack_on_mod_emit, &ec, &arena, &sys->shared_saved.igmpv2_host, NULL);
+            rc = fsa_igmp_step_ws(&sys->m_igmpv2_host[slot], now_ms, event, args, nargs, tcpip_stack_on_mod_emit, &ec, &arena, &sys->shared_saved.igmpv2_host, NULL);
+            break;
 #endif
 #if TCPIP_STACK_ENABLE_AUTOIP_CLIENT
         case TCPIP_STACK_MOD_AUTOIP_CLIENT:
             if (slot >= TCPIP_STACK_CAP_AUTOIP_CLIENT) return -FSA_ERR_INVALID_ARG;
-            return fsa_autoip_step_ws(&sys->m_autoip_client[slot], now_ms, event, args, nargs, tcpip_stack_on_mod_emit, &ec, &arena, &sys->shared_saved.autoip_client, NULL);
+            rc = fsa_autoip_step_ws(&sys->m_autoip_client[slot], now_ms, event, args, nargs, tcpip_stack_on_mod_emit, &ec, &arena, &sys->shared_saved.autoip_client, NULL);
+            break;
 #endif
 #if TCPIP_STACK_ENABLE_SNTP_CLIENT
         case TCPIP_STACK_MOD_SNTP_CLIENT:
             if (slot >= TCPIP_STACK_CAP_SNTP_CLIENT) return -FSA_ERR_INVALID_ARG;
-            return fsa_sntp_step_ws(&sys->m_sntp_client[slot], now_ms, event, args, nargs, tcpip_stack_on_mod_emit, &ec, &arena, &sys->shared_saved.sntp_client, NULL);
+            rc = fsa_sntp_step_ws(&sys->m_sntp_client[slot], now_ms, event, args, nargs, tcpip_stack_on_mod_emit, &ec, &arena, &sys->shared_saved.sntp_client, NULL);
+            break;
 #endif
         default: return -FSA_ERR_INVALID_ARG;
     }
+    if (rc == FSA_OK) {
+        sys->arena_hr_ptr = arena.hr_ptr;
+        sys->arena_hr_len = arena.hr_len;
+        sys->arena_hr_avail = arena.hr_avail;
+    } else if (!sys->arena_queued) {
+        sys->arena_hr_ptr = NULL;
+        sys->arena_hr_len = 0U;
+        sys->arena_hr_avail = 0U;
+    }
+    return rc;
 }
 
 static int tcpip_stack_fork_0(tcpip_stack_system_t *sys, int target_slot) {
@@ -458,6 +532,7 @@ static void tcpip_stack_drain_bus(tcpip_stack_system_t *sys, int64_t now_ms) {
         const tcpip_stack_bus_item_t *it = &item;
         sys->bus_head = (uint16_t)((sys->bus_head + 1U) % (uint16_t)TCPIP_STACK_BUS_QUEUE_CAP);
         sys->bus_count--;
+        if (it->in_arena) sys->arena_queued = 0U;
         uint8_t ridx = (it->src_mod < TCPIP_STACK_NUM_MODULES && it->msg_id >= 0 && it->msg_id < 12)
             ? tcpip_stack_mod_msg_route[it->src_mod][it->msg_id] : 0U;
         const tcpip_stack_route_entry_t re = tcpip_stack_route_tbl[ridx];
@@ -1173,6 +1248,12 @@ static void tcpip_stack_drain_bus(tcpip_stack_system_t *sys, int64_t now_ms) {
                 sys->bus_pool_used = 0U;
             }
         }
+        if (!sys->arena_queued) {
+            sys->arena_used = 0U;
+            sys->arena_hr_ptr = NULL;
+            sys->arena_hr_len = 0U;
+            sys->arena_hr_avail = 0U;
+        }
     }
 }
 
@@ -1382,8 +1463,10 @@ int tcpip_stack_tick(tcpip_stack_system_t *sys, int64_t now_ms) {
         for (int i = 0; i < TCPIP_STACK_CAP_ARP_NEIGHBOR; i++) {
             int64_t d = fsa_arp_next_due_ms(&sys->m_arp_neighbor[i]);
             if (d >= 0 && d <= now_ms) {
-                fsa_arena_t arena = { sys->shared_arena_buf, 0U, (uint32_t)TCPIP_STACK_SHARED_ARENA_CAP };
-                tcpip_stack_emit_ctx_t ec = { sys, (uint8_t)TCPIP_STACK_MOD_ARP_NEIGHBOR, (uint16_t)i };
+                fsa_arena_t arena = fsa_arena_make(sys->shared_arena_buf, (uint32_t)TCPIP_STACK_SHARED_ARENA_CAP);
+                arena.used = sys->arena_used;
+                arena.no_retain = 1U;
+                tcpip_stack_emit_ctx_t ec = { sys, (uint8_t)TCPIP_STACK_MOD_ARP_NEIGHBOR, (uint16_t)i, NULL };
                 int rc = fsa_arp_tick_one_ws(&sys->m_arp_neighbor[i], now_ms, tcpip_stack_on_mod_emit, &ec, &arena, &sys->shared_saved.arp_neighbor, NULL);
                 if (rc < 0) return rc;
                 if (rc > 0) { progressed = 1; steps++; }
@@ -1393,8 +1476,10 @@ int tcpip_stack_tick(tcpip_stack_system_t *sys, int64_t now_ms) {
         for (int i = 0; i < TCPIP_STACK_CAP_IPV4_REASS; i++) {
             int64_t d = fsa_reass_next_due_ms(&sys->m_ipv4_reass[i]);
             if (d >= 0 && d <= now_ms) {
-                fsa_arena_t arena = { sys->shared_arena_buf, 0U, (uint32_t)TCPIP_STACK_SHARED_ARENA_CAP };
-                tcpip_stack_emit_ctx_t ec = { sys, (uint8_t)TCPIP_STACK_MOD_IPV4_REASS, (uint16_t)i };
+                fsa_arena_t arena = fsa_arena_make(sys->shared_arena_buf, (uint32_t)TCPIP_STACK_SHARED_ARENA_CAP);
+                arena.used = sys->arena_used;
+                arena.no_retain = 1U;
+                tcpip_stack_emit_ctx_t ec = { sys, (uint8_t)TCPIP_STACK_MOD_IPV4_REASS, (uint16_t)i, NULL };
                 int rc = fsa_reass_tick_one_ws(&sys->m_ipv4_reass[i], now_ms, tcpip_stack_on_mod_emit, &ec, &arena, &sys->shared_saved.ipv4_reass, NULL);
                 if (rc < 0) return rc;
                 if (rc > 0) { progressed = 1; steps++; }
@@ -1405,8 +1490,10 @@ int tcpip_stack_tick(tcpip_stack_system_t *sys, int64_t now_ms) {
         for (int i = 0; i < TCPIP_STACK_CAP_IPV6_ICMPV6; i++) {
             int64_t d = fsa_ip6_next_due_ms(&sys->m_ipv6_icmpv6[i]);
             if (d >= 0 && d <= now_ms) {
-                fsa_arena_t arena = { sys->shared_arena_buf, 0U, (uint32_t)TCPIP_STACK_SHARED_ARENA_CAP };
-                tcpip_stack_emit_ctx_t ec = { sys, (uint8_t)TCPIP_STACK_MOD_IPV6_ICMPV6, (uint16_t)i };
+                fsa_arena_t arena = fsa_arena_make(sys->shared_arena_buf, (uint32_t)TCPIP_STACK_SHARED_ARENA_CAP);
+                arena.used = sys->arena_used;
+                arena.no_retain = 1U;
+                tcpip_stack_emit_ctx_t ec = { sys, (uint8_t)TCPIP_STACK_MOD_IPV6_ICMPV6, (uint16_t)i, NULL };
                 int rc = fsa_ip6_tick_one_ws(&sys->m_ipv6_icmpv6[i], now_ms, tcpip_stack_on_mod_emit, &ec, &arena, &sys->shared_saved.ipv6_icmpv6, NULL);
                 if (rc < 0) return rc;
                 if (rc > 0) { progressed = 1; steps++; }
@@ -1417,8 +1504,10 @@ int tcpip_stack_tick(tcpip_stack_system_t *sys, int64_t now_ms) {
         for (int i = 0; i < TCPIP_STACK_CAP_MLDV2_HOST; i++) {
             int64_t d = fsa_mldv2_next_due_ms(&sys->m_mldv2_host[i]);
             if (d >= 0 && d <= now_ms) {
-                fsa_arena_t arena = { sys->shared_arena_buf, 0U, (uint32_t)TCPIP_STACK_SHARED_ARENA_CAP };
-                tcpip_stack_emit_ctx_t ec = { sys, (uint8_t)TCPIP_STACK_MOD_MLDV2_HOST, (uint16_t)i };
+                fsa_arena_t arena = fsa_arena_make(sys->shared_arena_buf, (uint32_t)TCPIP_STACK_SHARED_ARENA_CAP);
+                arena.used = sys->arena_used;
+                arena.no_retain = 1U;
+                tcpip_stack_emit_ctx_t ec = { sys, (uint8_t)TCPIP_STACK_MOD_MLDV2_HOST, (uint16_t)i, NULL };
                 int rc = fsa_mldv2_tick_one_ws(&sys->m_mldv2_host[i], now_ms, tcpip_stack_on_mod_emit, &ec, &arena, &sys->shared_saved.mldv2_host, NULL);
                 if (rc < 0) return rc;
                 if (rc > 0) { progressed = 1; steps++; }
@@ -1429,8 +1518,10 @@ int tcpip_stack_tick(tcpip_stack_system_t *sys, int64_t now_ms) {
         for (int i = 0; i < TCPIP_STACK_CAP_DHCPV6_CLIENT; i++) {
             int64_t d = fsa_dhcp6_next_due_ms(&sys->m_dhcpv6_client[i]);
             if (d >= 0 && d <= now_ms) {
-                fsa_arena_t arena = { sys->shared_arena_buf, 0U, (uint32_t)TCPIP_STACK_SHARED_ARENA_CAP };
-                tcpip_stack_emit_ctx_t ec = { sys, (uint8_t)TCPIP_STACK_MOD_DHCPV6_CLIENT, (uint16_t)i };
+                fsa_arena_t arena = fsa_arena_make(sys->shared_arena_buf, (uint32_t)TCPIP_STACK_SHARED_ARENA_CAP);
+                arena.used = sys->arena_used;
+                arena.no_retain = 1U;
+                tcpip_stack_emit_ctx_t ec = { sys, (uint8_t)TCPIP_STACK_MOD_DHCPV6_CLIENT, (uint16_t)i, NULL };
                 int rc = fsa_dhcp6_tick_one_ws(&sys->m_dhcpv6_client[i], now_ms, tcpip_stack_on_mod_emit, &ec, &arena, &sys->shared_saved.dhcpv6_client, NULL);
                 if (rc < 0) return rc;
                 if (rc > 0) { progressed = 1; steps++; }
@@ -1441,8 +1532,10 @@ int tcpip_stack_tick(tcpip_stack_system_t *sys, int64_t now_ms) {
         for (int i = 0; i < TCPIP_STACK_CAP_NDP_NEIGHBOR; i++) {
             int64_t d = fsa_ndp_next_due_ms(&sys->m_ndp_neighbor[i]);
             if (d >= 0 && d <= now_ms) {
-                fsa_arena_t arena = { sys->shared_arena_buf, 0U, (uint32_t)TCPIP_STACK_SHARED_ARENA_CAP };
-                tcpip_stack_emit_ctx_t ec = { sys, (uint8_t)TCPIP_STACK_MOD_NDP_NEIGHBOR, (uint16_t)i };
+                fsa_arena_t arena = fsa_arena_make(sys->shared_arena_buf, (uint32_t)TCPIP_STACK_SHARED_ARENA_CAP);
+                arena.used = sys->arena_used;
+                arena.no_retain = 1U;
+                tcpip_stack_emit_ctx_t ec = { sys, (uint8_t)TCPIP_STACK_MOD_NDP_NEIGHBOR, (uint16_t)i, NULL };
                 int rc = fsa_ndp_tick_one_ws(&sys->m_ndp_neighbor[i], now_ms, tcpip_stack_on_mod_emit, &ec, &arena, &sys->shared_saved.ndp_neighbor, NULL);
                 if (rc < 0) return rc;
                 if (rc > 0) { progressed = 1; steps++; }
@@ -1453,8 +1546,10 @@ int tcpip_stack_tick(tcpip_stack_system_t *sys, int64_t now_ms) {
         for (int i = 0; i < TCPIP_STACK_CAP_IPV6_REASS; i++) {
             int64_t d = fsa_reass6_next_due_ms(&sys->m_ipv6_reass[i]);
             if (d >= 0 && d <= now_ms) {
-                fsa_arena_t arena = { sys->shared_arena_buf, 0U, (uint32_t)TCPIP_STACK_SHARED_ARENA_CAP };
-                tcpip_stack_emit_ctx_t ec = { sys, (uint8_t)TCPIP_STACK_MOD_IPV6_REASS, (uint16_t)i };
+                fsa_arena_t arena = fsa_arena_make(sys->shared_arena_buf, (uint32_t)TCPIP_STACK_SHARED_ARENA_CAP);
+                arena.used = sys->arena_used;
+                arena.no_retain = 1U;
+                tcpip_stack_emit_ctx_t ec = { sys, (uint8_t)TCPIP_STACK_MOD_IPV6_REASS, (uint16_t)i, NULL };
                 int rc = fsa_reass6_tick_one_ws(&sys->m_ipv6_reass[i], now_ms, tcpip_stack_on_mod_emit, &ec, &arena, &sys->shared_saved.ipv6_reass, NULL);
                 if (rc < 0) return rc;
                 if (rc > 0) { progressed = 1; steps++; }
@@ -1464,8 +1559,10 @@ int tcpip_stack_tick(tcpip_stack_system_t *sys, int64_t now_ms) {
         for (int i = 0; i < TCPIP_STACK_CAP_TCP_CONNECTION; i++) {
             int64_t d = fsa_tcp_next_due_ms(&sys->m_tcp_connection[i]);
             if (d >= 0 && d <= now_ms) {
-                fsa_arena_t arena = { sys->shared_arena_buf, 0U, (uint32_t)TCPIP_STACK_SHARED_ARENA_CAP };
-                tcpip_stack_emit_ctx_t ec = { sys, (uint8_t)TCPIP_STACK_MOD_TCP_CONNECTION, (uint16_t)i };
+                fsa_arena_t arena = fsa_arena_make(sys->shared_arena_buf, (uint32_t)TCPIP_STACK_SHARED_ARENA_CAP);
+                arena.used = sys->arena_used;
+                arena.no_retain = 1U;
+                tcpip_stack_emit_ctx_t ec = { sys, (uint8_t)TCPIP_STACK_MOD_TCP_CONNECTION, (uint16_t)i, NULL };
                 int rc = fsa_tcp_tick_one_ws(&sys->m_tcp_connection[i], now_ms, tcpip_stack_on_mod_emit, &ec, &arena, &sys->shared_saved.tcp_connection, NULL);
                 if (rc < 0) return rc;
                 if (rc > 0) { progressed = 1; steps++; }
@@ -1475,8 +1572,10 @@ int tcpip_stack_tick(tcpip_stack_system_t *sys, int64_t now_ms) {
         for (int i = 0; i < TCPIP_STACK_CAP_DHCPV4_CLIENT; i++) {
             int64_t d = fsa_dhcp_next_due_ms(&sys->m_dhcpv4_client[i]);
             if (d >= 0 && d <= now_ms) {
-                fsa_arena_t arena = { sys->shared_arena_buf, 0U, (uint32_t)TCPIP_STACK_SHARED_ARENA_CAP };
-                tcpip_stack_emit_ctx_t ec = { sys, (uint8_t)TCPIP_STACK_MOD_DHCPV4_CLIENT, (uint16_t)i };
+                fsa_arena_t arena = fsa_arena_make(sys->shared_arena_buf, (uint32_t)TCPIP_STACK_SHARED_ARENA_CAP);
+                arena.used = sys->arena_used;
+                arena.no_retain = 1U;
+                tcpip_stack_emit_ctx_t ec = { sys, (uint8_t)TCPIP_STACK_MOD_DHCPV4_CLIENT, (uint16_t)i, NULL };
                 int rc = fsa_dhcp_tick_one_ws(&sys->m_dhcpv4_client[i], now_ms, tcpip_stack_on_mod_emit, &ec, &arena, &sys->shared_saved.dhcpv4_client, NULL);
                 if (rc < 0) return rc;
                 if (rc > 0) { progressed = 1; steps++; }
@@ -1487,8 +1586,10 @@ int tcpip_stack_tick(tcpip_stack_system_t *sys, int64_t now_ms) {
         for (int i = 0; i < TCPIP_STACK_CAP_DNS_RESOLVER; i++) {
             int64_t d = fsa_dns_next_due_ms(&sys->m_dns_resolver[i]);
             if (d >= 0 && d <= now_ms) {
-                fsa_arena_t arena = { sys->shared_arena_buf, 0U, (uint32_t)TCPIP_STACK_SHARED_ARENA_CAP };
-                tcpip_stack_emit_ctx_t ec = { sys, (uint8_t)TCPIP_STACK_MOD_DNS_RESOLVER, (uint16_t)i };
+                fsa_arena_t arena = fsa_arena_make(sys->shared_arena_buf, (uint32_t)TCPIP_STACK_SHARED_ARENA_CAP);
+                arena.used = sys->arena_used;
+                arena.no_retain = 1U;
+                tcpip_stack_emit_ctx_t ec = { sys, (uint8_t)TCPIP_STACK_MOD_DNS_RESOLVER, (uint16_t)i, NULL };
                 int rc = fsa_dns_tick_one_ws(&sys->m_dns_resolver[i], now_ms, tcpip_stack_on_mod_emit, &ec, &arena, &sys->shared_saved.dns_resolver, NULL);
                 if (rc < 0) return rc;
                 if (rc > 0) { progressed = 1; steps++; }
@@ -1499,8 +1600,10 @@ int tcpip_stack_tick(tcpip_stack_system_t *sys, int64_t now_ms) {
         for (int i = 0; i < TCPIP_STACK_CAP_IGMPV2_HOST; i++) {
             int64_t d = fsa_igmp_next_due_ms(&sys->m_igmpv2_host[i]);
             if (d >= 0 && d <= now_ms) {
-                fsa_arena_t arena = { sys->shared_arena_buf, 0U, (uint32_t)TCPIP_STACK_SHARED_ARENA_CAP };
-                tcpip_stack_emit_ctx_t ec = { sys, (uint8_t)TCPIP_STACK_MOD_IGMPV2_HOST, (uint16_t)i };
+                fsa_arena_t arena = fsa_arena_make(sys->shared_arena_buf, (uint32_t)TCPIP_STACK_SHARED_ARENA_CAP);
+                arena.used = sys->arena_used;
+                arena.no_retain = 1U;
+                tcpip_stack_emit_ctx_t ec = { sys, (uint8_t)TCPIP_STACK_MOD_IGMPV2_HOST, (uint16_t)i, NULL };
                 int rc = fsa_igmp_tick_one_ws(&sys->m_igmpv2_host[i], now_ms, tcpip_stack_on_mod_emit, &ec, &arena, &sys->shared_saved.igmpv2_host, NULL);
                 if (rc < 0) return rc;
                 if (rc > 0) { progressed = 1; steps++; }
@@ -1511,8 +1614,10 @@ int tcpip_stack_tick(tcpip_stack_system_t *sys, int64_t now_ms) {
         for (int i = 0; i < TCPIP_STACK_CAP_AUTOIP_CLIENT; i++) {
             int64_t d = fsa_autoip_next_due_ms(&sys->m_autoip_client[i]);
             if (d >= 0 && d <= now_ms) {
-                fsa_arena_t arena = { sys->shared_arena_buf, 0U, (uint32_t)TCPIP_STACK_SHARED_ARENA_CAP };
-                tcpip_stack_emit_ctx_t ec = { sys, (uint8_t)TCPIP_STACK_MOD_AUTOIP_CLIENT, (uint16_t)i };
+                fsa_arena_t arena = fsa_arena_make(sys->shared_arena_buf, (uint32_t)TCPIP_STACK_SHARED_ARENA_CAP);
+                arena.used = sys->arena_used;
+                arena.no_retain = 1U;
+                tcpip_stack_emit_ctx_t ec = { sys, (uint8_t)TCPIP_STACK_MOD_AUTOIP_CLIENT, (uint16_t)i, NULL };
                 int rc = fsa_autoip_tick_one_ws(&sys->m_autoip_client[i], now_ms, tcpip_stack_on_mod_emit, &ec, &arena, &sys->shared_saved.autoip_client, NULL);
                 if (rc < 0) return rc;
                 if (rc > 0) { progressed = 1; steps++; }
@@ -1523,8 +1628,10 @@ int tcpip_stack_tick(tcpip_stack_system_t *sys, int64_t now_ms) {
         for (int i = 0; i < TCPIP_STACK_CAP_SNTP_CLIENT; i++) {
             int64_t d = fsa_sntp_next_due_ms(&sys->m_sntp_client[i]);
             if (d >= 0 && d <= now_ms) {
-                fsa_arena_t arena = { sys->shared_arena_buf, 0U, (uint32_t)TCPIP_STACK_SHARED_ARENA_CAP };
-                tcpip_stack_emit_ctx_t ec = { sys, (uint8_t)TCPIP_STACK_MOD_SNTP_CLIENT, (uint16_t)i };
+                fsa_arena_t arena = fsa_arena_make(sys->shared_arena_buf, (uint32_t)TCPIP_STACK_SHARED_ARENA_CAP);
+                arena.used = sys->arena_used;
+                arena.no_retain = 1U;
+                tcpip_stack_emit_ctx_t ec = { sys, (uint8_t)TCPIP_STACK_MOD_SNTP_CLIENT, (uint16_t)i, NULL };
                 int rc = fsa_sntp_tick_one_ws(&sys->m_sntp_client[i], now_ms, tcpip_stack_on_mod_emit, &ec, &arena, &sys->shared_saved.sntp_client, NULL);
                 if (rc < 0) return rc;
                 if (rc > 0) { progressed = 1; steps++; }
@@ -1554,6 +1661,12 @@ int tcpip_stack_run_ep(tcpip_stack_system_t *sys, int64_t now_ms, int hook_kind,
 #endif
     int rc = tcpip_stack_step_mod(sys, mod_id, slot, now_ms, event, args, nargs);
     if (rc == FSA_OK) tcpip_stack_drain_bus(sys, now_ms);
+    else if (!sys->arena_queued) {
+        sys->arena_used = 0U;
+        sys->arena_hr_ptr = NULL;
+        sys->arena_hr_len = 0U;
+        sys->arena_hr_avail = 0U;
+    }
 #if TCPIP_STACK_ENABLE_ACTOR_HOOKS
     if (hook_kind != 0) {
         (void)tcpip_stack_step_mod(sys, TCPIP_STACK_MOD_STACK_ACTOR, 0, now_ms, FSA_STACK_ACTOR_EV_ACTOR_COMPLETE, NULL, 0);
