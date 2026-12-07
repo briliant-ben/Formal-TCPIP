@@ -1,17 +1,43 @@
-# TCPIP-Model
+# Formal-TCPIP
 
-A compact, bare-metal-friendly C99 Dual-Stack TCP/IP (IPv4 + IPv6) network stack generated directly from formal protocol models and verified end-to-end with Lean 4.35.0, powered by [Formal-Spec-Agent](https://github.com/briliant-ben/Formal-Spec-Agent).
+> Repository: [briliant-ben/TCPIP-Model](https://github.com/briliant-ben/TCPIP-Model) · License: [Apache-2.0](LICENSE)
 
-Instead of hand-writing brittle C state machines for ARP/NDP queues, IEEE 802.1Q VLAN tagging, IPv4/IPv6 reassembly, TCP congestion control, SLAAC/DAD, IGMPv2/MLDv2 multicast, AutoIP, SNTP, or DHCPv4/DHCPv6/DNS timers, every protocol module and software-architecture controller (`sys_port`, `frame_pool`, `stack_actor`) is modeled declaratively in Protocol IR 0.6 under [model/](model/) and compiled into readable C99 under [code/generated/stack/](code/generated/stack/). The thin OS/wire/TAP adapter ([code/include/host_runtime.h](code/include/host_runtime.h), [code/src/host_runtime.c](code/src/host_runtime.c), plus selectable OS ports under [code/ports/](code/ports/)) handles built-in loopback (`127.0.0.1` / `::1`) and multi-netif (`<= 4` interfaces) LPM routing, while the BSD/POSIX-style socket wrapper ([code/include/tcpip_sock.h](code/include/tcpip_sock.h), [code/src/tcpip_sock.c](code/src/tcpip_sock.c)) exposes `socket`/`bind`/`listen`/`accept`/`connect`/`send`/`recv`/`poll`/`select`/`fcntl` (`TCPIP_O_NONBLOCK`)/`shutdown`/`getsockname`/`getpeername` and Raw IPv4/IPv6 sockets (`TCPIP_SOCK_RAW`) with zero protocol state-machine logic.
+**Formal-TCPIP** is a compact, OS-independent, bare-metal-friendly C99/C++ Dual-Stack TCP/IP (IPv4 + IPv6) network stack generated directly from formal protocol models and verified end-to-end with Lean 4.35.0, powered by [Formal-Spec-Agent](https://github.com/briliant-ben/Formal-Spec-Agent).
 
-Alongside the 18-module Dual-Stack system, the event-driven dual-stack HTTP/1.1 + OpenSSL TLS 1.2/1.3 demo ([demo/stack_http_tls_demo.c](demo/stack_http_tls_demo.c), [demo/http_tls_interop.py](demo/http_tls_interop.py)) is tested end-to-end against `curl` over Linux `ip netns` TAP in CI, and the original **v1 minimal single-endpoint prototype** (`v1-minimal-prototype`, [code/generated/protocol.c](code/generated/protocol.c), [demo/live_demo.py](demo/live_demo.py)) remains preserved and tested in CI. Wi-Fi and BLE link layers are outside the current scope.
+Instead of hand-writing brittle C state machines for ARP/NDP queues, IEEE 802.1Q VLAN tagging, IPv4/IPv6 reassembly, TCP congestion control, SLAAC/DAD, IGMPv2/MLDv2 multicast, AutoIP, SNTP, or DHCPv4/DHCPv6/DNS timers, every protocol module and software-architecture controller (`sys_port`, `frame_pool`, `stack_actor`) is modeled declaratively in Protocol IR 0.6 under [model/](model/) and compiled into readable C99 under [code/generated/stack/](code/generated/stack/). The OS-independent adapter ([code/include/host_runtime.h](code/include/host_runtime.h), [code/src/host_runtime.c](code/src/host_runtime.c)) delegates all synchronization, clocks, threads, and wire/TAP I/O through [tcpip_os_port.h](code/include/tcpip_os_port.h) and selectable backends under [code/ports/](code/ports/) (`nosys`, `posix`, `freertos`) with zero vendor SDK dependencies, while [tcpip_sock.h](code/include/tcpip_sock.h) provides a BSD/POSIX-style dual-stack socket API (`socket`/`bind`/`listen`/`accept`/`connect`/`send`/`recv`/`poll`/`select`/`fcntl`/`shutdown`/`getsockname`/`getpeername` and Raw IPv4/IPv6 sockets).
 
-## How the Project Is Organized
+Alongside the 18-module Dual-Stack system, the event-driven HTTP/1.1 + OpenSSL TLS 1.2/1.3 demo ([demo/stack_http_tls_demo.c](demo/stack_http_tls_demo.c), [demo/http_tls_interop.py](demo/http_tls_interop.py)) is tested end-to-end against `curl` over Linux `ip netns` TAP in CI, and the original **v1 minimal single-endpoint prototype** ([code/generated/protocol.c](code/generated/protocol.c), [demo/live_demo.py](demo/live_demo.py)) remains preserved and tested in CI. Wi-Fi and BLE link layers are outside the repository scope.
+
+## Quick Integration
+
+Download the standalone library archive (`formal-tcpip-<version>.tar.gz` or `.zip`) from [GitHub Releases](https://github.com/briliant-ben/TCPIP-Model/releases) — it contains only the distributable library (`include/`, `src/`, `ports/`, `generated/stack/`, `CMakeLists.txt`, `LICENSE`) with zero formal-proof scripts, benchmarks, or vendor SDK code.
+
+### CMake (`add_subdirectory` or `find_package`)
+
+```cmake
+# Option 1: vendor/subdirectory
+add_subdirectory(third_party/formal-tcpip)
+target_link_libraries(my_app PRIVATE FormalTCPIP::nosys)   # bare-metal / polled (FSA_HOST_NO_SYS=1)
+# or:
+target_link_libraries(my_app PRIVATE FormalTCPIP::posix)   # POSIX pthread actor (FSA_HOST_NO_SYS=0)
+# or (with FreeRTOS headers in target include path):
+# set(TCPIP_ENABLE_FREERTOS ON CACHE BOOL "" FORCE)
+# target_link_libraries(my_app PRIVATE FormalTCPIP::freertos)
+
+# Option 2: system/prefix install + find_package
+# cmake -S . -B build -DCMAKE_BUILD_TYPE=Release && cmake --install build --prefix /opt/formal-tcpip
+find_package(FormalTCPIP REQUIRED)
+target_link_libraries(my_app PRIVATE FormalTCPIP::posix)
+```
+
+All headers in [code/include/](code/include/) carry `extern "C"` guards for direct `#include` from C++17+ projects, and bare-metal / custom RTOS targets can supply a custom millisecond tick source via `fsa_os_set_clock_fn(...)` or implement [tcpip_os_port.h](code/include/tcpip_os_port.h).
+
+## Repository Layout
 
 - [spec/](spec/) — RFC source bindings plus protocol and software-architecture specifications (`spec/arch/`, `spec/stack/`).
 - [model/](model/) — Declarative IR 0.6 models for the 18 stack/architecture modules, the system wiring spec ([tcpip-stack-system.json](model/tcpip-stack-system.json)), and the v1 endpoint model.
 - [formal/](formal/) — Lean 4.35.0 kernel proof harnesses (`formal/stack/`, `formal/lean/`), universal multi-step trace-safety theorems ([SafetyTheorems.lean](formal/stack/SafetyTheorems.lean), [ModuleSafetyAudit.lean](formal/stack/ModuleSafetyAudit.lean)), and cross-module FIFO bus termination proofs ([verify_system_composition.py](formal/stack/verify_system_composition.py), [SystemCompositionCert.lean](formal/stack/SystemCompositionCert.lean)).
-- [code/](code/) — Public C/C++ headers ([code/include/](code/include/)), OS-independent runtime and socket facade ([code/src/](code/src/)), selectable `nosys`/`posix`/`freertos` ports ([code/ports/](code/ports/)), generated C99 snapshots ([code/generated/stack/](code/generated/stack/)), and build/regeneration scripts ([code/tools/](code/tools/)).
+- [code/](code/) — Public C/C++ headers ([code/include/](code/include/)), OS-independent runtime and socket facade ([code/src/](code/src/)), selectable `nosys`/`posix`/`freertos` ports ([code/ports/](code/ports/)), CMake package templates ([code/cmake/](code/cmake/)), generated C99 snapshots ([code/generated/stack/](code/generated/stack/)), and build/regeneration/release tools ([code/tools/](code/tools/)).
 - [tests/](tests/) — Python regression gates ([test_case_study.py](tests/test_case_study.py), [test_generated_stack.py](tests/test_generated_stack.py)), C99 functional suites ([stack_suite.c](tests/stack_suite.c)), Clang `libFuzzer` + strict wire fuzzer ([stack_fuzz.c](tests/stack_fuzz.c), [run_libfuzzer.py](tests/run_libfuzzer.py)), and the `llvm-cov` coverage gate ([run_coverage.py](tests/run_coverage.py)).
 - [demo/](demo/) — Out-of-tree demos, MCU selftest, and benchmarks: UDP loopback trace capture ([stack_demo.py](demo/stack_demo.py)), ARM Cortex-M3 bare-metal QEMU check ([cortex_m_check.py](demo/cortex_m_check.py)), isolated Linux `ip netns` + `/dev/net/tun` Dual-Stack kernel interop ([stack_tap_demo.c](demo/stack_tap_demo.c), [tap_interop.py](demo/tap_interop.py)), event-driven HTTP/1.1 + OpenSSL TLS 1.2/1.3 server & `curl` interop ([stack_http_tls_demo.c](demo/stack_http_tls_demo.c), [http_tls_interop.py](demo/http_tls_interop.py)), throughput benchmark ([stack_bench.c](demo/stack_bench.c)), and v1 trace archive.
 
@@ -25,34 +51,48 @@ The Dual-Stack IPv4 + IPv6 system includes:
 
 Two compile-time profiles are configured via [code/include/tcpip_config.h](code/include/tcpip_config.h) (all capacities and optional module toggles remain overridable with `#ifndef`):
 
-- **Standard Dual-Stack profile (default)**: All 18 modules enabled (`12` TCP, `16` UDP, `16` ARP, `8` NDP, `4` IPv4 reassembly, `2` IPv6 reassembly, `4` DNS, `4` IGMPv2, `4` MLDv2 slots), `sizeof(tcpip_stack_system_t) = 358,488 B` (`350.09 KiB <= 384 KiB`).
-- **Tiny MCU profile (`-DTCPIP_PROFILE_TINY=1`)**: `2` TCP, `2` UDP, `4` ARP slots and optional modules disabled (`ipv4_reass`, `ipv6_icmpv6`, `ndp_neighbor`, `ipv6_reass`, `dhcpv4_client`, `dns_resolver`, `igmpv2_host`, `mldv2_host`, `dhcpv6_client`, `autoip_client`, `sntp_client`), fitting in **`50,184 B` (`49.01 KiB <= 56 KiB`)** of static RAM with zero IPv6/control RAM/Flash overhead.
+- **Standard Dual-Stack profile (default)**: All 18 modules enabled (`12` TCP, `16` UDP, `16` ARP, `8` NDP, `4` IPv4 reassembly, `2` IPv6 reassembly, `4` DNS, `4` IGMPv2, `4` MLDv2 slots), `sizeof(tcpip_stack_system_t) = 358,864 B` (`350.45 KiB <= 384 KiB`).
+- **Tiny MCU profile (`-DTCPIP_PROFILE_TINY=1`)**: `2` TCP, `2` UDP, `4` ARP slots and optional modules disabled (`ipv4_reass`, `ipv6_icmpv6`, `ndp_neighbor`, `ipv6_reass`, `dhcpv4_client`, `dns_resolver`, `igmpv2_host`, `mldv2_host`, `dhcpv6_client`, `autoip_client`, `sntp_client`), fitting in **`50,280 B` (`49.10 KiB <= 56 KiB`)** of static RAM with zero IPv6/control RAM/Flash overhead.
 
 ### Execution Modes & Code Size (`-Os`)
 
-- **Bare-metal polled (`FSA_HOST_NO_SYS=1`, `libtcpip_stack_nosys.a`)**: Single-threaded polled loop with zero locks, threads, or heap protocol allocations; FreeRTOS adapter (`FSA_HOST_FREERTOS`) and ARM Cortex-M3 bare-metal QEMU `mps2-an385` execution ([demo/cortex_m_check.py](demo/cortex_m_check.py)) are verified in CI (`Thumb-2 .text <= 75 KiB`, `.data+.bss <= 64 KiB`).
-- **Hosted actor thread (`FSA_HOST_NO_SYS=0`, `libtcpip_stack_posix.a`)**: Dedicated single-writer background stack thread with condition variables for blocking/non-blocking `tcpip_sock.h` sockets (`TCPIP_AF_INET` & `TCPIP_AF_INET6`) and Linux TAP networking.
+- **Bare-metal polled (`FSA_HOST_NO_SYS=1`, `FormalTCPIP::nosys`)**: Single-threaded polled loop with zero locks, threads, or heap protocol allocations; FreeRTOS port (`FormalTCPIP::freertos` / `FSA_HOST_FREERTOS`) and ARM Cortex-M3 bare-metal QEMU `mps2-an385` execution ([demo/cortex_m_check.py](demo/cortex_m_check.py)) are verified in CI (`Thumb-2 .text <= 75 KiB`, `.data+.bss <= 64 KiB`).
+- **Hosted actor thread (`FSA_HOST_NO_SYS=0`, `FormalTCPIP::posix`)**: Dedicated single-writer background stack thread with condition variables for blocking/non-blocking `tcpip_sock.h` sockets (`TCPIP_AF_INET` & `TCPIP_AF_INET6`) and Linux TAP networking.
 
 | Profile / Target | Generated `-Os` `.text` | Static `tcpip_stack_system_t` RAM |
 |---|---:|---:|
-| Standard Dual-Stack (Apple Clang arm64, 19 objects) | **`209,073 B` (`204.17 KiB <= 240 KiB`)** | **`358,488 B` (`350.09 KiB <= 384 KiB`)** |
-| Standard Dual-Stack (Linux GCC / Clang x86_64 CI gates, 19 objects) | **`<= 240 KiB` (enforced in CI)** | **`358,488 B` (`<= 384 KiB`)** |
-| Tiny MCU (Apple Clang arm64, 8 objects) | **`90,444 B` (`88.32 KiB <= 115 KiB`)** | **`50,184 B` (`49.01 KiB <= 56 KiB`)** |
-| Tiny MCU (Linux GCC / Clang x86_64 CI gates, 8 objects) | **`<= 115 KiB` (enforced in CI)** | **`50,184 B` (`<= 56 KiB`)** |
+| Standard Dual-Stack (Apple Clang arm64, 19 objects) | **`228,657 B` (`223.30 KiB <= 240 KiB`)** | **`358,864 B` (`350.45 KiB <= 384 KiB`)** |
+| Standard Dual-Stack (Linux GCC / Clang x86_64 CI gates, 19 objects) | **`<= 240 KiB` (enforced in CI)** | **`<= 384 KiB` (enforced in CI)** |
+| Tiny MCU (Apple Clang arm64, 8 objects) | **`97,380 B` (`95.08 KiB <= 115 KiB`)** | **`50,280 B` (`49.10 KiB <= 56 KiB`)** |
+| Tiny MCU (Linux GCC / Clang x86_64 CI gates, 8 objects) | **`<= 115 KiB` (enforced in CI)** | **`<= 56 KiB` (enforced in CI)** |
 | ARM Cortex-M3 Bare-Metal Tiny (`arm-none-eabi-gcc -Os`, CI QEMU) | **`<= 75 KiB` Thumb-2 (enforced in CI)** | **`<= 64 KiB` SRAM (enforced in CI)** |
 
-### `-O2` Throughput (`make stack-bench`)
+### `-O2` Host Throughput (`make stack-bench`)
 
 | Workload | Measured Result |
 |---|---:|
-| Generated RFC 1071 checksum (`1460 B` x `200,000`) | **5,548.48 MiB/s** |
-| End-to-end UDP TX + RX (`1400 B` x `20,000`) | **543.88 kpps** (**6,091.43 Mbps**) |
-| End-to-end TCP `8 MiB` bulk stream | **2,567.29 Mbps** |
-| End-to-end TCP `64 B` ping-pong RTT | **5.98 µs / iter** |
+| Generated RFC 1071 checksum (`1460 B` x `200,000`) | **4,840.57 MiB/s** |
+| End-to-end UDP TX + RX (`1400 B` x `20,000`) | **717.03 kpps** (**8,030.69 Mbps**) |
+| End-to-end TCP `8 MiB` bulk stream | **3,660.35 Mbps** |
+| End-to-end TCP `64 B` ping-pong RTT | **4.72 µs / iter** |
+
+### Embedded Hardware Reference (ESP32-C6 Wi-Fi, 3-Run Mean, `-Os`, `DIO`)
+
+Measured over real Wi-Fi on an external hardware testbed comparing `Formal-TCPIP` (wired via the generic OS port without adding any vendor SDK code to this repository) against ESP-IDF lwIP under identical compiler optimization and link conditions:
+
+| Benchmark Metric | Formal-TCPIP | ESP-IDF lwIP |
+|---|---:|---:|
+| UDP TX Throughput (`1400 B`) | **47.35 Mbps** | 45.90 Mbps |
+| UDP RX Throughput (`1400 B`) | **45.85 Mbps** | 12.76 Mbps |
+| UDP 64B Echo RTT (mean / p50) | **0.899 ms / 0.674 ms** | 1.360 ms / 1.072 ms |
+| TCP Downlink (raw / `iperf`) | **17.19 Mbps / 17.7 Mbits/sec** | 14.49 Mbps / 15.0 Mbits/sec |
+| TCP Uplink | **15.19 Mbps** | 14.32 Mbps |
+| ICMP Ping | **1.465 ms** | 1.495 ms |
+| Firmware Flash Image (`.bin`) | **839,456 B** | 857,136 B |
 
 ### Comparison with lwIP
 
-| Capability Area | TCPIP-Model v2.0 | lwIP (Comparable Profile) |
+| Capability Area | Formal-TCPIP v1.0 | lwIP (Comparable Profile) |
 |---|---|---|
 | Core IPv4/IPv6 Dual-Stack | Ethernet II, 802.1Q VLAN, ARP/NDP, SLAAC/DAD/RDNSS, IPv4/v6 Reassembly, PMTU, IGMPv2/MLDv2, UDP, 11-state TCP (NewReno/SACK/WS/TS), Raw IPv4/v6 | Core IPv4/IPv6 Dual-Stack, Ethernet/VLAN, ARP/NDP, SLAAC, Reassembly, IGMP/MLDv2, UDP, TCP, Raw |
 | Control & Auto-Config | DHCPv4 (T1/T2/Release/Decline), DHCPv6 (Stateless + Stateful SARR), DNS (`A`/`AAAA`/CNAME/cache), AutoIP (RFC 3927), SNTP (RFC 4330) | DHCPv4, DHCPv6, DNS, AutoIP, SNTP |
@@ -60,21 +100,24 @@ Two compile-time profiles are configured via [code/include/tcpip_config.h](code/
 | App-Layer Integration | Event-driven HTTP/1.1 + OpenSSL TLS 1.2/1.3 (`BIO_s_mem()` over `tcpip_sock.h`), CI-verified with real `curl` over Linux `ip netns` TAP | External apps (`httpd`, `altcp_tls` with mbedTLS/OpenSSL) |
 | Memory & Formal Guarantees | Zero `malloc` in generated stack; static pools; **18/18** Lean 4.35.0 timed dispatch proofs, **126/126** multi-step safety theorems, FIFO bus termination cert, ASan/UBSan/TSan + libFuzzer + `llvm-cov` | Static/custom pools or heap; manual C implementations (no machine-checked Lean proof suite) |
 
-## Building, Testing, Fuzzing & Coverage
+## Building, Testing, Fuzzing, Coverage & Release Packaging
 
 All build and test outputs go out-of-tree (default `/tmp/tcpip-stack-out` via Make or an external build folder via CMake).
 
 ```sh
-# Run Python unit & regression tests (11/11 checks including composition DAG & identifier hygiene scan)
+# Run Python unit & regression tests (11/11 checks including composition DAG, C++17 smoke, release smoke & identifier scan)
 make test
 
 # Build Standard & Tiny libraries, verify size budgets, and check FreeRTOS port compilation
 make stack-build stack-tiny OUT=/tmp/tcpip-stack-out
 
+# Package standalone C99/C++ release archives (.tar.gz, .zip, SHA256SUMS.txt) and verify consumer builds
+make stack-release VERSION=1.0.0 OUT=/tmp/formal-tcpip-out
+
 # ARM Cortex-M3 bare-metal Thumb-2 build & QEMU mps2-an385 self-test
 make stack-cortex-m OUT=/tmp/tcpip-stack-out
 
-# Functional suites (39 NO_SYS=1 / 40 POSIX / FSA_STRICT), ASan+UBSan, TSan, 20k wire fuzz, Clang 50k libFuzzer, llvm-cov >= 85%
+# Functional suites (40 NO_SYS=1 / 41 POSIX / FSA_STRICT), ASan+UBSan, TSan, 20k wire fuzz, Clang 50k libFuzzer, llvm-cov >= 85%
 make stack-test stack-asan stack-tsan stack-fuzz stack-libfuzzer stack-cov OUT=/tmp/tcpip-stack-out
 
 # Event-driven dual-stack HTTP/1.1 + OpenSSL TLS 1.2/1.3 loopback self-test (5 cases: http_v4/v6, tls13_v4/v6, tls12_v4)
@@ -92,11 +135,11 @@ make stack-regen FRAMEWORK=../Formal-Spec-Agent
 make stack-formal FRAMEWORK=../Formal-Spec-Agent LEAN=/path/to/lean OUT=/tmp/tcpip-stack-out
 ```
 
-Measured local `llvm-cov` coverage (`make stack-cov`): **`85.74%` total lines**, **`88.46%` generated C lines**, and **`92.48%` functions**.
+Measured local `llvm-cov` coverage (`make stack-cov`): **`86.51%` total lines**, **`89.17%` generated C lines**, and **`92.55%` functions**.
 
 ## Formal Verification Summary
 
-Every module under `model/arch/` and `model/stack/` passes `Formal-Spec-Agent`'s `lean-timed-check` under Lean `4.35.0` (pinned to commit `ce0a7a87a0fde1c91f713f7cc412bbe0b5002446`) with **zero `sorry`** and standard Lean axioms only (`propext`, `Classical.choice`, `Quot.sound`). On top of the per-module contracts, [SafetyTheorems.lean](formal/stack/SafetyTheorems.lean) + [ModuleSafetyAudit.lean](formal/stack/ModuleSafetyAudit.lean) prove **7 universal multi-step trace-safety theorems** for every reachable snapshot (`126` instantiated audits across all `18` modules), and [SystemCompositionCert.lean](formal/stack/SystemCompositionCert.lean) proves cross-module **DAG acyclicity**, **bounded cascade depth (`<= 17`)**, and **Lyapunov termination of the FIFO event bus**:
+Every module under `model/arch/` and `model/stack/` passes `Formal-Spec-Agent`'s `lean-timed-check` under Lean `4.35.0` (pinned to commit `1fbbc9264f397236a82a2b65e66890c6bcc36f6f`) with **zero `sorry`** and standard Lean axioms only (`propext`, `Classical.choice`, `Quot.sound`). On top of the per-module contracts, [SafetyTheorems.lean](formal/stack/SafetyTheorems.lean) + [ModuleSafetyAudit.lean](formal/stack/ModuleSafetyAudit.lean) prove **7 universal multi-step trace-safety theorems** for every reachable snapshot (`126` instantiated audits across all `18` modules), and [SystemCompositionCert.lean](formal/stack/SystemCompositionCert.lean) proves cross-module **DAG acyclicity**, **bounded cascade depth (`<= 17`)**, and **Lyapunov termination of the FIFO event bus**:
 
 | Layer | Module | Generated Prefix | States | Raw Firings | Conflict Groups | Multi-Step Safety Theorems |
 |---|---|---|---:|---:|---:|---:|
@@ -119,5 +162,9 @@ Every module under `model/arch/` and `model/stack/` passes `Formal-Spec-Agent`'s
 | Control | `stack/autoip_client` | `fsa_autoip` | 4 | 25 | 16 | 7/7 |
 | Control | `stack/sntp_client` | `fsa_sntp` | 3 | 17 | 9 | 7/7 |
 | **Total** | **18 modules** | **`tcpip_stack`** | **65** | **644** | **350** | **126/126 + 3 sys certs** |
+
+## License
+
+`Formal-TCPIP` is licensed under the Apache License, Version 2.0. See [LICENSE](LICENSE).
 
 For deeper details on each area, check [spec/README.md](spec/README.md), [model/README.md](model/README.md), [formal/README.md](formal/README.md), [code/README.md](code/README.md), [tests/README.md](tests/README.md), and [demo/README.md](demo/README.md).

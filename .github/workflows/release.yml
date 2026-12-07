@@ -1,0 +1,90 @@
+name: Release Formal-TCPIP
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Release version without leading v (e.g. 1.0.0)'
+        required: true
+        default: '1.0.0'
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Check out Formal-TCPIP
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+
+      - name: Resolve release version
+        id: ver
+        run: |
+          if [ "${{ github.event_name }}" = "push" ]; then
+            VER="${GITHUB_REF_NAME#v}"
+          else
+            VER="${{ github.event.inputs.version }}"
+          fi
+          echo "version=${VER}" >> "$GITHUB_OUTPUT"
+
+      - name: Build and verify standalone Formal-TCPIP archives
+        run: |
+          set -o pipefail
+          rm -rf /tmp/formal-tcpip-release
+          python3 code/tools/package_release.py \
+            --version "${{ steps.ver.outputs.version }}" \
+            --out /tmp/formal-tcpip-release | tee release.log
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          s = json.loads(Path('/tmp/formal-tcpip-release/release-summary.json').read_text())
+          assert s['status'] == 'pass', s
+          assert s['smoke']['c99_nosys'] is True, s
+          assert s['smoke']['c99_posix'] is True, s
+          assert s['smoke']['freertos_stubs'] is True, s
+          assert s['smoke']['cxx17_nosys'] is True, s
+          assert s['smoke']['cmake_install_find_package'] is True, s
+          PY
+
+      - name: Upload release archive artifacts
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: formal-tcpip-${{ steps.ver.outputs.version }}
+          path: |
+            release.log
+            /tmp/formal-tcpip-release/formal-tcpip-${{ steps.ver.outputs.version }}.tar.gz
+            /tmp/formal-tcpip-release/formal-tcpip-${{ steps.ver.outputs.version }}.zip
+            /tmp/formal-tcpip-release/SHA256SUMS.txt
+            /tmp/formal-tcpip-release/RELEASE_NOTES.md
+            /tmp/formal-tcpip-release/release-summary.json
+          if-no-files-found: warn
+
+      - name: Publish GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          VER="${{ steps.ver.outputs.version }}"
+          TAG="${GITHUB_REF_NAME}"
+          ASSETS=(
+            "/tmp/formal-tcpip-release/formal-tcpip-${VER}.tar.gz"
+            "/tmp/formal-tcpip-release/formal-tcpip-${VER}.zip"
+            "/tmp/formal-tcpip-release/SHA256SUMS.txt"
+          )
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "${ASSETS[@]}" --clobber
+            gh release edit "$TAG" --title "Formal-TCPIP $TAG" \
+              --notes-file /tmp/formal-tcpip-release/RELEASE_NOTES.md
+          else
+            gh release create "$TAG" "${ASSETS[@]}" \
+              --title "Formal-TCPIP $TAG" \
+              --notes-file /tmp/formal-tcpip-release/RELEASE_NOTES.md
+          fi

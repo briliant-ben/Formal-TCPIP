@@ -151,13 +151,19 @@ jobs:
         run: |
           set -o pipefail
           python3 tests/run_coverage.py --out /tmp/tcpip-ci-cov --min-line-cov 85.0 --min-gen-line-cov 88.0 --min-fn-cov 90.0 2>&1 | tee -a stack-c99.log
-      - name: Build and test out-of-tree via CMake + CTest
+      - name: Build, test, and install via CMake + CTest
         run: |
           set -o pipefail
-          rm -rf /tmp/tcpip-ci-cmake
+          rm -rf /tmp/tcpip-ci-cmake /tmp/tcpip-ci-prefix
           cmake -S . -B /tmp/tcpip-ci-cmake -DCMAKE_BUILD_TYPE=Release 2>&1 | tee -a stack-c99.log
           cmake --build /tmp/tcpip-ci-cmake -j"$(nproc)" 2>&1 | tee -a stack-c99.log
           ctest --test-dir /tmp/tcpip-ci-cmake --output-on-failure 2>&1 | tee -a stack-c99.log
+          cmake --install /tmp/tcpip-ci-cmake --prefix /tmp/tcpip-ci-prefix 2>&1 | tee -a stack-c99.log
+      - name: Package standalone Formal-TCPIP release and verify consumer build + find_package
+        run: |
+          set -o pipefail
+          rm -rf /tmp/tcpip-ci-release
+          python3 code/tools/package_release.py --version 1.0.0 --out /tmp/tcpip-ci-release 2>&1 | tee -a stack-c99.log
       - name: Run live PCAP demo, isolated Linux netns+TAP interop, and -O2 benchmark
         run: |
           set -o pipefail
@@ -243,7 +249,7 @@ jobs:
     name: Cortex-M3 Bare-Metal Self-Test (QEMU mps2-an385)
     runs-on: ubuntu-24.04
     steps:
-      - name: Check out TCPIP-Model
+      - name: Check out Formal-TCPIP
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
       - name: Install ARM bare-metal toolchain and QEMU
         run: |

@@ -13,6 +13,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'code/tools'))
 sys.path.insert(0, str(ROOT / 'demo'))
 import build_stack  # noqa: E402
+import package_release  # noqa: E402
 import stack_demo  # noqa: E402
 
 FORBIDDEN_LWIP_RE = re.compile(r'\b(?:pbuf|memp|pcb|lwip_[A-Za-z0-9_]*)\b', re.IGNORECASE)
@@ -38,7 +39,7 @@ class GeneratedStackTests(unittest.TestCase):
             ROOT / 'model/arch', ROOT / 'model/stack', ROOT / 'model/tcpip-stack-system.json',
             ROOT / 'formal/stack',
             ROOT / 'code/generated/stack', ROOT / 'code/include',
-            ROOT / 'code/src', ROOT / 'code/ports', ROOT / 'code/tools',
+            ROOT / 'code/src', ROOT / 'code/ports', ROOT / 'code/tools', ROOT / 'code/cmake',
             ROOT / 'formal/stack/verify_system_composition.py',
             ROOT / 'tests/stack_suite.c', ROOT / 'tests/stack_fuzz.c',
             ROOT / 'demo/stack_live_driver.c', ROOT / 'demo/stack_demo.py', ROOT / 'demo/stack_bench.c',
@@ -165,6 +166,23 @@ class GeneratedStackTests(unittest.TestCase):
                     check=True,
                 )
                 subprocess.run([str(cpp_bin)], capture_output=True, text=True, timeout=30, check=True)
+
+            # 7. Standalone release package build, SHA256SUMS, archive hygiene, and smoke check
+            import tarfile
+            rel_out = troot / 'release_out'
+            rel_res = package_release.package_release(rel_out, version='1.0.0', cc=cc)
+            self.assertEqual(rel_res['status'], 'pass')
+            self.assertTrue(Path(rel_res['tarball']).is_file())
+            self.assertTrue(Path(rel_res['zip']).is_file())
+            self.assertTrue(Path(rel_res['sha256sums']).is_file())
+            self.assertTrue(rel_res['smoke']['c99_nosys'])
+            self.assertTrue(rel_res['smoke']['c99_posix'])
+            self.assertTrue(rel_res['smoke']['freertos_stubs'])
+            with tarfile.open(rel_res['tarball'], 'r:gz') as tf:
+                names = tf.getnames()
+            self.assertIn('formal-tcpip-1.0.0/LICENSE', names)
+            self.assertIn('formal-tcpip-1.0.0/CMakeLists.txt', names)
+            self.assertFalse(any('/spec/' in n or '/model/' in n or '/formal/' in n or '/tests/' in n or '/demo/' in n for n in names))
 
     def test_system_composition_dag_and_tap_compile(self):
         comp_res = subprocess.run(

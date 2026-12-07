@@ -1,15 +1,18 @@
 cmake_minimum_required(VERSION 3.16)
-project(tcpip_model C)
+project(FormalTCPIP VERSION 1.0.0 LANGUAGES C)
 
 option(TCPIP_STACK_STRICT "Enable runtime FSA_STRICT invariant and contract checks" OFF)
 option(TCPIP_PROFILE_TINY "Build Tiny footprint profile (<56 KiB RAM)" OFF)
 option(TCPIP_ENABLE_FREERTOS "Build FreeRTOS port static library (requires FreeRTOS headers)" OFF)
 option(TCPIP_BUILD_TESTS "Build verification suites, fuzzer, benchmark, and TAP demo" ON)
+option(TCPIP_INSTALL "Generate CMake install and export targets" ON)
 
 set(CMAKE_C_STANDARD 99)
 set(CMAKE_C_STANDARD_REQUIRED ON)
 set(CMAKE_C_EXTENSIONS OFF)
 
+include(GNUInstallDirs)
+include(CMakePackageConfigHelpers)
 find_package(Threads REQUIRED)
 
 set(TCPIP_STACK_GENERATED_SOURCES
@@ -66,10 +69,14 @@ add_library(tcpip_stack_nosys STATIC
     ${TCPIP_STACK_RUNTIME_SOURCES}
     ${TCPIP_STACK_NOSYS_SOURCES}
 )
+set_target_properties(tcpip_stack_nosys PROPERTIES EXPORT_NAME nosys)
+add_library(FormalTCPIP::nosys ALIAS tcpip_stack_nosys)
 add_library(tcpip::nosys ALIAS tcpip_stack_nosys)
 target_include_directories(tcpip_stack_nosys PUBLIC
-    ${CMAKE_CURRENT_SOURCE_DIR}/code/include
-    ${CMAKE_CURRENT_SOURCE_DIR}/code/generated/stack
+    $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/code/include>
+    $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/code/generated/stack>
+    $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}/formal_tcpip>
+    $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}/formal_tcpip/generated/stack>
 )
 target_compile_definitions(tcpip_stack_nosys PUBLIC FSA_HOST_NO_SYS=1)
 if(TCPIP_STACK_STRICT)
@@ -85,10 +92,14 @@ add_library(tcpip_stack_posix STATIC
     ${TCPIP_STACK_RUNTIME_SOURCES}
     ${TCPIP_STACK_POSIX_SOURCES}
 )
+set_target_properties(tcpip_stack_posix PROPERTIES EXPORT_NAME posix)
+add_library(FormalTCPIP::posix ALIAS tcpip_stack_posix)
 add_library(tcpip::posix ALIAS tcpip_stack_posix)
 target_include_directories(tcpip_stack_posix PUBLIC
-    ${CMAKE_CURRENT_SOURCE_DIR}/code/include
-    ${CMAKE_CURRENT_SOURCE_DIR}/code/generated/stack
+    $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/code/include>
+    $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/code/generated/stack>
+    $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}/formal_tcpip>
+    $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}/formal_tcpip/generated/stack>
 )
 target_compile_definitions(tcpip_stack_posix PUBLIC FSA_HOST_NO_SYS=0)
 if(TCPIP_STACK_STRICT)
@@ -106,10 +117,14 @@ if(TCPIP_ENABLE_FREERTOS)
         ${TCPIP_STACK_RUNTIME_SOURCES}
         ${TCPIP_STACK_FREERTOS_SOURCES}
     )
+    set_target_properties(tcpip_stack_freertos PROPERTIES EXPORT_NAME freertos)
+    add_library(FormalTCPIP::freertos ALIAS tcpip_stack_freertos)
     add_library(tcpip::freertos ALIAS tcpip_stack_freertos)
     target_include_directories(tcpip_stack_freertos PUBLIC
-        ${CMAKE_CURRENT_SOURCE_DIR}/code/include
-        ${CMAKE_CURRENT_SOURCE_DIR}/code/generated/stack
+        $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/code/include>
+        $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/code/generated/stack>
+        $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}/formal_tcpip>
+        $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}/formal_tcpip/generated/stack>
     )
     target_compile_definitions(tcpip_stack_freertos PUBLIC FSA_HOST_NO_SYS=0 FSA_HOST_FREERTOS=1)
     if(TCPIP_STACK_STRICT)
@@ -119,6 +134,48 @@ if(TCPIP_ENABLE_FREERTOS)
         target_compile_definitions(tcpip_stack_freertos PUBLIC TCPIP_PROFILE_TINY=1)
     endif()
     target_compile_options(tcpip_stack_freertos PRIVATE ${TCPIP_WARN_FLAGS})
+endif()
+
+if(TCPIP_INSTALL)
+    set(FORMAL_TCPIP_INSTALL_TARGETS tcpip_stack_nosys tcpip_stack_posix)
+    if(TCPIP_ENABLE_FREERTOS)
+        list(APPEND FORMAL_TCPIP_INSTALL_TARGETS tcpip_stack_freertos)
+    endif()
+    install(TARGETS ${FORMAL_TCPIP_INSTALL_TARGETS}
+        EXPORT FormalTCPIPTargets
+        ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR}
+    )
+    install(FILES
+        code/include/tcpip_config.h
+        code/include/tcpip_os_port.h
+        code/include/host_runtime.h
+        code/include/tcpip_sock.h
+        DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/formal_tcpip
+    )
+    install(DIRECTORY code/generated/stack/
+        DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/formal_tcpip/generated/stack
+        FILES_MATCHING PATTERN "*.h"
+    )
+    install(EXPORT FormalTCPIPTargets
+        FILE FormalTCPIPTargets.cmake
+        NAMESPACE FormalTCPIP::
+        DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/FormalTCPIP
+    )
+    configure_package_config_file(
+        ${CMAKE_CURRENT_SOURCE_DIR}/code/cmake/FormalTCPIPConfig.cmake.in
+        ${CMAKE_CURRENT_BINARY_DIR}/FormalTCPIPConfig.cmake
+        INSTALL_DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/FormalTCPIP
+    )
+    write_basic_package_version_file(
+        ${CMAKE_CURRENT_BINARY_DIR}/FormalTCPIPConfigVersion.cmake
+        VERSION ${PROJECT_VERSION}
+        COMPATIBILITY SameMajorVersion
+    )
+    install(FILES
+        ${CMAKE_CURRENT_BINARY_DIR}/FormalTCPIPConfig.cmake
+        ${CMAKE_CURRENT_BINARY_DIR}/FormalTCPIPConfigVersion.cmake
+        DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/FormalTCPIP
+    )
 endif()
 
 if(TCPIP_BUILD_TESTS)

@@ -1,6 +1,6 @@
-# Demo, Live Captures & Benchmarks
+# Formal-TCPIP Demos, Live Captures & Benchmarks
 
-## 1. 16-Module Dual-Stack Demos, Bare-Metal MCU Check & Benchmarks (`stack_demo.py`, `cortex_m_check.py`, `tap_interop.py`, `stack_bench.c`)
+## 1. 18-Module Formal-TCPIP Demos, Bare-Metal MCU Check & Benchmarks (`stack_demo.py`, `cortex_m_check.py`, `tap_interop.py`, `http_tls_interop.py`, `stack_bench.c`)
 
 - **Loopback PCAP & Benchmark**: Run two live instances of the generated C99 stack (`code/generated/stack/`) over `127.0.0.1` UDP sockets exercising DHCPv4 DORA, ARP, DNS A lookup, ICMP Echo, UDP echo, and two concurrent TCP streams, plus `-O2` throughput measurement:
 
@@ -20,6 +20,13 @@ python3 demo/cortex_m_check.py --out /tmp/tcpip-cm3 --require-qemu
 
 ```sh
 sudo python3 demo/tap_interop.py --out /tmp/tcpip-tap --require-tap --netns
+```
+
+- **Event-Driven HTTP/1.1 + OpenSSL TLS 1.2/1.3 Server & `curl` Interop (`stack_http_tls_demo.c`, `http_tls_interop.py`)**: Exercises HTTP/1.1 and OpenSSL `BIO_s_mem()` TLS 1.2/1.3 over IPv4 & IPv6 both via loopback (`--selftest`) and live `curl` in Linux `ip netns`:
+
+```sh
+make stack-http-tls OUT=/tmp/tcpip-stack-out
+sudo python3 demo/http_tls_interop.py --out /tmp/tcpip-http-tls --require-tap --netns
 ```
 
 ## 2. Preserved v1 Live Prototype & Historical Recording (`live_demo.py`, `build_review.py`)

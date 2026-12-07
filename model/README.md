@@ -1,8 +1,8 @@
-# Model
+# Formal-TCPIP Models
 
-## 16-Module Generated Dual-Stack TCP/IP (v4+v6) System (`tcpip-stack-system.json`)
+## 18-Module Formal-TCPIP Dual-Stack System (`tcpip-stack-system.json`)
 [tcpip-stack-system.json](tcpip-stack-system.json) (`schema: fsa-system-v1`) composes
-16 self-contained Protocol IR `0.6` state machines generated deterministically by
+18 self-contained Protocol IR `0.6` state machines generated deterministically by
 `code/tools/author_models.py`:
 
 - **Software Architecture (`arch/`)**:
@@ -22,7 +22,9 @@
   [dhcpv4_client.json](stack/dhcpv4_client.json),
   [dns_resolver.json](stack/dns_resolver.json),
   [igmpv2_host.json](stack/igmpv2_host.json),
-  [dhcpv6_client.json](stack/dhcpv6_client.json)
+  [dhcpv6_client.json](stack/dhcpv6_client.json),
+  [autoip_client.json](stack/autoip_client.json),
+  [sntp_client.json](stack/sntp_client.json)
 
 All byte parsing, packet serialization, RFC 1071/4443 checksums, TCP/NDP/DHCPv4/DHCPv6 option
 scanning, sliding-window & congestion arithmetic, LPM/host route selection, SLAAC/DAD, and

@@ -1,9 +1,10 @@
 .DEFAULT_GOAL := help
-.PHONY: help run live formal demo test stack-build stack-tiny stack-cortex-m stack-test stack-asan stack-tsan stack-fuzz stack-libfuzzer stack-cov stack-demo stack-bench stack-tap stack-http-tls stack-composition stack-regen stack-formal clean
+.PHONY: help run live formal demo test stack-build stack-tiny stack-cortex-m stack-test stack-asan stack-tsan stack-fuzz stack-libfuzzer stack-cov stack-demo stack-bench stack-tap stack-http-tls stack-composition stack-regen stack-formal stack-release clean
 
 PYTHON ?= python3
 LEAN ?= lean
 CC ?= cc
+VERSION ?= 1.0.0
 OUT ?= /tmp/tcpip-stack-out
 
 CFLAGS_STACK := -std=c99 -Wall -Wextra -Werror -Wsign-compare -Wtype-limits -I code/include -I code/generated/stack
@@ -42,6 +43,7 @@ help:
 	@echo "  make stack-composition"
 	@echo "  make stack-regen  FRAMEWORK=../Formal-Spec-Agent"
 	@echo "  make stack-formal FRAMEWORK=../Formal-Spec-Agent LEAN=$(LEAN) OUT=/tmp/tcpip-stack-out"
+	@echo "  make stack-release VERSION=$(VERSION) OUT=/tmp/tcpip-stack-out"
 
 run:
 	@test -n "$(OUT)" || (echo "Set OUT to a fresh output directory"; exit 2)
@@ -139,6 +141,10 @@ stack-formal:
 	@test -n "$(FRAMEWORK)" || (echo "Set FRAMEWORK to Formal-Spec-Agent path"; exit 2)
 	rm -rf "$(OUT)/formal"
 	$(PYTHON) formal/stack/check_stack.py --framework "$(FRAMEWORK)" --lean "$(LEAN)" --out "$(OUT)/formal"
+
+stack-release:
+	rm -rf "$(OUT)/release"
+	$(PYTHON) code/tools/package_release.py --cc "$(CC)" --version "$(VERSION)" --out "$(OUT)/release"
 
 clean:
 	rm -rf "$(OUT)"

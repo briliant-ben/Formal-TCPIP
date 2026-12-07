@@ -6,7 +6,7 @@ the v1 minimal single-endpoint profile, and [references.json](references.json)
 maps each v1 model requirement to its source hash, clause, and immutable
 original document.
 
-## 16-Module Generated Dual-Stack & Software-Architecture Specifications
+## 18-Module Formal-TCPIP Dual-Stack & Software-Architecture Specifications
 - **Software Architecture (`spec/arch/`)**:
   - [sys-port.md](arch/sys-port.md): OS synchronization & task lifecycle accounting (`sys_port`).
   - [frame-pool.md](arch/frame-pool.md): Fixed-capacity `128`-slot frame pool conservation (`frame_pool`).

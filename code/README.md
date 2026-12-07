@@ -1,4 +1,4 @@
-# Generated C
+# Formal-TCPIP Library & Generated C
 
 ## 1. Dual-Stack TCP/IP (v4+v6) Library Layout (`code/`)
 
@@ -19,14 +19,16 @@
   - [ports/posix/tcpip_os_port_posix.c](ports/posix/tcpip_os_port_posix.c) & [ports/posix/tcpip_wire_posix.c](ports/posix/tcpip_wire_posix.c): POSIX `pthread` actor mode (`FSA_HOST_NO_SYS=0`), `127.0.0.1` UDP loopback wire bridge, and Linux `/dev/net/tun` TAP bridge.
   - [ports/freertos/tcpip_os_port_freertos.c](ports/freertos/tcpip_os_port_freertos.c): standard FreeRTOS task/semaphore/queue port (`FSA_HOST_FREERTOS=1`).
 - `generated/stack/`: generated C99 state machines (`fsa_lib_runtime.h`, `tcpip_stack.{h,c}`, and `fsa_*.{h,c}`).
-- `tools/`: [tools/build_stack.py](tools/build_stack.py), [tools/regenerate_stack.py](tools/regenerate_stack.py), and [tools/author_models.py](tools/author_models.py).
+- `tools/`: [tools/build_stack.py](tools/build_stack.py), [tools/regenerate_stack.py](tools/regenerate_stack.py), [tools/package_release.py](tools/package_release.py), and [tools/author_models.py](tools/author_models.py).
+- `cmake/`: [cmake/FormalTCPIPConfig.cmake.in](cmake/FormalTCPIPConfig.cmake.in) for `find_package(FormalTCPIP)`.
 
-CMake targets exported at the repository root: `tcpip::nosys` (`tcpip_stack_nosys`), `tcpip::posix` (`tcpip_stack_posix`), and optional `tcpip::freertos` (`-DTCPIP_ENABLE_FREERTOS=ON`).
+CMake targets exported at the repository root: `FormalTCPIP::nosys` (`tcpip_stack_nosys`), `FormalTCPIP::posix` (`tcpip_stack_posix`), and optional `FormalTCPIP::freertos` (`-DTCPIP_ENABLE_FREERTOS=ON`), along with compatibility aliases `tcpip::nosys`, `tcpip::posix`, and `tcpip::freertos`.
 
 ```sh
 python3 code/tools/build_stack.py --out /tmp/tcpip-stack-build --run-size-check --check-freertos
 python3 code/tools/build_stack.py --out /tmp/tcpip-stack-tiny --tiny --run-size-check --check-freertos
 python3 code/tools/regenerate_stack.py --framework ../Formal-Spec-Agent --verify
+python3 code/tools/package_release.py --version 1.0.0 --out /tmp/formal-tcpip-release
 ```
 
 ## 2. Preserved v1 Standalone Snapshot (`generated/protocol.c`)
