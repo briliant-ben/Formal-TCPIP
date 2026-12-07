@@ -620,7 +620,7 @@ end SystemCompositionCert
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Verify TCPIP-Model system composition and DAG termination.")
+    parser = argparse.ArgumentParser(description="Verify Formal-TCPIP system composition and DAG termination.")
     parser.add_argument("--system", default=str(SYSTEM_JSON), help="Path to tcpip-stack-system.json")
     parser.add_argument("--out", default=None, help="Optional JSON output path")
     parser.add_argument("--emit-lean", default=None, help="Write SystemCompositionCert.lean to this path")

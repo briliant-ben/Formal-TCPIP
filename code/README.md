@@ -31,16 +31,4 @@ python3 code/tools/regenerate_stack.py --framework ../Formal-Spec-Agent --verify
 python3 code/tools/package_release.py --version 1.0.0 --out /tmp/formal-tcpip-release
 ```
 
-## 2. Preserved v1 Standalone Snapshot (`generated/protocol.c`)
-
-[generated/protocol.c](generated/protocol.c) (`SHA256`:
-`42386d6a7b2c7c7081a3b189b707c5141f4967b381c2fcaebb54484ac91b64ae`) and
-[generated/manifest.json](generated/manifest.json) remain untouched and pinned to
-[framework.json](framework.json) (`500a9a3daf779c48a1678744e32521bc1fd5f2aa`):
-
-```sh
-python3 code/build.py --out /tmp/tcpip-case-001 --run-example
-python3 code/regenerate.py --framework /path/to/framework-v1 --out /tmp/tcpip-regen-001
-```
-
 Next: [tests](../tests/README.md).

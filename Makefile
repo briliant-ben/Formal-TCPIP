@@ -1,5 +1,5 @@
 .DEFAULT_GOAL := help
-.PHONY: help run live formal demo test stack-build stack-tiny stack-cortex-m stack-test stack-asan stack-tsan stack-fuzz stack-libfuzzer stack-cov stack-demo stack-bench stack-tap stack-http-tls stack-composition stack-regen stack-formal stack-release clean
+.PHONY: help test stack-build stack-tiny stack-cortex-m stack-test stack-asan stack-tsan stack-fuzz stack-libfuzzer stack-cov stack-demo stack-bench stack-tap stack-http-tls stack-composition stack-regen stack-formal stack-release clean
 
 PYTHON ?= python3
 LEAN ?= lean
@@ -19,14 +19,8 @@ else
 endif
 
 help:
-	@echo "v1 minimal single-endpoint prototype targets:"
+	@echo "Formal-TCPIP targets (out-of-tree OUT=$(OUT)):"
 	@echo "  make test"
-	@echo "  make run OUT=/tmp/tcpip-case-001"
-	@echo "  make live OUT=/tmp/tcpip-live-001"
-	@echo "  make formal FRAMEWORK=../Formal-Spec-Agent LEAN=$(LEAN) OUT=/tmp/tcpip-lean-proof"
-	@echo "  make demo"
-	@echo ""
-	@echo "18-module generated C99 Dual-Stack TCP/IP (v4+v6) targets (out-of-tree OUT=$(OUT)):"
 	@echo "  make stack-build    OUT=/tmp/tcpip-stack-out"
 	@echo "  make stack-tiny     OUT=/tmp/tcpip-stack-out"
 	@echo "  make stack-cortex-m OUT=/tmp/tcpip-stack-out"
@@ -44,21 +38,6 @@ help:
 	@echo "  make stack-regen  FRAMEWORK=../Formal-Spec-Agent"
 	@echo "  make stack-formal FRAMEWORK=../Formal-Spec-Agent LEAN=$(LEAN) OUT=/tmp/tcpip-stack-out"
 	@echo "  make stack-release VERSION=$(VERSION) OUT=/tmp/tcpip-stack-out"
-
-run:
-	@test -n "$(OUT)" || (echo "Set OUT to a fresh output directory"; exit 2)
-	$(PYTHON) code/build.py --out "$(OUT)" --run-example
-
-live:
-	@test -n "$(OUT)" || (echo "Set OUT to a fresh output directory"; exit 2)
-	$(PYTHON) demo/live_demo.py --out "$(OUT)"
-
-formal:
-	@test -n "$(OUT)" && test -n "$(FRAMEWORK)" || (echo "Set FRAMEWORK and a fresh OUT"; exit 2)
-	$(PYTHON) formal/check.py --framework "$(FRAMEWORK)" --out "$(OUT)" --lean "$(LEAN)"
-
-demo:
-	$(PYTHON) demo/build_review.py
 
 test:
 	$(PYTHON) -m unittest discover -s tests -v

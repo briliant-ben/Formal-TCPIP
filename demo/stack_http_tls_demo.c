@@ -117,8 +117,8 @@ static int build_http_response(const char *req, size_t req_len, char *out, size_
     char path[128];
     const char *status_line = "HTTP/1.1 200 OK";
     const char *ctype = "text/plain; charset=utf-8";
-    const char *body = "Hello from TCPIP-Model HTTP/TLS\n";
-    size_t body_len = 32U;
+    const char *body = "Hello from Formal-TCPIP HTTP/TLS\n";
+    size_t body_len = strlen(body);
     int n;
 
     if (!hdr_end) return 0;
@@ -142,11 +142,11 @@ static int build_http_response(const char *req, size_t req_len, char *out, size_
     path[p_len] = '\0';
 
     if (strcmp(method, "GET") == 0 && strcmp(path, "/") == 0) {
-        body = "TCPIP-Model Dual-Stack HTTP/1.1 + OpenSSL TLS 1.2/1.3 OK\n";
+        body = "Formal-TCPIP Dual-Stack HTTP/1.1 + OpenSSL TLS 1.2/1.3 OK\n";
         body_len = strlen(body);
     } else if (strcmp(method, "GET") == 0 && strcmp(path, "/health") == 0) {
         ctype = "application/json";
-        body = "{\"status\":\"ok\",\"stack\":\"TCPIP-Model\",\"modules\":18}\n";
+        body = "{\"status\":\"ok\",\"stack\":\"Formal-TCPIP\",\"modules\":18}\n";
         body_len = strlen(body);
     } else if (strcmp(method, "POST") == 0 && strcmp(path, "/echo") == 0) {
         body = hdr_end;

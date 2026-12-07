@@ -1,16 +1,16 @@
 # Formal-TCPIP
 
-> Repository: [briliant-ben/TCPIP-Model](https://github.com/briliant-ben/TCPIP-Model) · License: [Apache-2.0](LICENSE)
+> Repository: [briliant-ben/Formal-TCPIP](https://github.com/briliant-ben/Formal-TCPIP) · License: [Apache-2.0](LICENSE)
 
 **Formal-TCPIP** is a compact, OS-independent, bare-metal-friendly C99/C++ Dual-Stack TCP/IP (IPv4 + IPv6) network stack generated directly from formal protocol models and verified end-to-end with Lean 4.35.0, powered by [Formal-Spec-Agent](https://github.com/briliant-ben/Formal-Spec-Agent).
 
 Instead of hand-writing brittle C state machines for ARP/NDP queues, IEEE 802.1Q VLAN tagging, IPv4/IPv6 reassembly, TCP congestion control, SLAAC/DAD, IGMPv2/MLDv2 multicast, AutoIP, SNTP, or DHCPv4/DHCPv6/DNS timers, every protocol module and software-architecture controller (`sys_port`, `frame_pool`, `stack_actor`) is modeled declaratively in Protocol IR 0.6 under [model/](model/) and compiled into readable C99 under [code/generated/stack/](code/generated/stack/). The OS-independent adapter ([code/include/host_runtime.h](code/include/host_runtime.h), [code/src/host_runtime.c](code/src/host_runtime.c)) delegates all synchronization, clocks, threads, and wire/TAP I/O through [tcpip_os_port.h](code/include/tcpip_os_port.h) and selectable backends under [code/ports/](code/ports/) (`nosys`, `posix`, `freertos`) with zero vendor SDK dependencies, while [tcpip_sock.h](code/include/tcpip_sock.h) provides a BSD/POSIX-style dual-stack socket API (`socket`/`bind`/`listen`/`accept`/`connect`/`send`/`recv`/`poll`/`select`/`fcntl`/`shutdown`/`getsockname`/`getpeername` and Raw IPv4/IPv6 sockets).
 
-Alongside the 18-module Dual-Stack system, the event-driven HTTP/1.1 + OpenSSL TLS 1.2/1.3 demo ([demo/stack_http_tls_demo.c](demo/stack_http_tls_demo.c), [demo/http_tls_interop.py](demo/http_tls_interop.py)) is tested end-to-end against `curl` over Linux `ip netns` TAP in CI, and the original **v1 minimal single-endpoint prototype** ([code/generated/protocol.c](code/generated/protocol.c), [demo/live_demo.py](demo/live_demo.py)) remains preserved and tested in CI. Wi-Fi and BLE link layers are outside the repository scope.
+Alongside the 18-module Dual-Stack system, the event-driven HTTP/1.1 + OpenSSL TLS 1.2/1.3 demo ([demo/stack_http_tls_demo.c](demo/stack_http_tls_demo.c), [demo/http_tls_interop.py](demo/http_tls_interop.py)) is tested end-to-end against `curl` over Linux `ip netns` TAP in CI. Wi-Fi and BLE link layers are outside the repository scope.
 
 ## Quick Integration
 
-Download the standalone library archive (`formal-tcpip-<version>.tar.gz` or `.zip`) from [GitHub Releases](https://github.com/briliant-ben/TCPIP-Model/releases) — it contains only the distributable library (`include/`, `src/`, `ports/`, `generated/stack/`, `CMakeLists.txt`, `LICENSE`) with zero formal-proof scripts, benchmarks, or vendor SDK code.
+Download the standalone library archive (`formal-tcpip-<version>.tar.gz` or `.zip`) from [GitHub Releases](https://github.com/briliant-ben/Formal-TCPIP/releases) — it contains only the distributable library (`include/`, `src/`, `ports/`, `generated/stack/`, `CMakeLists.txt`, `LICENSE`) with zero formal-proof scripts, benchmarks, or vendor SDK code.
 
 ### CMake (`add_subdirectory` or `find_package`)
 
@@ -34,12 +34,12 @@ All headers in [code/include/](code/include/) carry `extern "C"` guards for dire
 
 ## Repository Layout
 
-- [spec/](spec/) — RFC source bindings plus protocol and software-architecture specifications (`spec/arch/`, `spec/stack/`).
-- [model/](model/) — Declarative IR 0.6 models for the 18 stack/architecture modules, the system wiring spec ([tcpip-stack-system.json](model/tcpip-stack-system.json)), and the v1 endpoint model.
-- [formal/](formal/) — Lean 4.35.0 kernel proof harnesses (`formal/stack/`, `formal/lean/`), universal multi-step trace-safety theorems ([SafetyTheorems.lean](formal/stack/SafetyTheorems.lean), [ModuleSafetyAudit.lean](formal/stack/ModuleSafetyAudit.lean)), and cross-module FIFO bus termination proofs ([verify_system_composition.py](formal/stack/verify_system_composition.py), [SystemCompositionCert.lean](formal/stack/SystemCompositionCert.lean)).
+- [spec/](spec/) — Protocol and software-architecture specifications (`spec/arch/`, `spec/stack/`).
+- [model/](model/) — Declarative IR 0.6 models for the 18 stack/architecture modules and the system wiring spec ([tcpip-stack-system.json](model/tcpip-stack-system.json)).
+- [formal/](formal/) — Lean 4.35.0 kernel proof harnesses (`formal/stack/`), universal multi-step trace-safety theorems ([SafetyTheorems.lean](formal/stack/SafetyTheorems.lean), [ModuleSafetyAudit.lean](formal/stack/ModuleSafetyAudit.lean)), and cross-module FIFO bus termination proofs ([verify_system_composition.py](formal/stack/verify_system_composition.py), [SystemCompositionCert.lean](formal/stack/SystemCompositionCert.lean)).
 - [code/](code/) — Public C/C++ headers ([code/include/](code/include/)), OS-independent runtime and socket facade ([code/src/](code/src/)), selectable `nosys`/`posix`/`freertos` ports ([code/ports/](code/ports/)), CMake package templates ([code/cmake/](code/cmake/)), generated C99 snapshots ([code/generated/stack/](code/generated/stack/)), and build/regeneration/release tools ([code/tools/](code/tools/)).
-- [tests/](tests/) — Python regression gates ([test_case_study.py](tests/test_case_study.py), [test_generated_stack.py](tests/test_generated_stack.py)), C99 functional suites ([stack_suite.c](tests/stack_suite.c)), Clang `libFuzzer` + strict wire fuzzer ([stack_fuzz.c](tests/stack_fuzz.c), [run_libfuzzer.py](tests/run_libfuzzer.py)), and the `llvm-cov` coverage gate ([run_coverage.py](tests/run_coverage.py)).
-- [demo/](demo/) — Out-of-tree demos, MCU selftest, and benchmarks: UDP loopback trace capture ([stack_demo.py](demo/stack_demo.py)), ARM Cortex-M3 bare-metal QEMU check ([cortex_m_check.py](demo/cortex_m_check.py)), isolated Linux `ip netns` + `/dev/net/tun` Dual-Stack kernel interop ([stack_tap_demo.c](demo/stack_tap_demo.c), [tap_interop.py](demo/tap_interop.py)), event-driven HTTP/1.1 + OpenSSL TLS 1.2/1.3 server & `curl` interop ([stack_http_tls_demo.c](demo/stack_http_tls_demo.c), [http_tls_interop.py](demo/http_tls_interop.py)), throughput benchmark ([stack_bench.c](demo/stack_bench.c)), and v1 trace archive.
+- [tests/](tests/) — Python regression gates ([test_generated_stack.py](tests/test_generated_stack.py)), C99 functional suites ([stack_suite.c](tests/stack_suite.c)), Clang `libFuzzer` + strict wire fuzzer ([stack_fuzz.c](tests/stack_fuzz.c), [run_libfuzzer.py](tests/run_libfuzzer.py)), and the `llvm-cov` coverage gate ([run_coverage.py](tests/run_coverage.py)).
+- [demo/](demo/) — Out-of-tree demos, MCU selftest, and benchmarks: UDP loopback trace capture ([stack_demo.py](demo/stack_demo.py)), ARM Cortex-M3 bare-metal QEMU check ([cortex_m_check.py](demo/cortex_m_check.py)), isolated Linux `ip netns` + `/dev/net/tun` Dual-Stack kernel interop ([stack_tap_demo.c](demo/stack_tap_demo.c), [tap_interop.py](demo/tap_interop.py)), event-driven HTTP/1.1 + OpenSSL TLS 1.2/1.3 server & `curl` interop ([stack_http_tls_demo.c](demo/stack_http_tls_demo.c), [http_tls_interop.py](demo/http_tls_interop.py)), and throughput benchmark ([stack_bench.c](demo/stack_bench.c)).
 
 ## Protocol Coverage & Profiles
 
@@ -105,7 +105,7 @@ Measured over real Wi-Fi on an external hardware testbed comparing `Formal-TCPIP
 All build and test outputs go out-of-tree (default `/tmp/tcpip-stack-out` via Make or an external build folder via CMake).
 
 ```sh
-# Run Python unit & regression tests (11/11 checks including composition DAG, C++17 smoke, release smoke & identifier scan)
+# Run Python unit & regression tests (composition DAG, C++17 smoke, release smoke & identifier scan)
 make test
 
 # Build Standard & Tiny libraries, verify size budgets, and check FreeRTOS port compilation

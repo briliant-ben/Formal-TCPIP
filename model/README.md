@@ -30,10 +30,4 @@ All byte parsing, packet serialization, RFC 1071/4443 checksums, TCP/NDP/DHCPv4/
 scanning, sliding-window & congestion arithmetic, LPM/host route selection, SLAAC/DAD, and
 timer transitions are expressed purely in declarative IR.
 
-## Preserved v1 Minimal Prototype (`ipv4-endpoint-virtual-link.json`)
-[ipv4-endpoint-virtual-link.json](ipv4-endpoint-virtual-link.json) (`SHA256`:
-`7d5a82541ea55cde3ff39b2e1cf883f6c9f942f5dc535a2736e69044d9e154a5`) remains the
-unchanged v1 single-endpoint model (335 rules, 58 variables, 65 invariants, 61
-requirements; see [rules.md](rules.md)).
-
 Next: [formal results](../formal/README.md).

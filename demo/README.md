@@ -28,15 +28,3 @@ sudo python3 demo/tap_interop.py --out /tmp/tcpip-tap --require-tap --netns
 make stack-http-tls OUT=/tmp/tcpip-stack-out
 sudo python3 demo/http_tls_interop.py --out /tmp/tcpip-http-tls --require-tap --netns
 ```
-
-## 2. Preserved v1 Live Prototype & Historical Recording (`live_demo.py`, `build_review.py`)
-
-```sh
-python3 demo/live_demo.py --out /tmp/tcpip-live-001
-tcpdump -nn -v -r /tmp/tcpip-live-001/live-capture.pcap
-python3 demo/build_review.py
-```
-
-[review.html](review.html), [capture.pcap](capture.pcap), [recording.zip](recording.zip),
-and [provenance.json](provenance.json) preserve the original v1 Linux TAP capture and
-trace viewer unchanged.

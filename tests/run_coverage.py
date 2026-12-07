@@ -204,7 +204,7 @@ def run_coverage(
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Enforce llvm-cov code coverage thresholds on TCPIP-Model.")
+    parser = argparse.ArgumentParser(description="Enforce llvm-cov code coverage thresholds on Formal-TCPIP.")
     parser.add_argument("--out", default="/tmp/tcpip-cov", help="Scratch build & profile output directory.")
     parser.add_argument("--cc", default="clang", help="Clang compiler binary.")
     parser.add_argument("--min-line-cov", type=float, default=85.0, help="Minimum total line coverage %%.")

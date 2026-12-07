@@ -1,4 +1,4 @@
-"""End-to-end tests for the model-generated 11-module C99 TCP/IPv4 stack."""
+"""End-to-end tests for the 18-module Formal-TCPIP C99 dual-stack library."""
 import json
 import os
 from pathlib import Path
@@ -21,10 +21,8 @@ FORBIDDEN_LWIP_RE = re.compile(r'\b(?:pbuf|memp|pcb|lwip_[A-Za-z0-9_]*)\b', re.I
 
 class GeneratedStackTests(unittest.TestCase):
     def test_pins_manifests_and_zero_lwip_naming(self):
-        v1_code_pin = json.loads((ROOT / 'code/framework.json').read_text(encoding='utf-8'))
-        v1_formal_pin = json.loads((ROOT / 'formal/framework.json').read_text(encoding='utf-8'))
-        self.assertEqual(v1_code_pin['commit'], '500a9a3daf779c48a1678744e32521bc1fd5f2aa')
-        self.assertEqual(v1_formal_pin['commit'], '500a9a3daf779c48a1678744e32521bc1fd5f2aa')
+        visible = {p.name for p in ROOT.iterdir() if p.is_dir() and not p.name.startswith(('.', '__'))}
+        self.assertEqual(visible, {'spec', 'model', 'formal', 'code', 'tests', 'demo'})
 
         stack_code_pin = json.loads((ROOT / 'code/stack_framework.json').read_text(encoding='utf-8'))
         stack_formal_pin = json.loads((ROOT / 'formal/stack/framework.json').read_text(encoding='utf-8'))

@@ -1,6 +1,4 @@
 * text=auto eol=lf
-spec/sources/** -text
 *.pcap binary
 *.zip binary
-code/generated/protocol.c linguist-generated
-demo/review.html linguist-generated
+code/generated/stack/** linguist-generated

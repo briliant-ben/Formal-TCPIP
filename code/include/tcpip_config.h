@@ -1,4 +1,4 @@
-/* Compile-time profile & module configuration overrides for TCPIP-Model.
+/* Compile-time profile & module configuration overrides for Formal-TCPIP.
  * Define -DTCPIP_PROFILE_TINY for < 64 KiB MCU targets, or override individual knobs
  * before including any generated header or host_runtime.h.
  */

@@ -340,7 +340,7 @@ def run_tap_interop(out_dir: Path, ifname: str, duration_ms: int, require_tap: b
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Run Linux kernel TAP interop against TCPIP-Model.")
+    parser = argparse.ArgumentParser(description="Run Linux kernel TAP interop against Formal-TCPIP.")
     parser.add_argument("--out", default="/tmp/tcpip-tap", help="Scratch build & capture output directory.")
     parser.add_argument("--ifname", default="fsa0", help="Linux TAP interface name.")
     parser.add_argument("--duration-ms", type=int, default=30000, help="Maximum daemon duration in ms.")

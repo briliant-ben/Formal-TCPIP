@@ -1,11 +1,5 @@
 # Specification
 
-## v1 Minimal Prototype Sources
-[sources/](sources/) contains the exact RFC/Linux-link source versions used by
-the v1 minimal single-endpoint profile, and [references.json](references.json)
-maps each v1 model requirement to its source hash, clause, and immutable
-original document.
-
 ## 18-Module Formal-TCPIP Dual-Stack & Software-Architecture Specifications
 - **Software Architecture (`spec/arch/`)**:
   - [sys-port.md](arch/sys-port.md): OS synchronization & task lifecycle accounting (`sys_port`).
