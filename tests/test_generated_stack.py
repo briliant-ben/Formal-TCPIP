@@ -10,7 +10,7 @@ import tempfile
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / 'code'))
+sys.path.insert(0, str(ROOT / 'code/tools'))
 sys.path.insert(0, str(ROOT / 'demo'))
 import build_stack  # noqa: E402
 import stack_demo  # noqa: E402
@@ -37,10 +37,8 @@ class GeneratedStackTests(unittest.TestCase):
             ROOT / 'spec/arch', ROOT / 'spec/stack',
             ROOT / 'model/arch', ROOT / 'model/stack', ROOT / 'model/tcpip-stack-system.json',
             ROOT / 'formal/stack',
-            ROOT / 'code/generated/stack', ROOT / 'code/tcpip_config.h',
-            ROOT / 'code/host_runtime.h', ROOT / 'code/host_runtime.c',
-            ROOT / 'code/tcpip_sock.h', ROOT / 'code/tcpip_sock.c',
-            ROOT / 'code/author_models.py', ROOT / 'code/build_stack.py', ROOT / 'code/regenerate_stack.py',
+            ROOT / 'code/generated/stack', ROOT / 'code/include',
+            ROOT / 'code/src', ROOT / 'code/ports', ROOT / 'code/tools',
             ROOT / 'formal/stack/verify_system_composition.py',
             ROOT / 'tests/stack_suite.c', ROOT / 'tests/stack_fuzz.c',
             ROOT / 'demo/stack_live_driver.c', ROOT / 'demo/stack_demo.py', ROOT / 'demo/stack_bench.c',
@@ -84,7 +82,7 @@ class GeneratedStackTests(unittest.TestCase):
 
             base_flags = [
                 '-std=c99', '-Wall', '-Wextra', '-Werror', '-Wsign-compare', '-Wtype-limits',
-                '-O2', f'-I{ROOT / "code"}', f'-I{ROOT / "code/generated/stack"}',
+                '-O2', f'-I{ROOT / "code/include"}', f'-I{ROOT / "code/generated/stack"}',
             ]
             # 1. NO_SYS=1 suite
             nosys_bin = troot / 'suite_nosys'
@@ -136,6 +134,37 @@ class GeneratedStackTests(unittest.TestCase):
                 capture_output=True, text=True, timeout=60, check=True,
             )
             self.assertIn('PASS: stack_fuzz completed 2000 strict mutated iterations', r_fuzz.stdout)
+
+            # 6. C++17 extern "C" header & link check (NO_SYS=1)
+            cxx = shutil.which('c++') or shutil.which('g++') or shutil.which('clang++')
+            if cxx:
+                cpp_src = troot / 'cpp_smoke.cpp'
+                cpp_bin = troot / 'cpp_smoke'
+                cpp_src.write_text(
+                    '#include "tcpip_config.h"\n'
+                    '#include "tcpip_os_port.h"\n'
+                    '#include "host_runtime.h"\n'
+                    '#include "tcpip_sock.h"\n'
+                    'int main() {\n'
+                    '    fsa_host_stack_t *st = fsa_host_create(nullptr, nullptr, nullptr);\n'
+                    '    if (!st) return 1;\n'
+                    '    tcpip_sock_ctx_t ctx;\n'
+                    '    if (tcpip_sock_init(&ctx, st) != 0) return 2;\n'
+                    '    fsa_host_destroy(st, 0);\n'
+                    '    return 0;\n'
+                    '}\n',
+                    encoding='utf-8',
+                )
+                subprocess.run(
+                    [
+                        cxx, '-std=c++17', '-Wall', '-Wextra', '-Werror', '-O2',
+                        '-DFSA_HOST_NO_SYS=1',
+                        f'-I{ROOT / "code/include"}', f'-I{ROOT / "code/generated/stack"}',
+                        str(cpp_src), fast_build['nosys_archive'], '-o', str(cpp_bin),
+                    ],
+                    check=True,
+                )
+                subprocess.run([str(cpp_bin)], capture_output=True, text=True, timeout=30, check=True)
 
     def test_system_composition_dag_and_tap_compile(self):
         comp_res = subprocess.run(

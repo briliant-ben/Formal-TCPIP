@@ -56,7 +56,7 @@ def run_coverage(
     subprocess.run(
         [
             sys.executable,
-            str(ROOT / "code/build_stack.py"),
+            str(ROOT / "code/tools/build_stack.py"),
             "--cc", compiler,
             "--out", str(build_dir),
             "--opt=-O1",
@@ -69,7 +69,7 @@ def run_coverage(
     cflags_common = [
         "-std=c99", "-Wall", "-Wextra", "-Werror", "-Wsign-compare", "-Wtype-limits",
         "-O1", "-fprofile-instr-generate", "-fcoverage-mapping",
-        f"-I{ROOT / 'code'}", f"-I{ROOT / 'code/generated/stack'}",
+        f"-I{ROOT / 'code/include'}", f"-I{ROOT / 'code/generated/stack'}",
     ]
 
     suite_nosys = out_dir / "suite_nosys_cov"
@@ -125,8 +125,9 @@ def run_coverage(
 
     cov_targets = [
         str(ROOT / "code/generated/stack"),
-        str(ROOT / "code/host_runtime.c"),
-        str(ROOT / "code/tcpip_sock.c"),
+        str(ROOT / "code/src/host_runtime.c"),
+        str(ROOT / "code/src/tcpip_sock.c"),
+        str(ROOT / "code/ports/posix/tcpip_os_port_posix.c"),
     ]
     obj_flags = [
         str(suite_posix),

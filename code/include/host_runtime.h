@@ -8,7 +8,12 @@
 #include <stdint.h>
 
 #include "tcpip_config.h"
-#include "generated/stack/tcpip_stack.h"
+#include "tcpip_os_port.h"
+#include "tcpip_stack.h"
+
+#ifdef __cplusplus
+extern "C" {
+#endif
 
 #ifndef TCPIP_STACK_CAP_TCP_CONNECTION
 #define TCPIP_STACK_CAP_TCP_CONNECTION 12
@@ -456,5 +461,9 @@ int fsa_host_tap_open(fsa_host_tap_t *tap, const char *ifname, fsa_host_pcap_t *
 void fsa_host_tap_close(fsa_host_tap_t *tap);
 fsa_host_wire_tx_fn fsa_host_tap_tx_fn(void);
 int fsa_host_tap_poll(fsa_host_tap_t *tap, fsa_host_stack_t *st, int timeout_ms);
+
+#ifdef __cplusplus
+}
+#endif
 
 #endif /* FSA_HOST_RUNTIME_H */

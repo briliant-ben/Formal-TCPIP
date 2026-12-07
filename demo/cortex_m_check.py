@@ -73,7 +73,7 @@ def main() -> int:
         "-fmerge-all-constants",
         "-DFSA_HOST_NO_SYS=1",
         "-DTCPIP_PROFILE_TINY",
-        f"-I{ROOT / 'code'}",
+        f"-I{ROOT / 'code/include'}",
         f"-I{ROOT / 'code/generated/stack'}",
         *sources,
         "-nostartfiles",

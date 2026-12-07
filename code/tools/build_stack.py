@@ -9,7 +9,7 @@ import shutil
 import subprocess
 import sys
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[2]
 GEN_DIR = ROOT / 'code/generated/stack'
 MAX_GENERATED_TEXT_BYTES = 240 * 1024  # 245,760 B (host 64-bit 16-module Standard Dual-Stack profile)
 MAX_SYSTEM_RAM_BYTES = 384 * 1024      # 393,216 B (384 KiB Standard Dual-Stack profile)
@@ -128,16 +128,21 @@ def build_stack(out: Path, cc: str = None, opt: str = '-Os', extra_cflags: str =
     profile_flags = ['-DTCPIP_PROFILE_TINY'] if tiny else []
     base_flags = [
         '-std=c99', '-Wall', '-Wextra', '-Werror', '-Wsign-compare', '-Wtype-limits',
-        *opt_flags, *profile_flags, f'-I{ROOT / "code"}', f'-I{GEN_DIR}',
+        *opt_flags, *profile_flags, f'-I{ROOT / "code/include"}', f'-I{GEN_DIR}',
         *shlex.split(extra_cflags),
     ]
 
-    def compile_variant(name: str, mode_flags: list[str]) -> tuple[Path, list[Path]]:
+    def compile_variant(
+        name: str,
+        mode_flags: list[str],
+        port_sources: list[Path],
+    ) -> tuple[Path, list[Path]]:
         vdir = out / name
         vdir.mkdir(parents=True)
         gen_objs: list[Path] = []
         all_objs: list[Path] = []
-        for src in [*gen_c_sources, ROOT / 'code/host_runtime.c', ROOT / 'code/tcpip_sock.c']:
+        sources = [*gen_c_sources, ROOT / 'code/src/host_runtime.c', ROOT / 'code/src/tcpip_sock.c', *port_sources]
+        for src in sources:
             obj = vdir / f'{src.stem}.o'
             cmd = [compiler, *base_flags, *mode_flags, '-c', str(src), '-o', str(obj)]
             proc = subprocess.run(cmd, capture_output=True, text=True)
@@ -153,8 +158,19 @@ def build_stack(out: Path, cc: str = None, opt: str = '-Os', extra_cflags: str =
             raise ValueError(f'Archive failed ({archive.name}):\n{proc.stderr}')
         return archive, gen_objs
 
-    nosys_lib, nosys_gen_objs = compile_variant('nosys', ['-DFSA_HOST_NO_SYS=1'])
-    posix_lib, _ = compile_variant('posix', ['-DFSA_HOST_NO_SYS=0', '-pthread'])
+    nosys_lib, nosys_gen_objs = compile_variant(
+        'nosys',
+        ['-DFSA_HOST_NO_SYS=1'],
+        [ROOT / 'code/ports/nosys/tcpip_os_port_nosys.c'],
+    )
+    posix_lib, _ = compile_variant(
+        'posix',
+        ['-DFSA_HOST_NO_SYS=0', '-pthread'],
+        [
+            ROOT / 'code/ports/posix/tcpip_os_port_posix.c',
+            ROOT / 'code/ports/posix/tcpip_wire_posix.c',
+        ],
+    )
 
     result = {
         'schema': 'tcpip-stack-build-v1',
@@ -190,7 +206,7 @@ def build_stack(out: Path, cc: str = None, opt: str = '-Os', extra_cflags: str =
         subprocess.run(
             [
                 compiler, '-std=c99', '-Wall', '-Wextra', '-Werror', *profile_flags,
-                f'-I{ROOT / "code"}', f'-I{GEN_DIR}', *shlex.split(extra_cflags),
+                f'-I{ROOT / "code/include"}', f'-I{GEN_DIR}', *shlex.split(extra_cflags),
                 str(probe_c), '-o', str(probe_exe),
             ],
             check=True,
@@ -208,15 +224,22 @@ def build_stack(out: Path, cc: str = None, opt: str = '-Os', extra_cflags: str =
         stub_dir.mkdir(parents=True)
         for hname, hbody in FREERTOS_STUBS.items():
             (stub_dir / hname).write_text(hbody, encoding='utf-8')
-        fr_obj = out / 'host_runtime_freertos.o'
-        cmd = [
-            compiler, *base_flags, '-DFSA_HOST_NO_SYS=0', '-DFSA_HOST_FREERTOS=1',
-            f'-I{stub_dir}', '-c', str(ROOT / 'code/host_runtime.c'), '-o', str(fr_obj),
+        fr_sources = [
+            ('host_runtime_freertos.o', ROOT / 'code/src/host_runtime.c'),
+            ('tcpip_sock_freertos.o', ROOT / 'code/src/tcpip_sock.c'),
+            ('os_port_freertos.o', ROOT / 'code/ports/freertos/tcpip_os_port_freertos.c'),
         ]
-        proc = subprocess.run(cmd, capture_output=True, text=True)
-        if proc.returncode != 0:
-            raise ValueError(f'FreeRTOS stub compile failed:\n{proc.stdout}\n{proc.stderr}')
-        result['freertos_port_object'] = str(fr_obj)
+        for oname, src in fr_sources:
+            obj = out / oname
+            cmd = [
+                compiler, *base_flags, '-DFSA_HOST_NO_SYS=0', '-DFSA_HOST_FREERTOS=1',
+                f'-I{stub_dir}', '-c', str(src), '-o', str(obj),
+            ]
+            proc = subprocess.run(cmd, capture_output=True, text=True)
+            if proc.returncode != 0:
+                raise ValueError(f'FreeRTOS stub compile failed ({src.name}):\n{proc.stdout}\n{proc.stderr}')
+        result['freertos_runtime_object'] = str(out / 'host_runtime_freertos.o')
+        result['freertos_port_object'] = str(out / 'os_port_freertos.o')
 
     verify_manifest()
     (out / 'build-summary.json').write_text(json.dumps(result, indent=2) + '\n', encoding='utf-8')

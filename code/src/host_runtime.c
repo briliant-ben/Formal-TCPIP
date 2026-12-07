@@ -1,43 +1,8 @@
-#if !defined(FSA_HOST_NO_SYS) || (FSA_HOST_NO_SYS == 0)
-#if !defined(FSA_HOST_FREERTOS)
-#ifndef _DEFAULT_SOURCE
-#define _DEFAULT_SOURCE 1
-#endif
-#ifndef _POSIX_C_SOURCE
-#define _POSIX_C_SOURCE 200809L
-#endif
-#endif
-#endif
-
 #include "host_runtime.h"
 
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-
-#if defined(FSA_HOST_FREERTOS)
-#include "FreeRTOS.h"
-#include "task.h"
-#include "semphr.h"
-#include "queue.h"
-#elif !FSA_HOST_NO_SYS
-#include <arpa/inet.h>
-#include <errno.h>
-#include <fcntl.h>
-#include <netinet/in.h>
-#include <pthread.h>
-#include <sys/socket.h>
-#include <time.h>
-#include <unistd.h>
-#if defined(__linux__)
-#include <linux/if.h>
-#include <linux/if_tun.h>
-#include <poll.h>
-#include <sys/ioctl.h>
-#endif
-#else
-#include <time.h>
-#endif
 
 #ifndef FSA_HOST_TRACK_FRAME_POOL
 #define FSA_HOST_TRACK_FRAME_POOL 1
@@ -107,34 +72,15 @@ struct fsa_host_stack {
     int actor_stop_req;
     int64_t last_now_ms;
 
-#if defined(FSA_HOST_FREERTOS)
-    SemaphoreHandle_t lock;
-    SemaphoreHandle_t wake_sem;
-    QueueHandle_t mbox_handle;
-    TaskHandle_t actor_task;
-#elif !FSA_HOST_NO_SYS
-    pthread_mutex_t lock;
-    pthread_cond_t wake_cv;
-    pthread_cond_t app_cv;
-    pthread_t actor_thread;
-    int sync_inited;
-#endif
+    fsa_os_sync_t os;
+    uint8_t os_sems;
+    uint8_t os_mboxes;
 };
 
 /* ---- Monotonic clock ---- */
 
 int64_t fsa_host_monotonic_ms(void) {
-#if defined(FSA_HOST_FREERTOS)
-    return (int64_t)xTaskGetTickCount() * (int64_t)portTICK_PERIOD_MS;
-#elif !FSA_HOST_NO_SYS
-    struct timespec ts;
-    if (clock_gettime(CLOCK_MONOTONIC, &ts) == 0) {
-        return (int64_t)ts.tv_sec * 1000 + (int64_t)(ts.tv_nsec / 1000000L);
-    }
-    return 0;
-#else
-    return (int64_t)((uint64_t)clock() * 1000ULL / (uint64_t)CLOCKS_PER_SEC);
-#endif
+    return fsa_os_monotonic_ms();
 }
 
 static int64_t resolve_now_ms(fsa_host_stack_t *st, int64_t now_ms) {
@@ -152,41 +98,19 @@ static int64_t resolve_now_ms(fsa_host_stack_t *st, int64_t now_ms) {
 /* ---- Lock helpers ---- */
 
 static void host_lock(fsa_host_stack_t *st) {
-#if defined(FSA_HOST_FREERTOS)
-    if (st->lock) (void)xSemaphoreTake(st->lock, portMAX_DELAY);
-#elif !FSA_HOST_NO_SYS
-    if (st->sync_inited) (void)pthread_mutex_lock(&st->lock);
-#else
-    (void)st;
-#endif
+    fsa_os_lock(&st->os);
 }
 
 static void host_unlock(fsa_host_stack_t *st) {
-#if defined(FSA_HOST_FREERTOS)
-    if (st->lock) (void)xSemaphoreGive(st->lock);
-#elif !FSA_HOST_NO_SYS
-    if (st->sync_inited) (void)pthread_mutex_unlock(&st->lock);
-#else
-    (void)st;
-#endif
+    fsa_os_unlock(&st->os);
 }
 
 static void host_notify_app(fsa_host_stack_t *st) {
-#if !FSA_HOST_NO_SYS && !defined(FSA_HOST_FREERTOS)
-    if (st->sync_inited) (void)pthread_cond_broadcast(&st->app_cv);
-#else
-    (void)st;
-#endif
+    fsa_os_notify_app(&st->os);
 }
 
 static void host_notify_actor(fsa_host_stack_t *st) {
-#if defined(FSA_HOST_FREERTOS)
-    if (st->wake_sem) (void)xSemaphoreGive(st->wake_sem);
-#elif !FSA_HOST_NO_SYS
-    if (st->sync_inited) (void)pthread_cond_signal(&st->wake_cv);
-#else
-    (void)st;
-#endif
+    fsa_os_notify_actor(&st->os);
 }
 
 /* ---- PCAP writer (DLT_EN10MB = 1) ---- */
@@ -970,41 +894,9 @@ static int process_one_rx_locked(fsa_host_stack_t *st, int64_t now_ms, const uin
     return rc;
 }
 
-/* ---- Background actor loop (POSIX pthread / FreeRTOS task) ---- */
+/* ---- Background actor loop (threaded OS port) ---- */
 
-#if defined(FSA_HOST_FREERTOS)
-static void freertos_actor_entry(void *arg) {
-    fsa_host_stack_t *st = (fsa_host_stack_t *)arg;
-    for (;;) {
-        int64_t now_ms;
-        int64_t due_ms;
-        TickType_t wait_ticks = pdMS_TO_TICKS(10);
-        host_lock(st);
-        if (st->actor_stop_req) {
-            host_unlock(st);
-            break;
-        }
-        now_ms = resolve_now_ms(st, -1);
-        while (st->rx_in_count > 0U) {
-            fsa_host_frame_item_t f = st->rx_in_q[st->rx_in_head];
-            st->rx_in_head = (uint16_t)((st->rx_in_head + 1U) % FSA_HOST_RX_MBOX_CAP);
-            st->rx_in_count--;
-            (void)process_one_rx_locked(st, now_ms, f.data, f.len);
-        }
-        (void)tcpip_stack_tick(&st->sys, now_ms);
-        flush_tx_locked(st, now_ms);
-        due_ms = tcpip_stack_next_due_ms(&st->sys);
-        if (due_ms >= 0) {
-            int64_t delta = due_ms > now_ms ? (due_ms - now_ms) : 1;
-            if (delta < 10) wait_ticks = pdMS_TO_TICKS((uint32_t)delta);
-        }
-        host_unlock(st);
-        (void)xSemaphoreTake(st->wake_sem, wait_ticks);
-    }
-    vTaskDelete(NULL);
-}
-#elif !FSA_HOST_NO_SYS
-static void *posix_actor_entry(void *arg) {
+static void host_actor_entry(void *arg) {
     fsa_host_stack_t *st = (fsa_host_stack_t *)arg;
     host_lock(st);
     while (!st->actor_stop_req) {
@@ -1021,31 +913,22 @@ static void *posix_actor_entry(void *arg) {
         {
             int64_t due_ms = tcpip_stack_next_due_ms(&st->sys);
             int64_t wait_ms = 5;
-            struct timespec ts;
             if (due_ms >= 0) {
                 int64_t d = due_ms > now_ms ? (due_ms - now_ms) : 1;
                 if (d < wait_ms) wait_ms = d;
             }
-            if (clock_gettime(CLOCK_REALTIME, &ts) == 0) {
-                long add_ns = (long)(wait_ms % 1000) * 1000000L;
-                ts.tv_sec += (time_t)(wait_ms / 1000);
-                ts.tv_nsec += add_ns;
-                if (ts.tv_nsec >= 1000000000L) {
-                    ts.tv_sec += 1;
-                    ts.tv_nsec -= 1000000000L;
-                }
-                (void)pthread_cond_timedwait(&st->wake_cv, &st->lock, &ts);
-            }
+            fsa_os_wait_actor_locked(&st->os, (uint32_t)wait_ms);
         }
     }
     host_unlock(st);
-    return NULL;
 }
-#endif
 
 /* ---- Lifecycle ---- */
 
 fsa_host_stack_t *fsa_host_create(fsa_host_wire_tx_fn tx_fn, void *tx_ctx, fsa_host_pcap_t *pcap) {
+    int sems = 0;
+    int mboxes = 0;
+    int i;
     fsa_host_stack_t *st = (fsa_host_stack_t *)calloc(1, sizeof(*st));
     if (!st) return NULL;
     st->tx_fn = tx_fn;
@@ -1057,43 +940,24 @@ fsa_host_stack_t *fsa_host_create(fsa_host_wire_tx_fn tx_fn, void *tx_ctx, fsa_h
         free(st);
         return NULL;
     }
-#if defined(FSA_HOST_FREERTOS)
-    st->lock = xSemaphoreCreateMutex();
-    st->wake_sem = xSemaphoreCreateBinary();
-    st->mbox_handle = xQueueCreate(FSA_HOST_RX_MBOX_CAP, sizeof(uint16_t));
-    if (st->lock) (void)tcpip_stack_port_sem_alloc(&st->sys, 0);
-    if (st->wake_sem) (void)tcpip_stack_port_sem_alloc(&st->sys, 0);
-    if (st->mbox_handle) (void)tcpip_stack_port_mbox_alloc(&st->sys, 0);
-#elif !FSA_HOST_NO_SYS
-    if (pthread_mutex_init(&st->lock, NULL) != 0) {
+    if (fsa_os_sync_init(&st->os, FSA_HOST_RX_MBOX_CAP, &sems, &mboxes) != 0) {
+        (void)tcpip_stack_shutdown(&st->sys, 0);
         free(st);
         return NULL;
     }
-    (void)pthread_cond_init(&st->wake_cv, NULL);
-    (void)pthread_cond_init(&st->app_cv, NULL);
-    st->sync_inited = 1;
-    (void)tcpip_stack_port_sem_alloc(&st->sys, 0);
-    (void)tcpip_stack_port_sem_alloc(&st->sys, 0);
-    (void)tcpip_stack_port_mbox_alloc(&st->sys, 0);
-#endif
+    for (i = 0; i < sems; i++) (void)tcpip_stack_port_sem_alloc(&st->sys, 0);
+    for (i = 0; i < mboxes; i++) (void)tcpip_stack_port_mbox_alloc(&st->sys, 0);
+    st->os_sems = (uint8_t)sems;
+    st->os_mboxes = (uint8_t)mboxes;
     return st;
 }
 
 int fsa_host_start_actor(fsa_host_stack_t *st, int64_t now_ms) {
     if (!st) return -1;
-#if defined(FSA_HOST_FREERTOS)
-    host_lock(st);
-    if (!st->actor_running) {
-        now_ms = resolve_now_ms(st, now_ms);
-        st->actor_stop_req = 0;
-        if (xTaskCreate(freertos_actor_entry, "fsa_stack", 2048U, st, 2U, &st->actor_task) == pdPASS) {
-            st->actor_running = 1;
-            (void)tcpip_stack_port_thread_spawn(&st->sys, now_ms);
-        }
+    if (!fsa_os_has_threads()) {
+        (void)now_ms;
+        return 0;
     }
-    host_unlock(st);
-    return st->actor_running ? 0 : -1;
-#elif !FSA_HOST_NO_SYS
     host_lock(st);
     if (st->actor_running) {
         host_unlock(st);
@@ -1104,7 +968,7 @@ int fsa_host_start_actor(fsa_host_stack_t *st, int64_t now_ms) {
     (void)tcpip_stack_port_thread_spawn(&st->sys, now_ms);
     st->actor_running = 1;
     host_unlock(st);
-    if (pthread_create(&st->actor_thread, NULL, posix_actor_entry, st) != 0) {
+    if (fsa_os_thread_start(&st->os, host_actor_entry, st) != 0) {
         host_lock(st);
         st->actor_running = 0;
         (void)tcpip_stack_port_thread_join(&st->sys, now_ms);
@@ -1112,76 +976,42 @@ int fsa_host_start_actor(fsa_host_stack_t *st, int64_t now_ms) {
         return -1;
     }
     return 0;
-#else
-    (void)now_ms;
-    return 0;
-#endif
 }
 
 int fsa_host_stop_actor(fsa_host_stack_t *st, int64_t now_ms) {
     if (!st) return -1;
-#if defined(FSA_HOST_FREERTOS)
-    host_lock(st);
-    if (st->actor_running) {
-        now_ms = resolve_now_ms(st, now_ms);
-        st->actor_stop_req = 1;
-        st->actor_running = 0;
-        (void)tcpip_stack_port_thread_join(&st->sys, now_ms);
-        host_notify_actor(st);
+    if (!fsa_os_has_threads()) {
+        (void)now_ms;
+        return 0;
     }
-    host_unlock(st);
-    return 0;
-#elif !FSA_HOST_NO_SYS
     host_lock(st);
     if (!st->actor_running) {
         host_unlock(st);
         return 0;
     }
     st->actor_stop_req = 1;
-    host_notify_actor(st);
+    fsa_os_notify_actor(&st->os);
     host_unlock(st);
-    (void)pthread_join(st->actor_thread, NULL);
+    fsa_os_thread_join(&st->os);
     host_lock(st);
     now_ms = resolve_now_ms(st, now_ms);
     st->actor_running = 0;
     (void)tcpip_stack_port_thread_join(&st->sys, now_ms);
     host_unlock(st);
     return 0;
-#else
-    (void)now_ms;
-    return 0;
-#endif
 }
 
 void fsa_host_destroy(fsa_host_stack_t *st, int64_t now_ms) {
+    int i;
     if (!st) return;
     (void)fsa_host_stop_actor(st, now_ms);
     host_lock(st);
     now_ms = resolve_now_ms(st, now_ms);
-#if defined(FSA_HOST_FREERTOS)
-    if (st->mbox_handle) (void)tcpip_stack_port_mbox_free(&st->sys, now_ms);
-    if (st->wake_sem) (void)tcpip_stack_port_sem_free(&st->sys, now_ms);
-    if (st->lock) (void)tcpip_stack_port_sem_free(&st->sys, now_ms);
-#elif !FSA_HOST_NO_SYS
-    if (st->sync_inited) {
-        (void)tcpip_stack_port_mbox_free(&st->sys, now_ms);
-        (void)tcpip_stack_port_sem_free(&st->sys, now_ms);
-        (void)tcpip_stack_port_sem_free(&st->sys, now_ms);
-    }
-#endif
+    for (i = 0; i < (int)st->os_mboxes; i++) (void)tcpip_stack_port_mbox_free(&st->sys, now_ms);
+    for (i = 0; i < (int)st->os_sems; i++) (void)tcpip_stack_port_sem_free(&st->sys, now_ms);
     (void)tcpip_stack_shutdown(&st->sys, now_ms);
     host_unlock(st);
-#if defined(FSA_HOST_FREERTOS)
-    if (st->mbox_handle) vQueueDelete(st->mbox_handle);
-    if (st->wake_sem) vSemaphoreDelete(st->wake_sem);
-    if (st->lock) vSemaphoreDelete(st->lock);
-#elif !FSA_HOST_NO_SYS
-    if (st->sync_inited) {
-        (void)pthread_cond_destroy(&st->app_cv);
-        (void)pthread_cond_destroy(&st->wake_cv);
-        (void)pthread_mutex_destroy(&st->lock);
-    }
-#endif
+    fsa_os_sync_deinit(&st->os);
     free(st);
 }
 
@@ -1289,25 +1119,17 @@ int fsa_host_is_actor_running(fsa_host_stack_t *st) {
 
 int fsa_host_wait_event(fsa_host_stack_t *st, uint32_t timeout_ms) {
     if (!st) return -1;
-#if !FSA_HOST_NO_SYS && !defined(FSA_HOST_FREERTOS)
+    if (!fsa_os_has_threads() || timeout_ms == 0U) {
+        return 0;
+    }
     host_lock(st);
-    if (timeout_ms > 0U && st->actor_running) {
-        struct timespec dl;
-        (void)clock_gettime(CLOCK_REALTIME, &dl);
-        dl.tv_sec += (time_t)(timeout_ms / 1000U);
-        dl.tv_nsec += (long)(timeout_ms % 1000U) * 1000000L;
-        if (dl.tv_nsec >= 1000000000L) {
-            dl.tv_sec += 1;
-            dl.tv_nsec -= 1000000000L;
-        }
-        (void)pthread_cond_timedwait(&st->app_cv, &st->lock, &dl);
+    if (st->actor_running) {
+        fsa_os_deadline_t dl;
+        fsa_os_deadline_init(&dl, timeout_ms);
+        (void)fsa_os_wait_app_until(&st->os, &dl);
     }
     host_unlock(st);
     return 0;
-#else
-    (void)timeout_ms;
-    return 0;
-#endif
 }
 
 int fsa_host_tcp_poll_events(fsa_host_stack_t *st, int slot, int listening) {
@@ -2147,33 +1969,18 @@ int fsa_host_udp6_send(fsa_host_stack_t *st, int64_t now_ms, int slot,
     return udp_send_len(st, now_ms, slot, src_ip, 16U, data, len);
 }
 
-#if !FSA_HOST_NO_SYS && !defined(FSA_HOST_FREERTOS)
-static void make_deadline(struct timespec *ts, uint32_t timeout_ms) {
-    (void)clock_gettime(CLOCK_REALTIME, ts);
-    ts->tv_sec += (time_t)(timeout_ms / 1000U);
-    ts->tv_nsec += (long)(timeout_ms % 1000U) * 1000000L;
-    if (ts->tv_nsec >= 1000000000L) {
-        ts->tv_sec += 1;
-        ts->tv_nsec -= 1000000000L;
-    }
-}
-#endif
-
 int fsa_host_udp_recv(fsa_host_stack_t *st, int slot, fsa_host_udp_dgram_t *out, uint32_t timeout_ms) {
     int rc = -1;
     if (!st || slot < 0 || slot >= TCPIP_STACK_CAP_UDP_ENDPOINT || !out) return -1;
     host_lock(st);
-#if !FSA_HOST_NO_SYS && !defined(FSA_HOST_FREERTOS)
-    if (st->udp_slots[slot].count == 0U && timeout_ms > 0U && st->actor_running) {
-        struct timespec dl;
-        make_deadline(&dl, timeout_ms);
+    if (st->udp_slots[slot].count == 0U && timeout_ms > 0U &&
+        st->actor_running && fsa_os_has_threads()) {
+        fsa_os_deadline_t dl;
+        fsa_os_deadline_init(&dl, timeout_ms);
         while (st->udp_slots[slot].count == 0U) {
-            if (pthread_cond_timedwait(&st->app_cv, &st->lock, &dl) == ETIMEDOUT) break;
+            if (fsa_os_wait_app_until(&st->os, &dl) != 0) break;
         }
     }
-#else
-    (void)timeout_ms;
-#endif
     if (st->udp_slots[slot].count > 0U) {
         fsa_host_udp_slot_t *us = &st->udp_slots[slot];
         const fsa_host_udp_dgram_t *src = &us->q[us->head];
@@ -2293,17 +2100,14 @@ int fsa_host_tcp_accept(fsa_host_stack_t *st, int listen_slot, fsa_host_accept_i
     int child = -1;
     if (!st || listen_slot < 0 || listen_slot >= TCPIP_STACK_CAP_TCP_CONNECTION) return -1;
     host_lock(st);
-#if !FSA_HOST_NO_SYS && !defined(FSA_HOST_FREERTOS)
-    if (st->tcp_slots[listen_slot].accept_count == 0U && timeout_ms > 0U && st->actor_running) {
-        struct timespec dl;
-        make_deadline(&dl, timeout_ms);
+    if (st->tcp_slots[listen_slot].accept_count == 0U && timeout_ms > 0U &&
+        st->actor_running && fsa_os_has_threads()) {
+        fsa_os_deadline_t dl;
+        fsa_os_deadline_init(&dl, timeout_ms);
         while (st->tcp_slots[listen_slot].accept_count == 0U) {
-            if (pthread_cond_timedwait(&st->app_cv, &st->lock, &dl) == ETIMEDOUT) break;
+            if (fsa_os_wait_app_until(&st->os, &dl) != 0) break;
         }
     }
-#else
-    (void)timeout_ms;
-#endif
     if (st->tcp_slots[listen_slot].accept_count > 0U) {
         fsa_host_tcp_slot_t *ls = &st->tcp_slots[listen_slot];
         fsa_host_accept_item_t item = ls->accept_q[ls->accept_head];
@@ -2392,17 +2196,14 @@ int fsa_host_tcp_wait_connected(fsa_host_stack_t *st, int slot, uint32_t timeout
     int ok = 0;
     if (!st || slot < 0 || slot >= TCPIP_STACK_CAP_TCP_CONNECTION) return -1;
     host_lock(st);
-#if !FSA_HOST_NO_SYS && !defined(FSA_HOST_FREERTOS)
-    if (!st->tcp_slots[slot].connected && !st->tcp_slots[slot].closed && timeout_ms > 0U && st->actor_running) {
-        struct timespec dl;
-        make_deadline(&dl, timeout_ms);
+    if (!st->tcp_slots[slot].connected && !st->tcp_slots[slot].closed &&
+        timeout_ms > 0U && st->actor_running && fsa_os_has_threads()) {
+        fsa_os_deadline_t dl;
+        fsa_os_deadline_init(&dl, timeout_ms);
         while (!st->tcp_slots[slot].connected && !st->tcp_slots[slot].closed) {
-            if (pthread_cond_timedwait(&st->app_cv, &st->lock, &dl) == ETIMEDOUT) break;
+            if (fsa_os_wait_app_until(&st->os, &dl) != 0) break;
         }
     }
-#else
-    (void)timeout_ms;
-#endif
     ok = st->tcp_slots[slot].connected;
     host_unlock(st);
     return ok ? 0 : -1;
@@ -2477,18 +2278,15 @@ int fsa_host_tcp_recv(fsa_host_stack_t *st, int64_t now_ms, int slot,
     uint32_t take = 0U, first;
     if (!st || slot < 0 || slot >= TCPIP_STACK_CAP_TCP_CONNECTION || (!dst && cap > 0U)) return -1;
     host_lock(st);
-#if !FSA_HOST_NO_SYS && !defined(FSA_HOST_FREERTOS)
     if (st->tcp_slots[slot].rx_len == 0U && !st->tcp_slots[slot].peer_eof &&
-        !st->tcp_slots[slot].closed && timeout_ms > 0U && st->actor_running) {
-        struct timespec dl;
-        make_deadline(&dl, timeout_ms);
+        !st->tcp_slots[slot].closed && timeout_ms > 0U &&
+        st->actor_running && fsa_os_has_threads()) {
+        fsa_os_deadline_t dl;
+        fsa_os_deadline_init(&dl, timeout_ms);
         while (st->tcp_slots[slot].rx_len == 0U && !st->tcp_slots[slot].peer_eof && !st->tcp_slots[slot].closed) {
-            if (pthread_cond_timedwait(&st->app_cv, &st->lock, &dl) == ETIMEDOUT) break;
+            if (fsa_os_wait_app_until(&st->os, &dl) != 0) break;
         }
     }
-#else
-    (void)timeout_ms;
-#endif
     {
         fsa_host_tcp_slot_t *ts = &st->tcp_slots[slot];
         take = ts->rx_len < cap ? ts->rx_len : cap;
@@ -3001,17 +2799,13 @@ int fsa_host_raw_recv_wait(fsa_host_stack_t *st, int handle,
         host_unlock(st);
         return -1;
     }
-#if !FSA_HOST_NO_SYS && !defined(FSA_HOST_FREERTOS)
-    if (rs->count == 0U && timeout_ms > 0U && st->actor_running) {
-        struct timespec dl;
-        make_deadline(&dl, timeout_ms);
+    if (rs->count == 0U && timeout_ms > 0U && st->actor_running && fsa_os_has_threads()) {
+        fsa_os_deadline_t dl;
+        fsa_os_deadline_init(&dl, timeout_ms);
         while (rs->used && rs->count == 0U) {
-            if (pthread_cond_timedwait(&st->app_cv, &st->lock, &dl) == ETIMEDOUT) break;
+            if (fsa_os_wait_app_until(&st->os, &dl) != 0) break;
         }
     }
-#else
-    (void)timeout_ms;
-#endif
     if (!rs->used || rs->count == 0U) {
         host_unlock(st);
         return -1;
@@ -3155,218 +2949,6 @@ int fsa_host_veth_step_until_quiescent(fsa_host_veth_link_t *link, int64_t now_m
     return total;
 }
 
-/* ---- Real POSIX UDP Loopback Wire Bridge ---- */
-
-#if !FSA_HOST_NO_SYS && !defined(FSA_HOST_FREERTOS)
-static int open_loopback_udp(uint16_t *port_out) {
-    struct sockaddr_in sin;
-    socklen_t slen = sizeof(sin);
-    int fd = socket(AF_INET, SOCK_DGRAM, 0);
-    int flags;
-    if (fd < 0) return -1;
-    memset(&sin, 0, sizeof(sin));
-    sin.sin_family = AF_INET;
-    sin.sin_addr.s_addr = htonl(UINT32_C(0x7F000001));
-    sin.sin_port = htons(0);
-    if (bind(fd, (struct sockaddr *)&sin, sizeof(sin)) != 0 ||
-        getsockname(fd, (struct sockaddr *)&sin, &slen) != 0) {
-        close(fd);
-        return -1;
-    }
-    flags = fcntl(fd, F_GETFL, 0);
-    if (flags >= 0) (void)fcntl(fd, F_SETFL, flags | O_NONBLOCK);
-    *port_out = ntohs(sin.sin_port);
-    return fd;
-}
-
-static void udp_wire_send(fsa_host_udp_wire_t *w, int from_a, const uint8_t *frame, uint16_t len, int64_t now_ms) {
-    struct sockaddr_in dst;
-    int fd;
-    if (!w || !frame || len == 0U) return;
-    if (w->pcap) (void)fsa_host_pcap_write(w->pcap, frame, len, now_ms);
-    memset(&dst, 0, sizeof(dst));
-    dst.sin_family = AF_INET;
-    dst.sin_addr.s_addr = htonl(UINT32_C(0x7F000001));
-    dst.sin_port = htons(from_a ? w->port_b : w->port_a);
-    fd = from_a ? w->fd_a : w->fd_b;
-    if (fd >= 0 && sendto(fd, frame, len, 0, (struct sockaddr *)&dst, sizeof(dst)) > 0) {
-        if (from_a) w->tx_a_to_b++;
-        else w->tx_b_to_a++;
-    }
-}
-
-static void udp_wire_tx_a_cb(void *ctx, const uint8_t *frame, uint16_t len, int64_t now_ms) {
-    udp_wire_send((fsa_host_udp_wire_t *)ctx, 1, frame, len, now_ms);
-}
-
-static void udp_wire_tx_b_cb(void *ctx, const uint8_t *frame, uint16_t len, int64_t now_ms) {
-    udp_wire_send((fsa_host_udp_wire_t *)ctx, 0, frame, len, now_ms);
-}
-
-int fsa_host_udp_wire_open(fsa_host_udp_wire_t *w, fsa_host_pcap_t *pcap) {
-    if (!w) return -1;
-    memset(w, 0, sizeof(*w));
-    w->fd_a = -1;
-    w->fd_b = -1;
-    w->pcap = pcap;
-    w->fd_a = open_loopback_udp(&w->port_a);
-    w->fd_b = open_loopback_udp(&w->port_b);
-    if (w->fd_a < 0 || w->fd_b < 0) {
-        fsa_host_udp_wire_close(w);
-        return -1;
-    }
-    return 0;
-}
-
-void fsa_host_udp_wire_close(fsa_host_udp_wire_t *w) {
-    if (!w) return;
-    if (w->fd_a >= 0) { close(w->fd_a); w->fd_a = -1; }
-    if (w->fd_b >= 0) { close(w->fd_b); w->fd_b = -1; }
-}
-
-fsa_host_wire_tx_fn fsa_host_udp_wire_tx_a(void) { return udp_wire_tx_a_cb; }
-fsa_host_wire_tx_fn fsa_host_udp_wire_tx_b(void) { return udp_wire_tx_b_cb; }
-
-int fsa_host_udp_wire_pump(fsa_host_udp_wire_t *w, fsa_host_stack_t *side_a, fsa_host_stack_t *side_b, int64_t now_ms) {
-    uint8_t buf[FSA_HOST_MAX_FRAME_LEN];
-    int total = 0, guard;
-    if (!w) return 0;
-    for (guard = 0; guard < 128; guard++) {
-        int progressed = 0;
-        ssize_t n;
-        if (w->fd_a >= 0 && side_a) {
-            n = recv(w->fd_a, buf, sizeof(buf), 0);
-            if (n > 0) {
-                (void)fsa_host_input_frame(side_a, now_ms, buf, (uint16_t)n);
-                total++;
-                progressed = 1;
-            }
-        }
-        if (w->fd_b >= 0 && side_b) {
-            n = recv(w->fd_b, buf, sizeof(buf), 0);
-            if (n > 0) {
-                (void)fsa_host_input_frame(side_b, now_ms, buf, (uint16_t)n);
-                total++;
-                progressed = 1;
-            }
-        }
-        if (!progressed) break;
-    }
-    return total;
-}
-#else
-static void udp_wire_noop_cb(void *ctx, const uint8_t *frame, uint16_t len, int64_t now_ms) {
-    (void)ctx; (void)frame; (void)len; (void)now_ms;
-}
-int fsa_host_udp_wire_open(fsa_host_udp_wire_t *w, fsa_host_pcap_t *pcap) {
-    (void)w; (void)pcap; return -1;
-}
-void fsa_host_udp_wire_close(fsa_host_udp_wire_t *w) { (void)w; }
-fsa_host_wire_tx_fn fsa_host_udp_wire_tx_a(void) { return udp_wire_noop_cb; }
-fsa_host_wire_tx_fn fsa_host_udp_wire_tx_b(void) { return udp_wire_noop_cb; }
-int fsa_host_udp_wire_pump(fsa_host_udp_wire_t *w, fsa_host_stack_t *side_a, fsa_host_stack_t *side_b, int64_t now_ms) {
-    (void)w; (void)side_a; (void)side_b; (void)now_ms; return 0;
-}
-#endif
-
-/* ---- Linux /dev/net/tun TAP interface bridge ---- */
-
-#if defined(__linux__) && !FSA_HOST_NO_SYS && !defined(FSA_HOST_FREERTOS)
-static void tap_tx_cb(void *ctx, const uint8_t *frame, uint16_t len, int64_t now_ms) {
-    fsa_host_tap_t *tap = (fsa_host_tap_t *)ctx;
-    if (!tap || tap->fd < 0 || !frame || len == 0U) return;
-    if (tap->pcap) (void)fsa_host_pcap_write(tap->pcap, frame, len, now_ms);
-    if (write(tap->fd, frame, (size_t)len) > 0) {
-        tap->tx_frames++;
-    }
-}
-
-int fsa_host_tap_open(fsa_host_tap_t *tap, const char *ifname, fsa_host_pcap_t *pcap) {
-    struct ifreq ifr;
-    int fd;
-    int flags;
-    if (!tap || !ifname || !ifname[0]) return -1;
-    memset(tap, 0, sizeof(*tap));
-    tap->fd = -1;
-    tap->pcap = pcap;
-    fd = open("/dev/net/tun", O_RDWR);
-    if (fd < 0) return -1;
-    memset(&ifr, 0, sizeof(ifr));
-    ifr.ifr_flags = (short)(IFF_TAP | IFF_NO_PI);
-    (void)snprintf(ifr.ifr_name, sizeof(ifr.ifr_name), "%s", ifname);
-    if (ioctl(fd, TUNSETIFF, &ifr) < 0) {
-        close(fd);
-        return -1;
-    }
-    flags = fcntl(fd, F_GETFL, 0);
-    if (flags >= 0) (void)fcntl(fd, F_SETFL, flags | O_NONBLOCK);
-    tap->fd = fd;
-    (void)snprintf(tap->ifname, sizeof(tap->ifname), "%s", ifr.ifr_name);
-    return 0;
-}
-
-void fsa_host_tap_close(fsa_host_tap_t *tap) {
-    if (!tap) return;
-    if (tap->fd >= 0) {
-        close(tap->fd);
-        tap->fd = -1;
-    }
-}
-
-fsa_host_wire_tx_fn fsa_host_tap_tx_fn(void) {
-    return tap_tx_cb;
-}
-
-int fsa_host_tap_poll(fsa_host_tap_t *tap, fsa_host_stack_t *st, int timeout_ms) {
-    uint8_t buf[FSA_HOST_MAX_FRAME_LEN];
-    struct pollfd pfd;
-    int total = 0;
-    int guard;
-    if (!tap || tap->fd < 0 || !st) return -1;
-    if (timeout_ms > 0) {
-        pfd.fd = tap->fd;
-        pfd.events = POLLIN;
-        pfd.revents = 0;
-        (void)poll(&pfd, 1U, timeout_ms);
-    }
-    for (guard = 0; guard < 128; guard++) {
-        ssize_t n = read(tap->fd, buf, sizeof(buf));
-        if (n <= 0) {
-            if (n < 0 && (errno == EAGAIN || errno == EWOULDBLOCK || errno == EINTR)) break;
-            break;
-        }
-        int64_t now_ms = fsa_host_monotonic_ms();
-        if (tap->pcap) (void)fsa_host_pcap_write(tap->pcap, buf, (uint16_t)n, now_ms);
-        (void)fsa_host_input_frame(st, now_ms, buf, (uint16_t)n);
-        tap->rx_frames++;
-        total++;
-    }
-    return total;
-}
-#else
-static void tap_noop_cb(void *ctx, const uint8_t *frame, uint16_t len, int64_t now_ms) {
-    (void)ctx; (void)frame; (void)len; (void)now_ms;
-}
-
-int fsa_host_tap_open(fsa_host_tap_t *tap, const char *ifname, fsa_host_pcap_t *pcap) {
-    (void)ifname; (void)pcap;
-    if (tap) {
-        memset(tap, 0, sizeof(*tap));
-        tap->fd = -1;
-    }
-    return -1;
-}
-
-void fsa_host_tap_close(fsa_host_tap_t *tap) {
-    if (tap) tap->fd = -1;
-}
-
-fsa_host_wire_tx_fn fsa_host_tap_tx_fn(void) {
-    return tap_noop_cb;
-}
-
-int fsa_host_tap_poll(fsa_host_tap_t *tap, fsa_host_stack_t *st, int timeout_ms) {
-    (void)tap; (void)st; (void)timeout_ms;
-    return -1;
-}
-#endif
+/* POSIX UDP loopback and Linux TAP wire bridges live in code/ports/posix/tcpip_wire_posix.c.
+ * No-op stubs for bare-metal / FreeRTOS builds live in their respective ports.
+ */

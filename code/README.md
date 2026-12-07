@@ -1,22 +1,32 @@
 # Generated C
 
-## 1. 16-Module Generated Dual-Stack TCP/IP (v4+v6) (`generated/stack/`)
+## 1. Dual-Stack TCP/IP (v4+v6) Library Layout (`code/`)
 
 [generated/stack/](generated/stack/) is generated directly from
-`model/tcpip-stack-system.json` and the 16 IR `0.6` models via `Formal-Spec-Agent`
+`model/tcpip-stack-system.json` and the 18 IR `0.6` modules via `Formal-Spec-Agent`
 `system-codegen` (`fsa-system-v1` + `c99-lib-v1`), pinned in
-[stack_framework.json](stack_framework.json) (`ebeec480b3c67f526b1c806bab6d46bc4e9b8c12`):
+[stack_framework.json](stack_framework.json) (`1fbbc9264f397236a82a2b65e66890c6bcc36f6f`):
 
-- [tcpip_config.h](tcpip_config.h): compile-time profile header (`TCPIP_PROFILE_TINY` vs Standard Dual-Stack) overriding slot capacities, per-byte-variable capacities, `bus_pool` size, and optional module toggles (`ipv4_reass`, `ipv6_icmpv6`, `ndp_neighbor`, `ipv6_reass`, `dhcpv4_client`, `dns_resolver`, `igmpv2_host`, `mldv2_host`, `dhcpv6_client`).
-- `fsa_lib_runtime.h` + `tcpip_stack.{h,c}`: shared runtime primitives, shared circular `bus_pool`, per-variable packed byte storage, slot allocators, `bytes_len` L3 routing, `match_vars` + `backlog_var` connection fan-out, and software-architecture hooks (`358,024 B` / `349.63 KiB` Standard and `50,128 B` / `48.95 KiB` Tiny `tcpip_stack_system_t` RAM).
-- `fsa_{sys_port,frame_pool,stack_actor,eth_ip,arp,reass,ip6,ndp,reass6,mldv2,udp,tcp,dhcp,dns,igmp,dhcp6}.{h,c}`: generated C99 state machines (`209,067 B` arm64 / `215,654 B` Linux GCC / `228,729 B` Linux Clang Standard `-Os` `.text`, budget `<= 240 KiB`; `90,026 B` arm64 / `92,713 B` Linux GCC Tiny `-Os` `.text`, budget `<= 115 KiB`; Cortex-M3 Thumb-2 `<= 75 KiB`).
-- [host_runtime.h](host_runtime.h) & [host_runtime.c](host_runtime.c): thin protocol-agnostic OS/wire/PCAP/Linux-TAP adapter supporting `FSA_HOST_NO_SYS=1`, POSIX `pthread` actor mode (`FSA_HOST_NO_SYS=0`), `FSA_HOST_FREERTOS`, GARP/DHCPv4/DHCPv6/MLDv2/IPv6/SLAAC/NDP/DNS6 wrappers.
-- [tcpip_sock.h](tcpip_sock.h) & [tcpip_sock.c](tcpip_sock.c): thin BSD/POSIX-style dual-stack socket facade (`TCPIP_AF_INET` & `TCPIP_AF_INET6`, `TCPIP_TCP_NODELAY`, `TCPIP_SO_KEEPALIVE` / `KEEPIDLE` / `KEEPINTVL` / `KEEPCNT`, `TCPIP_IPV6_V6ONLY`) over `fsa_host_stack_t`.
+- `include/`: public C/C++ headers (`extern "C"` guarded):
+  - [include/tcpip_config.h](include/tcpip_config.h): compile-time profile header (`TCPIP_PROFILE_TINY` vs Standard Dual-Stack) overriding slot capacities, `bus_pool` size, and optional module toggles.
+  - [include/tcpip_os_port.h](include/tcpip_os_port.h): OS, lock, condition/semaphore wait, monotonic clock, and thread port ABI isolating the core stack from OS/RTOS headers.
+  - [include/host_runtime.h](include/host_runtime.h): protocol-agnostic runtime adapter, virtual Ethernet wire, PCAP capture, UDP loopback wire, and TAP interface declarations.
+  - [include/tcpip_sock.h](include/tcpip_sock.h): thin BSD/POSIX-style dual-stack socket facade (`TCPIP_AF_INET` & `TCPIP_AF_INET6`, `TCPIP_TCP_NODELAY`, `TCPIP_SO_KEEPALIVE` / `KEEPIDLE` / `KEEPINTVL` / `KEEPCNT`, `TCPIP_IPV6_V6ONLY`) over `fsa_host_stack_t`.
+- `src/`: OS-independent runtime and socket facade:
+  - [src/host_runtime.c](src/host_runtime.c) and [src/tcpip_sock.c](src/tcpip_sock.c).
+- `ports/`: selectable OS & wire port implementations:
+  - [ports/nosys/tcpip_os_port_nosys.c](ports/nosys/tcpip_os_port_nosys.c): single-threaded / bare-metal (`FSA_HOST_NO_SYS=1`) port with clock callback hook.
+  - [ports/posix/tcpip_os_port_posix.c](ports/posix/tcpip_os_port_posix.c) & [ports/posix/tcpip_wire_posix.c](ports/posix/tcpip_wire_posix.c): POSIX `pthread` actor mode (`FSA_HOST_NO_SYS=0`), `127.0.0.1` UDP loopback wire bridge, and Linux `/dev/net/tun` TAP bridge.
+  - [ports/freertos/tcpip_os_port_freertos.c](ports/freertos/tcpip_os_port_freertos.c): standard FreeRTOS task/semaphore/queue port (`FSA_HOST_FREERTOS=1`).
+- `generated/stack/`: generated C99 state machines (`fsa_lib_runtime.h`, `tcpip_stack.{h,c}`, and `fsa_*.{h,c}`).
+- `tools/`: [tools/build_stack.py](tools/build_stack.py), [tools/regenerate_stack.py](tools/regenerate_stack.py), and [tools/author_models.py](tools/author_models.py).
+
+CMake targets exported at the repository root: `tcpip::nosys` (`tcpip_stack_nosys`), `tcpip::posix` (`tcpip_stack_posix`), and optional `tcpip::freertos` (`-DTCPIP_ENABLE_FREERTOS=ON`).
 
 ```sh
-python3 code/build_stack.py --out /tmp/tcpip-stack-build --run-size-check --check-freertos
-python3 code/build_stack.py --out /tmp/tcpip-stack-tiny --tiny --run-size-check --check-freertos
-python3 code/regenerate_stack.py --framework ../Formal-Spec-Agent --verify
+python3 code/tools/build_stack.py --out /tmp/tcpip-stack-build --run-size-check --check-freertos
+python3 code/tools/build_stack.py --out /tmp/tcpip-stack-tiny --tiny --run-size-check --check-freertos
+python3 code/tools/regenerate_stack.py --framework ../Formal-Spec-Agent --verify
 ```
 
 ## 2. Preserved v1 Standalone Snapshot (`generated/protocol.c`)

@@ -9,7 +9,7 @@ import subprocess
 import sys
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / 'code'))
+sys.path.insert(0, str(ROOT / 'code/tools'))
 import build_stack  # noqa: E402
 
 
@@ -63,7 +63,7 @@ def run_demo(out: Path) -> dict:
     cmd = [
         cc, '-std=c99', '-Wall', '-Wextra', '-Werror', '-Wsign-compare', '-Wtype-limits', '-O2',
         '-DFSA_HOST_NO_SYS=0', '-pthread',
-        f'-I{ROOT / "code"}', f'-I{ROOT / "code/generated/stack"}',
+        f'-I{ROOT / "code/include"}', f'-I{ROOT / "code/generated/stack"}',
         str(ROOT / 'demo/stack_live_driver.c'),
         build_res['posix_archive'],
         '-o', str(bin_path),

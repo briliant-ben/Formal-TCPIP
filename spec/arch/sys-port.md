@@ -1,7 +1,7 @@
 # OS Port Synchronization Protocol (`sys_port`)
 
 ## Scope
-Formalizes the host OS port lifecycle (`UNINIT`, `READY`, `STOPPED`) and live resource accounting (`sem_live`, `mbox_live`, `threads_live`) used by the thin host runtime (`code/host_runtime.{h,c}`) across `FSA_HOST_NO_SYS=1` (polled), `FSA_HOST_NO_SYS=0` (POSIX threads), and FreeRTOS port targets.
+Formalizes the host OS port lifecycle (`UNINIT`, `READY`, `STOPPED`) and live resource accounting (`sem_live`, `mbox_live`, `threads_live`) used by the thin host runtime (`code/src/host_runtime.c`, `code/include/tcpip_os_port.h`) across `FSA_HOST_NO_SYS=1` (polled), `FSA_HOST_NO_SYS=0` (POSIX threads), and FreeRTOS port targets (`code/ports/`).
 
 ## States
 - `UNINIT`: host OS port uninitialized.

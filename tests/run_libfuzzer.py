@@ -67,7 +67,7 @@ def run_libfuzzer(out_dir: Path, runs: int, max_len: int, cc: str | None, requir
     subprocess.run(
         [
             sys.executable,
-            str(ROOT / "code/build_stack.py"),
+            str(ROOT / "code/tools/build_stack.py"),
             "--cc", compiler,
             "--out", str(build_dir),
             "--opt=-O2",
@@ -80,7 +80,7 @@ def run_libfuzzer(out_dir: Path, runs: int, max_len: int, cc: str | None, requir
     cflags_common = [
         "-std=c99", "-Wall", "-Wextra", "-Werror", "-Wsign-compare", "-Wtype-limits",
         "-O2", "-g", "-DFSA_STRICT=1", "-DFSA_HOST_NO_SYS=1",
-        f"-I{ROOT / 'code'}", f"-I{ROOT / 'code/generated/stack'}",
+        f"-I{ROOT / 'code/include'}", f"-I{ROOT / 'code/generated/stack'}",
     ]
 
     # Build a small helper from stack_fuzz.c to materialize the initial seed corpus cleanly.

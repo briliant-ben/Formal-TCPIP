@@ -3,7 +3,7 @@
 ## 16-Module Generated Dual-Stack TCP/IP (v4+v6) System (`tcpip-stack-system.json`)
 [tcpip-stack-system.json](tcpip-stack-system.json) (`schema: fsa-system-v1`) composes
 16 self-contained Protocol IR `0.6` state machines generated deterministically by
-`code/author_models.py`:
+`code/tools/author_models.py`:
 
 - **Software Architecture (`arch/`)**:
   [sys_port.json](arch/sys_port.json),

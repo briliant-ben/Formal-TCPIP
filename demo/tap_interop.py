@@ -40,7 +40,7 @@ def build_tap_demo(out_dir: Path) -> Path:
         if lib_dir.exists():
             shutil.rmtree(lib_dir)
         subprocess.run(
-            [sys.executable, str(ROOT / "code/build_stack.py"), "--out", str(lib_dir)],
+            [sys.executable, str(ROOT / "code/tools/build_stack.py"), "--out", str(lib_dir)],
             cwd=str(ROOT),
             check=True,
         )
@@ -56,7 +56,7 @@ def build_tap_demo(out_dir: Path) -> Path:
         "-Wsign-compare",
         "-Wtype-limits",
         "-DFSA_HOST_NO_SYS=0",
-        f"-I{ROOT / 'code'}",
+        f"-I{ROOT / 'code/include'}",
         f"-I{ROOT / 'code/generated/stack'}",
         str(ROOT / "demo/stack_tap_demo.c"),
         str(lib_posix),

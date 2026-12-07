@@ -3,6 +3,7 @@ project(tcpip_model C)
 
 option(TCPIP_STACK_STRICT "Enable runtime FSA_STRICT invariant and contract checks" OFF)
 option(TCPIP_PROFILE_TINY "Build Tiny footprint profile (<56 KiB RAM)" OFF)
+option(TCPIP_ENABLE_FREERTOS "Build FreeRTOS port static library (requires FreeRTOS headers)" OFF)
 option(TCPIP_BUILD_TESTS "Build verification suites, fuzzer, benchmark, and TAP demo" ON)
 
 set(CMAKE_C_STANDARD 99)
@@ -38,8 +39,18 @@ if(NOT TCPIP_PROFILE_TINY)
 endif()
 
 set(TCPIP_STACK_RUNTIME_SOURCES
-    code/host_runtime.c
-    code/tcpip_sock.c
+    code/src/host_runtime.c
+    code/src/tcpip_sock.c
+)
+set(TCPIP_STACK_NOSYS_SOURCES
+    code/ports/nosys/tcpip_os_port_nosys.c
+)
+set(TCPIP_STACK_POSIX_SOURCES
+    code/ports/posix/tcpip_os_port_posix.c
+    code/ports/posix/tcpip_wire_posix.c
+)
+set(TCPIP_STACK_FREERTOS_SOURCES
+    code/ports/freertos/tcpip_os_port_freertos.c
 )
 
 set(TCPIP_WARN_FLAGS
@@ -53,9 +64,11 @@ set(TCPIP_WARN_FLAGS
 add_library(tcpip_stack_nosys STATIC
     ${TCPIP_STACK_GENERATED_SOURCES}
     ${TCPIP_STACK_RUNTIME_SOURCES}
+    ${TCPIP_STACK_NOSYS_SOURCES}
 )
+add_library(tcpip::nosys ALIAS tcpip_stack_nosys)
 target_include_directories(tcpip_stack_nosys PUBLIC
-    ${CMAKE_CURRENT_SOURCE_DIR}/code
+    ${CMAKE_CURRENT_SOURCE_DIR}/code/include
     ${CMAKE_CURRENT_SOURCE_DIR}/code/generated/stack
 )
 target_compile_definitions(tcpip_stack_nosys PUBLIC FSA_HOST_NO_SYS=1)
@@ -70,9 +83,11 @@ target_compile_options(tcpip_stack_nosys PRIVATE ${TCPIP_WARN_FLAGS})
 add_library(tcpip_stack_posix STATIC
     ${TCPIP_STACK_GENERATED_SOURCES}
     ${TCPIP_STACK_RUNTIME_SOURCES}
+    ${TCPIP_STACK_POSIX_SOURCES}
 )
+add_library(tcpip::posix ALIAS tcpip_stack_posix)
 target_include_directories(tcpip_stack_posix PUBLIC
-    ${CMAKE_CURRENT_SOURCE_DIR}/code
+    ${CMAKE_CURRENT_SOURCE_DIR}/code/include
     ${CMAKE_CURRENT_SOURCE_DIR}/code/generated/stack
 )
 target_compile_definitions(tcpip_stack_posix PUBLIC FSA_HOST_NO_SYS=0)
@@ -84,6 +99,27 @@ if(TCPIP_PROFILE_TINY)
 endif()
 target_compile_options(tcpip_stack_posix PRIVATE ${TCPIP_WARN_FLAGS})
 target_link_libraries(tcpip_stack_posix PUBLIC Threads::Threads)
+
+if(TCPIP_ENABLE_FREERTOS)
+    add_library(tcpip_stack_freertos STATIC
+        ${TCPIP_STACK_GENERATED_SOURCES}
+        ${TCPIP_STACK_RUNTIME_SOURCES}
+        ${TCPIP_STACK_FREERTOS_SOURCES}
+    )
+    add_library(tcpip::freertos ALIAS tcpip_stack_freertos)
+    target_include_directories(tcpip_stack_freertos PUBLIC
+        ${CMAKE_CURRENT_SOURCE_DIR}/code/include
+        ${CMAKE_CURRENT_SOURCE_DIR}/code/generated/stack
+    )
+    target_compile_definitions(tcpip_stack_freertos PUBLIC FSA_HOST_NO_SYS=0 FSA_HOST_FREERTOS=1)
+    if(TCPIP_STACK_STRICT)
+        target_compile_definitions(tcpip_stack_freertos PUBLIC FSA_STRICT=1)
+    endif()
+    if(TCPIP_PROFILE_TINY)
+        target_compile_definitions(tcpip_stack_freertos PUBLIC TCPIP_PROFILE_TINY=1)
+    endif()
+    target_compile_options(tcpip_stack_freertos PRIVATE ${TCPIP_WARN_FLAGS})
+endif()
 
 if(TCPIP_BUILD_TESTS)
     enable_testing()
@@ -111,7 +147,7 @@ if(TCPIP_BUILD_TESTS)
         ${TCPIP_STACK_GENERATED_SOURCES}
     )
     target_include_directories(stack_fuzz PRIVATE
-        ${CMAKE_CURRENT_SOURCE_DIR}/code
+        ${CMAKE_CURRENT_SOURCE_DIR}/code/include
         ${CMAKE_CURRENT_SOURCE_DIR}/code/generated/stack
     )
     target_compile_definitions(stack_fuzz PRIVATE

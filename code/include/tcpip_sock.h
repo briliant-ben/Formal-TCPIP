@@ -7,6 +7,10 @@
 
 #include "host_runtime.h"
 
+#ifdef __cplusplus
+extern "C" {
+#endif
+
 #define TCPIP_SOCK_STREAM 1
 #define TCPIP_SOCK_DGRAM  2
 #define TCPIP_SOCK_RAW    3
@@ -168,5 +172,9 @@ int tcpip_resolve(tcpip_sock_ctx_t *ctx, int64_t now_ms, const uint8_t server_ip
                   const char *hostname, uint16_t txid, uint8_t ip_out[4]);
 int tcpip_resolve6(tcpip_sock_ctx_t *ctx, int64_t now_ms, const uint8_t server_ip[16],
                    const char *hostname, uint16_t txid, uint8_t ip_out[16]);
+
+#ifdef __cplusplus
+}
+#endif
 
 #endif /* TCPIP_SOCK_H */
