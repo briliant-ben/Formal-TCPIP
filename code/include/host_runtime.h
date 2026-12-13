@@ -139,7 +139,42 @@ typedef struct fsa_host_dns_slot {
     int64_t ttl_s;
     uint16_t qname_len;
     uint8_t qname_wire[256];
+    uint16_t rdata_len;
+    uint8_t rdata[256];
+    uint16_t rdata_off;
+    uint16_t raw_msg_len;
+    uint8_t raw_msg[1500];
+    uint16_t srv_priority;
+    uint16_t srv_weight;
+    uint16_t srv_port;
+    char target_name[256];
+    uint8_t truncated;
+    int tcp_slot;
+    uint8_t tcp_state;
+    uint8_t tcp_server_ip[16];
+    uint8_t tcp_server_ip_len;
+    uint8_t tcp_src_ip[16];
+    uint8_t tcp_src_ip_len;
+    uint16_t tcp_txid;
+    uint8_t tcp_rxbuf[1502];
+    uint16_t tcp_rxlen;
 } fsa_host_dns_slot_t;
+
+typedef struct fsa_host_dns_rr {
+    int status;
+    uint16_t qtype;
+    int64_t ttl_s;
+    uint8_t ip[4];
+    uint8_t ip6[16];
+    uint8_t ip_len;
+    uint16_t rdata_len;
+    uint8_t rdata[256];
+    uint16_t srv_priority;
+    uint16_t srv_weight;
+    uint16_t srv_port;
+    char target_name[256];
+    uint8_t truncated;
+} fsa_host_dns_rr_t;
 
 typedef struct fsa_host_ipv6_info {
     int bound;
@@ -261,6 +296,9 @@ int fsa_host_tx_ip6(fsa_host_stack_t *st, int64_t now_ms,
                     uint8_t proto, const uint8_t *payload, uint16_t len);
 int fsa_host_mcast6_join(fsa_host_stack_t *st, int64_t now_ms, const uint8_t group_ip[16]);
 int fsa_host_mcast6_leave(fsa_host_stack_t *st, int64_t now_ms, int slot);
+int fsa_host_set_ip_ttl(fsa_host_stack_t *st, uint8_t ttl);
+int fsa_host_set_ipv6_hlim(fsa_host_stack_t *st, uint8_t hlim);
+int fsa_host_set_dns4(fsa_host_stack_t *st, const uint8_t dns_ip[4]);
 int fsa_host_dhcp6_start(fsa_host_stack_t *st, int64_t now_ms, const uint8_t mac[6],
                          const uint8_t ll_ip[16], int stateful, uint32_t xid);
 int fsa_host_dhcp6_release(fsa_host_stack_t *st, int64_t now_ms);
@@ -287,6 +325,7 @@ int fsa_host_udp6_sendto(fsa_host_stack_t *st, int64_t now_ms, int slot,
 int fsa_host_udp6_send(fsa_host_stack_t *st, int64_t now_ms, int slot,
                        const uint8_t src_ip[16], const uint8_t *data, uint16_t len);
 int fsa_host_udp_recv(fsa_host_stack_t *st, int slot, fsa_host_udp_dgram_t *out, uint32_t timeout_ms);
+int fsa_host_udp_recv_flags(fsa_host_stack_t *st, int slot, fsa_host_udp_dgram_t *out, uint32_t timeout_ms, int peek);
 int fsa_host_udp_setopt(fsa_host_stack_t *st, int64_t now_ms, int slot, int opt_id, int64_t opt_val);
 int fsa_host_udp_close(fsa_host_stack_t *st, int64_t now_ms, int slot);
 
@@ -310,6 +349,8 @@ int fsa_host_tcp_write(fsa_host_stack_t *st, int64_t now_ms, int slot, const uin
 int fsa_host_tcp_pump(fsa_host_stack_t *st, int64_t now_ms, int slot);
 int fsa_host_tcp_recv(fsa_host_stack_t *st, int64_t now_ms, int slot,
                       uint8_t *dst, uint32_t cap, int *eof_out, uint32_t timeout_ms);
+int fsa_host_tcp_recv_flags(fsa_host_stack_t *st, int64_t now_ms, int slot,
+                            uint8_t *dst, uint32_t cap, int *eof_out, uint32_t timeout_ms, int peek);
 int fsa_host_tcp_close(fsa_host_stack_t *st, int64_t now_ms, int slot);
 int fsa_host_tcp_abort(fsa_host_stack_t *st, int64_t now_ms, int slot);
 int fsa_host_tcp_setopt(fsa_host_stack_t *st, int64_t now_ms, int slot, int opt_id, int64_t opt_val);
@@ -320,6 +361,8 @@ int fsa_host_dhcp_release(fsa_host_stack_t *st, int64_t now_ms);
 int fsa_host_dhcp_decline(fsa_host_stack_t *st, int64_t now_ms);
 int fsa_host_dhcp_poll(fsa_host_stack_t *st, fsa_host_dhcp_info_t *out);
 uint16_t fsa_host_dns_encode_qname(const char *hostname, uint8_t *out, uint16_t cap);
+int fsa_host_dns_decode_name(const uint8_t *msg, size_t msg_len, size_t offset,
+                             char *out, size_t out_cap, size_t *next_off_out);
 int fsa_host_dns_query(fsa_host_stack_t *st, int64_t now_ms,
                        const uint8_t src_ip[4], const uint8_t server_ip[4],
                        const char *hostname, uint16_t txid);
@@ -328,6 +371,10 @@ int fsa_host_dns_query6(fsa_host_stack_t *st, int64_t now_ms,
                         const uint8_t *server_ip, uint16_t server_ip_len,
                         const char *hostname, uint16_t txid, uint16_t qtype);
 int fsa_host_dns_poll(fsa_host_stack_t *st, int slot, fsa_host_dns_slot_t *out);
+int fsa_host_dns_query_rr(fsa_host_stack_t *st, int64_t now_ms,
+                          const char *hostname, uint16_t qtype,
+                          const uint8_t *server_ip, uint8_t server_ip_len, uint16_t txid);
+int fsa_host_dns_poll_rr(fsa_host_stack_t *st, int slot, fsa_host_dns_rr_t *out);
 
 #ifndef FSA_HOST_RAW_CAP
 #define FSA_HOST_RAW_CAP 4U
@@ -390,6 +437,9 @@ int fsa_host_raw_sendto6(fsa_host_stack_t *st, int64_t now_ms, int handle,
 int fsa_host_raw_recv_wait(fsa_host_stack_t *st, int handle,
                            uint8_t *src_ip_out, uint8_t *src_ip_len_out, uint8_t *proto_out,
                            uint8_t *buf, uint16_t cap, uint32_t timeout_ms);
+int fsa_host_raw_recv_flags(fsa_host_stack_t *st, int handle,
+                            uint8_t *src_ip_out, uint8_t *src_ip_len_out, uint8_t *proto_out,
+                            uint8_t *buf, uint16_t cap, uint32_t timeout_ms, int peek);
 int fsa_host_raw_recv(fsa_host_stack_t *st, int handle,
                       uint8_t *src_ip_out, uint8_t *src_ip_len_out, uint8_t *proto_out,
                       uint8_t *buf, uint16_t cap);

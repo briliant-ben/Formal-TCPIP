@@ -13,7 +13,7 @@
 #include "fsa_lib_runtime.h"
 
 #ifndef FSA_UDP_BYTE_CAP
-#define FSA_UDP_BYTE_CAP 2048U
+#define FSA_UDP_BYTE_CAP 6600U
 #endif
 #ifndef FSA_UDP_STEP_SCRATCH_BYTES
 #define FSA_UDP_STEP_SCRATCH_BYTES 8192U

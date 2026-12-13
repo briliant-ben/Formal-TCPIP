@@ -4,7 +4,7 @@
 PYTHON ?= python3
 LEAN ?= lean
 CC ?= cc
-VERSION ?= 1.0.0
+VERSION ?= 1.1.0
 OUT ?= /tmp/tcpip-stack-out
 
 CFLAGS_STACK := -std=c99 -Wall -Wextra -Werror -Wsign-compare -Wtype-limits -I code/include -I code/generated/stack

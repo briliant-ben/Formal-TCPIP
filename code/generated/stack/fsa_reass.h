@@ -13,19 +13,19 @@
 #include "fsa_lib_runtime.h"
 
 #ifndef FSA_REASS_BYTE_CAP
-#define FSA_REASS_BYTE_CAP 4608U
+#define FSA_REASS_BYTE_CAP 6600U
 #endif
 #ifndef FSA_REASS_STEP_SCRATCH_BYTES
-#define FSA_REASS_STEP_SCRATCH_BYTES 16384U
+#define FSA_REASS_STEP_SCRATCH_BYTES 24576U
 #endif
 #define FSA_REASS_NUM_STATES 2
-#define FSA_REASS_NUM_SCALAR_VARS 9
-#define FSA_REASS_NUM_BYTE_VARS 6
-#define FSA_REASS_NUM_EVENTS 2
+#define FSA_REASS_NUM_SCALAR_VARS 8
+#define FSA_REASS_NUM_BYTE_VARS 7
+#define FSA_REASS_NUM_EVENTS 3
 #define FSA_REASS_NUM_TIMERS 1
-#define FSA_REASS_NUM_MESSAGES 2
+#define FSA_REASS_NUM_MESSAGES 3
 #define FSA_REASS_NUM_STRINGS 0
-#define FSA_REASS_NUM_RULES 9
+#define FSA_REASS_NUM_RULES 11
 
 #ifndef FSA_REASS_CHECK_CONFLICTS
 #ifdef FSA_STRICT
@@ -59,13 +59,15 @@ enum {
 /* Events */
 enum {
     FSA_REASS_EV_REASS_FRAG = 0,
-    FSA_REASS_EV_REASS_TMR = 1,
+    FSA_REASS_EV_REASS_CHECK = 1,
+    FSA_REASS_EV_REASS_TMR = 2,
 };
 
 /* Messages */
 enum {
-    FSA_REASS_MSG_REASSEMBLED = 0,
-    FSA_REASS_MSG_REASS_TMO = 1,
+    FSA_REASS_MSG_REASS_CHECK = 0,
+    FSA_REASS_MSG_REASSEMBLED = 1,
+    FSA_REASS_MSG_REASS_TMO = 2,
 };
 
 /* Timers */
@@ -77,13 +79,12 @@ enum {
 enum {
     FSA_REASS_SVAR_IP_ID = 0,
     FSA_REASS_SVAR_PROTO = 1,
-    FSA_REASS_SVAR_F0_LEN = 2,
-    FSA_REASS_SVAR_F1_OFF = 3,
-    FSA_REASS_SVAR_F1_LEN = 4,
-    FSA_REASS_SVAR_F2_OFF = 5,
-    FSA_REASS_SVAR_F2_LEN = 6,
-    FSA_REASS_SVAR_HAS_LAST = 7,
-    FSA_REASS_SVAR_TOTAL_LEN = 8,
+    FSA_REASS_SVAR_O0 = 2,
+    FSA_REASS_SVAR_O1 = 3,
+    FSA_REASS_SVAR_O2 = 4,
+    FSA_REASS_SVAR_HAS_LAST = 5,
+    FSA_REASS_SVAR_TOTAL_LEN = 6,
+    FSA_REASS_SVAR_HIT = 7,
 };
 
 /* Byte variables */
@@ -91,9 +92,10 @@ enum {
     FSA_REASS_BVAR_SRC_IP = 0,
     FSA_REASS_BVAR_DST_IP = 1,
     FSA_REASS_BVAR_HDR = 2,
-    FSA_REASS_BVAR_F0 = 3,
-    FSA_REASS_BVAR_F1 = 4,
-    FSA_REASS_BVAR_F2 = 5,
+    FSA_REASS_BVAR_BUF = 3,
+    FSA_REASS_BVAR_S0 = 4,
+    FSA_REASS_BVAR_S1 = 5,
+    FSA_REASS_BVAR_S2 = 6,
 };
 
 #ifndef FSA_REASS_BVAR_SRC_IP_CAP
@@ -105,43 +107,47 @@ enum {
 #ifndef FSA_REASS_BVAR_HDR_CAP
 #define FSA_REASS_BVAR_HDR_CAP 60U
 #endif
-#ifndef FSA_REASS_BVAR_F0_CAP
-#define FSA_REASS_BVAR_F0_CAP 1500U
+#ifndef FSA_REASS_BVAR_BUF_CAP
+#define FSA_REASS_BVAR_BUF_CAP 6528U
 #endif
-#ifndef FSA_REASS_BVAR_F1_CAP
-#define FSA_REASS_BVAR_F1_CAP 1500U
+#ifndef FSA_REASS_BVAR_S0_CAP
+#define FSA_REASS_BVAR_S0_CAP 1500U
 #endif
-#ifndef FSA_REASS_BVAR_F2_CAP
-#define FSA_REASS_BVAR_F2_CAP 1500U
+#ifndef FSA_REASS_BVAR_S1_CAP
+#define FSA_REASS_BVAR_S1_CAP 1500U
+#endif
+#ifndef FSA_REASS_BVAR_S2_CAP
+#define FSA_REASS_BVAR_S2_CAP 1500U
 #endif
 #define FSA_REASS_BVAR_OFF_0 0U
 #define FSA_REASS_BVAR_OFF_1 (FSA_REASS_BVAR_OFF_0 + FSA_REASS_BVAR_SRC_IP_CAP)
 #define FSA_REASS_BVAR_OFF_2 (FSA_REASS_BVAR_OFF_1 + FSA_REASS_BVAR_DST_IP_CAP)
 #define FSA_REASS_BVAR_OFF_3 (FSA_REASS_BVAR_OFF_2 + FSA_REASS_BVAR_HDR_CAP)
-#define FSA_REASS_BVAR_OFF_4 (FSA_REASS_BVAR_OFF_3 + FSA_REASS_BVAR_F0_CAP)
-#define FSA_REASS_BVAR_OFF_5 (FSA_REASS_BVAR_OFF_4 + FSA_REASS_BVAR_F1_CAP)
-#define FSA_REASS_BYTE_POOL_BYTES (FSA_REASS_BVAR_OFF_5 + FSA_REASS_BVAR_F2_CAP)
+#define FSA_REASS_BVAR_OFF_4 (FSA_REASS_BVAR_OFF_3 + FSA_REASS_BVAR_BUF_CAP)
+#define FSA_REASS_BVAR_OFF_5 (FSA_REASS_BVAR_OFF_4 + FSA_REASS_BVAR_S0_CAP)
+#define FSA_REASS_BVAR_OFF_6 (FSA_REASS_BVAR_OFF_5 + FSA_REASS_BVAR_S1_CAP)
+#define FSA_REASS_BYTE_POOL_BYTES (FSA_REASS_BVAR_OFF_6 + FSA_REASS_BVAR_S2_CAP)
 
 typedef struct fsa_reass_machine {
     int state;
     int64_t now_ms;
-    int64_t v[9];
-    uint16_t blen[6];
+    int64_t v[8];
+    uint16_t blen[7];
     uint8_t bpool[FSA_REASS_BYTE_POOL_BYTES];
     int64_t due[1];
     uint8_t active[1];
 } fsa_reass_machine_t;
 
 static inline uint8_t *fsa_reass_bvar_ptr(fsa_reass_machine_t *m, int bi) {
-    static const uint32_t offs[6] = { FSA_REASS_BVAR_OFF_0, FSA_REASS_BVAR_OFF_1, FSA_REASS_BVAR_OFF_2, FSA_REASS_BVAR_OFF_3, FSA_REASS_BVAR_OFF_4, FSA_REASS_BVAR_OFF_5 };
+    static const uint32_t offs[7] = { FSA_REASS_BVAR_OFF_0, FSA_REASS_BVAR_OFF_1, FSA_REASS_BVAR_OFF_2, FSA_REASS_BVAR_OFF_3, FSA_REASS_BVAR_OFF_4, FSA_REASS_BVAR_OFF_5, FSA_REASS_BVAR_OFF_6 };
     return m->bpool + offs[bi];
 }
 static inline const uint8_t *fsa_reass_bvar_cptr(const fsa_reass_machine_t *m, int bi) {
-    static const uint32_t offs[6] = { FSA_REASS_BVAR_OFF_0, FSA_REASS_BVAR_OFF_1, FSA_REASS_BVAR_OFF_2, FSA_REASS_BVAR_OFF_3, FSA_REASS_BVAR_OFF_4, FSA_REASS_BVAR_OFF_5 };
+    static const uint32_t offs[7] = { FSA_REASS_BVAR_OFF_0, FSA_REASS_BVAR_OFF_1, FSA_REASS_BVAR_OFF_2, FSA_REASS_BVAR_OFF_3, FSA_REASS_BVAR_OFF_4, FSA_REASS_BVAR_OFF_5, FSA_REASS_BVAR_OFF_6 };
     return m->bpool + offs[bi];
 }
 static inline uint16_t fsa_reass_bvar_cap(int bi) {
-    static const uint16_t caps[6] = { (uint16_t)FSA_REASS_BVAR_SRC_IP_CAP, (uint16_t)FSA_REASS_BVAR_DST_IP_CAP, (uint16_t)FSA_REASS_BVAR_HDR_CAP, (uint16_t)FSA_REASS_BVAR_F0_CAP, (uint16_t)FSA_REASS_BVAR_F1_CAP, (uint16_t)FSA_REASS_BVAR_F2_CAP };
+    static const uint16_t caps[7] = { (uint16_t)FSA_REASS_BVAR_SRC_IP_CAP, (uint16_t)FSA_REASS_BVAR_DST_IP_CAP, (uint16_t)FSA_REASS_BVAR_HDR_CAP, (uint16_t)FSA_REASS_BVAR_BUF_CAP, (uint16_t)FSA_REASS_BVAR_S0_CAP, (uint16_t)FSA_REASS_BVAR_S1_CAP, (uint16_t)FSA_REASS_BVAR_S2_CAP };
     return caps[bi];
 }
 

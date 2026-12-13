@@ -127,6 +127,7 @@ def run_coverage(
         str(ROOT / "code/generated/stack"),
         str(ROOT / "code/src/host_runtime.c"),
         str(ROOT / "code/src/tcpip_sock.c"),
+        str(ROOT / "code/src/tcpip_mdns.c"),
         str(ROOT / "code/ports/posix/tcpip_os_port_posix.c"),
     ]
     obj_flags = [

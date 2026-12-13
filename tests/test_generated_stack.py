@@ -91,7 +91,7 @@ class GeneratedStackTests(unittest.TestCase):
                 check=True,
             )
             r_nosys = subprocess.run([str(nosys_bin)], capture_output=True, text=True, timeout=60, check=True)
-            self.assertIn('ALL 40 STACK SUITE TESTS PASSED (NO_SYS=1)', r_nosys.stdout)
+            self.assertIn('ALL 44 STACK SUITE TESTS PASSED (NO_SYS=1)', r_nosys.stdout)
 
             # 2. NO_SYS=0 multi-threaded POSIX actor suite (with -DFSA_STRICT=1 runtime checks!)
             posix_bin = troot / 'suite_posix_strict'
@@ -101,7 +101,7 @@ class GeneratedStackTests(unittest.TestCase):
                 check=True,
             )
             r_posix = subprocess.run([str(posix_bin)], capture_output=True, text=True, timeout=60, check=True)
-            self.assertIn('ALL 41 STACK SUITE TESTS PASSED (NO_SYS=0)', r_posix.stdout)
+            self.assertIn('ALL 45 STACK SUITE TESTS PASSED (NO_SYS=0)', r_posix.stdout)
 
             # 3. Live PCAP demo
             demo_res = stack_demo.run_demo(troot / 'demo_out')
@@ -144,6 +144,7 @@ class GeneratedStackTests(unittest.TestCase):
                     '#include "tcpip_os_port.h"\n'
                     '#include "host_runtime.h"\n'
                     '#include "tcpip_sock.h"\n'
+                    '#include "tcpip_mdns.h"\n'
                     'int main() {\n'
                     '    fsa_host_stack_t *st = fsa_host_create(nullptr, nullptr, nullptr);\n'
                     '    if (!st) return 1;\n'
@@ -168,7 +169,7 @@ class GeneratedStackTests(unittest.TestCase):
             # 7. Standalone release package build, SHA256SUMS, archive hygiene, and smoke check
             import tarfile
             rel_out = troot / 'release_out'
-            rel_res = package_release.package_release(rel_out, version='1.0.0', cc=cc)
+            rel_res = package_release.package_release(rel_out, version='1.1.0', cc=cc)
             self.assertEqual(rel_res['status'], 'pass')
             self.assertTrue(Path(rel_res['tarball']).is_file())
             self.assertTrue(Path(rel_res['zip']).is_file())
@@ -178,8 +179,8 @@ class GeneratedStackTests(unittest.TestCase):
             self.assertTrue(rel_res['smoke']['freertos_stubs'])
             with tarfile.open(rel_res['tarball'], 'r:gz') as tf:
                 names = tf.getnames()
-            self.assertIn('formal-tcpip-1.0.0/LICENSE', names)
-            self.assertIn('formal-tcpip-1.0.0/CMakeLists.txt', names)
+            self.assertIn('formal-tcpip-1.1.0/LICENSE', names)
+            self.assertIn('formal-tcpip-1.1.0/CMakeLists.txt', names)
             self.assertFalse(any('/spec/' in n or '/model/' in n or '/formal/' in n or '/tests/' in n or '/demo/' in n for n in names))
 
     def test_system_composition_dag_and_tap_compile(self):

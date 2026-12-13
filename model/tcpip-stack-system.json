@@ -31,7 +31,7 @@
       "model": "stack/eth_ipv4_icmp.json",
       "prefix": "fsa_eth_ip",
       "capacity": 1,
-      "byte_cap": 4608,
+      "byte_cap": 6600,
       "arena_cap": 24576,
       "byte_var_caps": {
         "local_ip": 4,
@@ -77,18 +77,19 @@
     "ipv4_reass": {
       "model": "stack/ipv4_reass.json",
       "prefix": "fsa_reass",
-      "capacity": 4,
+      "capacity": 2,
       "optional": true,
-      "byte_cap": 4608,
-      "arena_cap": 16384,
+      "byte_cap": 6600,
+      "arena_cap": 24576,
       "free_state": "IDLE",
       "byte_var_caps": {
         "src_ip": 4,
         "dst_ip": 4,
         "hdr": 60,
-        "f0": 1500,
-        "f1": 1500,
-        "f2": 1500
+        "buf": 6528,
+        "s0": 1500,
+        "s1": 1500,
+        "s2": 1500
       }
     },
     "ipv6_icmpv6": {
@@ -96,7 +97,7 @@
       "prefix": "fsa_ip6",
       "capacity": 1,
       "optional": true,
-      "byte_cap": 4608,
+      "byte_cap": 6600,
       "arena_cap": 24576,
       "byte_var_caps": {
         "local_mac": 6,
@@ -174,22 +175,24 @@
       "prefix": "fsa_reass6",
       "capacity": 2,
       "optional": true,
-      "byte_cap": 4608,
-      "arena_cap": 12288,
+      "byte_cap": 6600,
+      "arena_cap": 24576,
       "free_state": "IDLE",
       "byte_var_caps": {
         "src_ip": 16,
         "dst_ip": 16,
         "hdr": 40,
-        "f0": 1500,
-        "f1": 1500
+        "buf": 6528,
+        "s0": 1500,
+        "s1": 1500,
+        "s2": 1500
       }
     },
     "udp_endpoint": {
       "model": "stack/udp_endpoint.json",
       "prefix": "fsa_udp",
       "capacity": 16,
-      "byte_cap": 2048,
+      "byte_cap": 6600,
       "arena_cap": 8192,
       "free_state": "UNBOUND",
       "byte_var_caps": {
@@ -239,15 +242,15 @@
       "prefix": "fsa_dns",
       "capacity": 4,
       "optional": true,
-      "byte_cap": 512,
-      "arena_cap": 4096,
+      "byte_cap": 1536,
+      "arena_cap": 8192,
       "free_state": "IDLE",
       "byte_var_caps": {
         "src_ip": 16,
         "server_ip": 16,
         "qname_wire": 256,
-        "resolved_ip": 16,
-        "_rr_ip": 16
+        "resolved_ip": 256,
+        "_rr_ip": 256
       }
     },
     "igmpv2_host": {
@@ -311,6 +314,7 @@
     "DHCP_BOUND",
     "DHCP_EXPIRED",
     "DNS_RESOLVED",
+    "DNS_TRUNCATED",
     "DNS_FAILED",
     "IPV6_SLAAC_BOUND",
     "DHCP6_BOUND",
@@ -486,6 +490,38 @@
         },
         {
           "from_field": "orig_prefix"
+        }
+      ]
+    },
+    "ipv6_reass.reass6_check": {
+      "kind": "lookup_chain",
+      "attempts": [
+        {
+          "kind": "match",
+          "target": "ipv6_reass",
+          "in_states": [
+            "COLLECTING"
+          ],
+          "match_vars": [
+            {
+              "var": "src_ip",
+              "from_field": "src_ip"
+            },
+            {
+              "var": "dst_ip",
+              "from_field": "dst_ip"
+            },
+            {
+              "var": "frag_id",
+              "from_field": "frag_id"
+            },
+            {
+              "var": "next_hdr",
+              "from_field": "next_hdr"
+            }
+          ],
+          "event": "reass6.check",
+          "args": []
         }
       ]
     },
@@ -853,6 +889,38 @@
         },
         {
           "from_field": "orig_prefix"
+        }
+      ]
+    },
+    "ipv4_reass.reass_check": {
+      "kind": "lookup_chain",
+      "attempts": [
+        {
+          "kind": "match",
+          "target": "ipv4_reass",
+          "in_states": [
+            "COLLECTING"
+          ],
+          "match_vars": [
+            {
+              "var": "src_ip",
+              "from_field": "src_ip"
+            },
+            {
+              "var": "dst_ip",
+              "from_field": "dst_ip"
+            },
+            {
+              "var": "ip_id",
+              "from_field": "ip_id"
+            },
+            {
+              "var": "proto",
+              "from_field": "proto"
+            }
+          ],
+          "event": "reass.check",
+          "args": []
         }
       ]
     },
@@ -2361,7 +2429,11 @@
             }
           ],
           "event": "dns.rx_parsed",
-          "args": []
+          "args": [
+            {
+              "from_field": "raw_msg"
+            }
+          ]
         }
       ]
     },
@@ -2392,6 +2464,10 @@
     "dns_resolver.dns_resolved": {
       "kind": "host_out",
       "out_id": "DNS_RESOLVED"
+    },
+    "dns_resolver.dns_truncated": {
+      "kind": "host_out",
+      "out_id": "DNS_TRUNCATED"
     },
     "dns_resolver.dns_failed": {
       "kind": "host_out",
@@ -3004,6 +3080,45 @@
         },
         {
           "name": "qtype",
+          "type": "int"
+        }
+      ],
+      "is_api": true
+    },
+    {
+      "name": "dns_rx_inject",
+      "target": "dns_resolver",
+      "slot_mode": "slot_arg",
+      "event": "dns.rx",
+      "params": [
+        {
+          "name": "payload",
+          "type": "bytes"
+        }
+      ],
+      "is_api": true
+    },
+    {
+      "name": "eth_set_ttl",
+      "target": "eth_ipv4_icmp",
+      "slot_mode": "singleton",
+      "event": "cfg.set_ttl",
+      "params": [
+        {
+          "name": "ttl",
+          "type": "int"
+        }
+      ],
+      "is_api": true
+    },
+    {
+      "name": "ip6_set_hlim",
+      "target": "ipv6_icmpv6",
+      "slot_mode": "singleton",
+      "event": "cfg.set_hlim",
+      "params": [
+        {
+          "name": "hlim",
           "type": "int"
         }
       ],

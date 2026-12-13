@@ -13,19 +13,19 @@
 #include "fsa_lib_runtime.h"
 
 #ifndef FSA_DNS_BYTE_CAP
-#define FSA_DNS_BYTE_CAP 512U
+#define FSA_DNS_BYTE_CAP 1536U
 #endif
 #ifndef FSA_DNS_STEP_SCRATCH_BYTES
-#define FSA_DNS_STEP_SCRATCH_BYTES 4096U
+#define FSA_DNS_STEP_SCRATCH_BYTES 8192U
 #endif
 #define FSA_DNS_NUM_STATES 3
-#define FSA_DNS_NUM_SCALAR_VARS 14
+#define FSA_DNS_NUM_SCALAR_VARS 15
 #define FSA_DNS_NUM_BYTE_VARS 5
 #define FSA_DNS_NUM_EVENTS 5
 #define FSA_DNS_NUM_TIMERS 2
-#define FSA_DNS_NUM_MESSAGES 4
+#define FSA_DNS_NUM_MESSAGES 5
 #define FSA_DNS_NUM_STRINGS 0
-#define FSA_DNS_NUM_RULES 17
+#define FSA_DNS_NUM_RULES 18
 
 #ifndef FSA_DNS_CHECK_CONFLICTS
 #ifdef FSA_STRICT
@@ -71,7 +71,8 @@ enum {
     FSA_DNS_MSG_TX_IP = 0,
     FSA_DNS_MSG_DNS_PARSED = 1,
     FSA_DNS_MSG_DNS_RESOLVED = 2,
-    FSA_DNS_MSG_DNS_FAILED = 3,
+    FSA_DNS_MSG_DNS_TRUNCATED = 3,
+    FSA_DNS_MSG_DNS_FAILED = 4,
 };
 
 /* Timers */
@@ -93,9 +94,10 @@ enum {
     FSA_DNS_SVAR_RR_T = 8,
     FSA_DNS_SVAR_RR_C = 9,
     FSA_DNS_SVAR_RR_DL = 10,
-    FSA_DNS_SVAR_LBL_OFF = 11,
-    FSA_DNS_SVAR_LBL_DONE = 12,
-    FSA_DNS_SVAR_LBL_B = 13,
+    FSA_DNS_SVAR_RR_RDATA_OFF = 11,
+    FSA_DNS_SVAR_LBL_OFF = 12,
+    FSA_DNS_SVAR_LBL_DONE = 13,
+    FSA_DNS_SVAR_LBL_B = 14,
 };
 
 /* Byte variables */
@@ -117,10 +119,10 @@ enum {
 #define FSA_DNS_BVAR_QNAME_WIRE_CAP 256U
 #endif
 #ifndef FSA_DNS_BVAR_RESOLVED_IP_CAP
-#define FSA_DNS_BVAR_RESOLVED_IP_CAP 16U
+#define FSA_DNS_BVAR_RESOLVED_IP_CAP 256U
 #endif
 #ifndef FSA_DNS_BVAR_RR_IP_CAP
-#define FSA_DNS_BVAR_RR_IP_CAP 16U
+#define FSA_DNS_BVAR_RR_IP_CAP 256U
 #endif
 #define FSA_DNS_BVAR_OFF_0 0U
 #define FSA_DNS_BVAR_OFF_1 (FSA_DNS_BVAR_OFF_0 + FSA_DNS_BVAR_SRC_IP_CAP)
@@ -132,7 +134,7 @@ enum {
 typedef struct fsa_dns_machine {
     int state;
     int64_t now_ms;
-    int64_t v[14];
+    int64_t v[15];
     uint16_t blen[5];
     uint8_t bpool[FSA_DNS_BYTE_POOL_BYTES];
     int64_t due[2];

@@ -17,6 +17,7 @@
 
 #include "host_runtime.h"
 #include "tcpip_sock.h"
+#include "tcpip_mdns.h"
 
 #define CHECK(cond, msg)                                                                   \
     do {                                                                                   \
@@ -1818,6 +1819,12 @@ static int test_ipv6_frag_and_pmtu(void) {
               tcpip_stack_get_ipv6_reass_state(fsa_host_raw_system_unsafe(sb), 0) == FSA_REASS6_STATE_IDLE &&
               tcpip_stack_get_ipv6_icmpv6_var_int(fsa_host_raw_system_unsafe(sa), 0, FSA_IP6_SVAR_FRAG_ID6) == 3,
               "3-frag TX/RX reassembled cleanly");
+        {
+            fsa_host_udp_dgram_t dg_big2;
+            CHECK(fsa_host_udp_recv(sb, ub, &dg_big2, 0U) == (int)FSA_HOST_UDP_MAX_PAYLOAD &&
+                  memcmp(dg_big2.data, big2_udp + 8, 256U) == 0,
+                  "drain 3-frag udp6 payload");
+        }
     }
 
     /* Part B: Explicit 3-fragment Out-of-Order (f2, f0, f1) NH=44 RX reassembly + timeout expiry */
@@ -5006,6 +5013,706 @@ static int test_tcp_parameterized_bounds(void) {
     return 0;
 }
 
+/* 41. Priority 1: SO_REUSEADDR, SO_BROADCAST, IP_TTL/MULTICAST_TTL, IPV6_*_HOPS, MCAST memberships, MSG_*, inet_pton/ntop, getaddrinfo. */
+static uint16_t build_udp_ip4_dgram(uint8_t *out, uint16_t sp, uint16_t dp, const uint8_t *pay, size_t plen) {
+    uint16_t ulen = (uint16_t)(8U + plen);
+    out[0] = (uint8_t)(sp >> 8); out[1] = (uint8_t)(sp & 0xFFU);
+    out[2] = (uint8_t)(dp >> 8); out[3] = (uint8_t)(dp & 0xFFU);
+    out[4] = (uint8_t)(ulen >> 8); out[5] = (uint8_t)(ulen & 0xFFU);
+    out[6] = 0U; out[7] = 0U;
+    if (plen > 0U && pay) memcpy(out + 8U, pay, plen);
+    return ulen;
+}
+
+static uint16_t build_eth_arp_reply(uint8_t *out, const uint8_t dmac[6], const uint8_t smac[6],
+                                    const uint8_t sip[4], const uint8_t tip[4]) {
+    memset(out, 0, 42U);
+    memcpy(out, dmac, 6U); memcpy(out + 6, smac, 6U);
+    out[12] = 0x08U; out[13] = 0x06U;
+    out[14] = 0U; out[15] = 1U; out[16] = 0x08U; out[17] = 0U;
+    out[18] = 6U; out[19] = 4U; out[20] = 0U; out[21] = 2U;
+    memcpy(out + 22, smac, 6U); memcpy(out + 28, sip, 4U);
+    memcpy(out + 32, dmac, 6U); memcpy(out + 38, tip, 4U);
+    return 42U;
+}
+
+static uint16_t build_eth_ndp_na(uint8_t *out, const uint8_t dmac[6], const uint8_t smac[6],
+                                 const uint8_t target[16], const uint8_t dst[16]) {
+    uint8_t na[32];
+    uint16_t chk;
+    memset(na, 0, sizeof(na));
+    na[0] = 136U; na[1] = 0U;
+    na[4] = 0x60U; /* S | O */
+    memcpy(na + 8, target, 16U);
+    na[24] = 2U; na[25] = 1U;
+    memcpy(na + 26, smac, 6U);
+    chk = csum_pseudo6(target, dst, 58U, na, sizeof(na));
+    na[2] = (uint8_t)(chk >> 8); na[3] = (uint8_t)(chk & 0xFFU);
+    return build_eth_ip6_frame(out, dmac, smac, target, dst, 58U, 255U, na, sizeof(na));
+}
+
+static size_t build_dns_hdr_q(uint8_t *out, uint16_t txid, uint16_t flags, uint16_t qd, uint16_t an,
+                              const uint8_t *qname, uint16_t qlen, uint16_t qtype) {
+    size_t off = 12U;
+    memset(out, 0, 12U);
+    out[0] = (uint8_t)(txid >> 8); out[1] = (uint8_t)(txid & 0xFFU);
+    out[2] = (uint8_t)(flags >> 8); out[3] = (uint8_t)(flags & 0xFFU);
+    out[4] = (uint8_t)(qd >> 8); out[5] = (uint8_t)(qd & 0xFFU);
+    out[6] = (uint8_t)(an >> 8); out[7] = (uint8_t)(an & 0xFFU);
+    if (qd > 0U && qname && qlen > 0U) {
+        memcpy(out + off, qname, qlen);
+        off += qlen;
+        out[off++] = (uint8_t)(qtype >> 8); out[off++] = (uint8_t)(qtype & 0xFFU);
+        out[off++] = 0U; out[off++] = 1U;
+    }
+    return off;
+}
+
+static int test_socket_compat_options_and_addrinfo(void) {
+    static const uint8_t ip4[4] = {10, 0, 80, 2};
+    static const uint8_t mask4[4] = {255, 255, 255, 0};
+    static const uint8_t gw4[4] = {10, 0, 80, 1};
+    static const uint8_t dns4[4] = {10, 0, 80, 53};
+    static const uint8_t mac_dut[6] = {0x02, 0, 0, 0x80, 0, 2};
+    static const uint8_t mac_gw[6] = {0x02, 0, 0, 0x80, 0, 1};
+    static const uint8_t ip6[16] = {0xFD, 0x80, 0,0,0,0,0,0,0,0,0,0,0,0,0,2};
+    static const uint8_t gw6[16] = {0xFD, 0x80, 0,0,0,0,0,0,0,0,0,0,0,0,0,1};
+    static const uint8_t dns6[16] = {0xFD, 0x80, 0,0,0,0,0,0,0,0,0,0,0,0,0,0x53};
+    mcast_cap_t cap;
+    fsa_host_stack_t *st;
+    tcpip_sock_ctx_t ctx;
+    uint8_t wire[256];
+    uint16_t flen;
+    int64_t now = 1000;
+    int u1, u2, u6, opt = 0;
+    size_t olen = sizeof(opt);
+
+    memset(&cap, 0, sizeof(cap));
+    st = fsa_host_create(mcast_cap_tx, &cap, NULL);
+    CHECK(st != NULL && fsa_host_init_if(st, now, ip4, mask4, gw4, mac_dut, 1500U) == FSA_OK, "init v4");
+    CHECK(fsa_host_init_if6(st, now, ip6, 64U, gw6, mac_dut, 1500U) == FSA_OK, "init v6");
+    CHECK(fsa_host_set_dns4(st, dns4) == 0, "set dns4");
+    (void)fsa_host_set_dns6(st, now, dns6);
+    CHECK(tcpip_sock_init(&ctx, st) == 0, "sock_init");
+
+    /* Seed ARP for gw4/dns4 and NDP for gw6/dns6 */
+    flen = build_eth_arp_reply(wire, mac_dut, mac_gw, gw4, ip4);
+    CHECK(fsa_host_input_frame(st, now, wire, flen) == FSA_OK, "seed arp gw4");
+    flen = build_eth_arp_reply(wire, mac_dut, mac_gw, dns4, ip4);
+    CHECK(fsa_host_input_frame(st, now, wire, flen) == FSA_OK, "seed arp dns4");
+    flen = build_eth_ndp_na(wire, mac_dut, mac_gw, gw6, ip6);
+    CHECK(fsa_host_input_frame(st, now, wire, flen) == FSA_OK, "seed ndp gw6");
+
+    /* 1. SO_REUSEADDR conflict & opt verification */
+    u1 = tcpip_socket(&ctx, TCPIP_SOCK_DGRAM);
+    u2 = tcpip_socket(&ctx, TCPIP_SOCK_DGRAM);
+    u6 = tcpip_socket_af(&ctx, TCPIP_AF_INET6, TCPIP_SOCK_DGRAM);
+    CHECK(u1 >= 0 && u2 >= 0 && u6 >= 0, "open udp sockets");
+    tcpip_sockaddr_t a1, a2, dst4;
+    memset(&a1, 0, sizeof(a1)); a1.port = 7100U;
+    a2 = a1;
+    CHECK(tcpip_bind(&ctx, u1, &a1, now) == 0, "bind u1 7100");
+    CHECK(tcpip_bind(&ctx, u2, &a2, now) == -1 && tcpip_sock_errno(&ctx) == TCPIP_EADDRINUSE, "bind conflict returns EADDRINUSE");
+    opt = 1;
+    CHECK(tcpip_setsockopt(&ctx, u1, TCPIP_SOL_SOCKET, TCPIP_SO_REUSEADDR, &opt, sizeof(opt), now) == 0, "reuse u1");
+    CHECK(tcpip_setsockopt(&ctx, u2, TCPIP_SOL_SOCKET, TCPIP_SO_REUSEADDR, &opt, sizeof(opt), now) == 0, "reuse u2");
+    opt = 0; olen = sizeof(opt);
+    CHECK(tcpip_getsockopt(&ctx, u1, TCPIP_SOL_SOCKET, TCPIP_SO_REUSEADDR, &opt, &olen) == 0 && opt == 1, "get SO_REUSEADDR==1");
+    CHECK(tcpip_bind(&ctx, u2, &a2, now) == 0, "bind u2 with SO_REUSEADDR ok");
+
+    /* 2. SO_BROADCAST deny & allow */
+    memset(&dst4, 0, sizeof(dst4));
+    dst4.ip[0] = 255U; dst4.ip[1] = 255U; dst4.ip[2] = 255U; dst4.ip[3] = 255U; dst4.port = 7100U;
+    CHECK(tcpip_sendto(&ctx, u1, "b1", 2U, &dst4, now) == -1 && tcpip_sock_errno(&ctx) == TCPIP_EACCES, "limited bcast blocked without SO_BROADCAST");
+    dst4.ip[0] = 10U; dst4.ip[1] = 0U; dst4.ip[2] = 80U; dst4.ip[3] = 255U;
+    CHECK(tcpip_sendto(&ctx, u1, "b2", 2U, &dst4, now) == -1 && tcpip_sock_errno(&ctx) == TCPIP_EACCES, "subnet bcast blocked without SO_BROADCAST");
+    opt = 1;
+    CHECK(tcpip_setsockopt(&ctx, u1, TCPIP_SOL_SOCKET, TCPIP_SO_BROADCAST, &opt, sizeof(opt), now) == 0, "enable SO_BROADCAST");
+    cap.count = 0;
+    CHECK(tcpip_sendto(&ctx, u1, "b3", 2U, &dst4, now) == 2 && cap.count == 1, "subnet bcast sent with SO_BROADCAST");
+
+    /* 3. IP_TTL / IP_MULTICAST_TTL / IPV6_UNICAST_HOPS / IPV6_MULTICAST_HOPS on wire */
+    opt = 17;
+    CHECK(tcpip_setsockopt(&ctx, u1, TCPIP_IPPROTO_IP, TCPIP_IP_TTL, &opt, sizeof(opt), now) == 0, "set IP_TTL=17");
+    opt = 5;
+    CHECK(tcpip_setsockopt(&ctx, u1, TCPIP_IPPROTO_IP, TCPIP_IP_MULTICAST_TTL, &opt, sizeof(opt), now) == 0, "set IP_MULTICAST_TTL=5");
+    opt = 0;
+    CHECK(tcpip_setsockopt(&ctx, u1, TCPIP_IPPROTO_IP, TCPIP_IP_TTL, &opt, sizeof(opt), now) == -1, "reject IP_TTL=0");
+    opt = 33;
+    CHECK(tcpip_setsockopt(&ctx, u6, TCPIP_IPPROTO_IPV6, TCPIP_IPV6_UNICAST_HOPS, &opt, sizeof(opt), now) == 0, "set IPV6_UNICAST_HOPS=33");
+    opt = 9;
+    CHECK(tcpip_setsockopt(&ctx, u6, TCPIP_IPPROTO_IPV6, TCPIP_IPV6_MULTICAST_HOPS, &opt, sizeof(opt), now) == 0, "set IPV6_MULTICAST_HOPS=9");
+    opt = 0; olen = sizeof(opt);
+    CHECK(tcpip_getsockopt(&ctx, u1, TCPIP_IPPROTO_IP, TCPIP_IP_TTL, &opt, &olen) == 0 && opt == 17, "get IP_TTL==17");
+    CHECK(tcpip_getsockopt(&ctx, u6, TCPIP_IPPROTO_IPV6, TCPIP_IPV6_MULTICAST_HOPS, &opt, &olen) == 0 && opt == 9, "get IPV6_MULTICAST_HOPS==9");
+
+    cap.count = 0;
+    memcpy(dst4.ip, gw4, 4U);
+    CHECK(tcpip_sendto(&ctx, u1, "u4", 2U, &dst4, now) == 2 && cap.count == 1 && cap.frames[0][22] == 17U, "wire IPv4 TTL==17");
+    cap.count = 0;
+    CHECK(tcpip_sendto(&ctx, u2, "d4", 2U, &dst4, now) == 2 && cap.count == 1 && cap.frames[0][22] == 64U, "other sock keeps TTL==64");
+    cap.count = 0;
+    dst4.ip[0] = 239U; dst4.ip[1] = 10U; dst4.ip[2] = 20U; dst4.ip[3] = 30U;
+    CHECK(tcpip_sendto(&ctx, u1, "m4", 2U, &dst4, now) == 2 && cap.count == 1 && cap.frames[0][22] == 5U, "wire IPv4 mcast TTL==5");
+
+    tcpip_sockaddr6_t dst6;
+    memset(&dst6, 0, sizeof(dst6));
+    memcpy(dst6.ip, gw6, 16U); dst6.port = 7100U;
+    cap.count = 0;
+    CHECK(tcpip_sendto6(&ctx, u6, "u6", 2U, &dst6, now) == 2 && cap.count >= 1 && cap.frames[0][21] == 33U, "wire IPv6 HLIM==33");
+    cap.count = 0;
+    memset(dst6.ip, 0, 16U); dst6.ip[0] = 0xFFU; dst6.ip[1] = 0x02U; dst6.ip[15] = 0x99U;
+    CHECK(tcpip_sendto6(&ctx, u6, "m6", 2U, &dst6, now) == 2 && cap.count == 1 && cap.frames[0][21] == 9U, "wire IPv6 mcast HLIM==9");
+
+    /* 4. IP_ADD_MEMBERSHIP / DROP_MEMBERSHIP & IPV6_JOIN_GROUP / LEAVE_GROUP + close auto-leave */
+    tcpip_ip_mreq_t mr4;
+    memset(&mr4, 0, sizeof(mr4));
+    mr4.multiaddr[0] = 239U; mr4.multiaddr[1] = 1U; mr4.multiaddr[2] = 2U; mr4.multiaddr[3] = 9U;
+    cap.count = 0;
+    CHECK(tcpip_setsockopt(&ctx, u1, TCPIP_IPPROTO_IP, TCPIP_IP_ADD_MEMBERSHIP, &mr4, sizeof(mr4), now) == 0 && cap.count >= 1 && cap.frames[0][34] == 0x16U, "IP_ADD_MEMBERSHIP IGMP join");
+    cap.count = 0;
+    CHECK(tcpip_setsockopt(&ctx, u1, TCPIP_IPPROTO_IP, TCPIP_IP_DROP_MEMBERSHIP, &mr4, sizeof(mr4), now) == 0 && cap.count >= 1 && cap.frames[0][34] == 0x17U, "IP_DROP_MEMBERSHIP IGMP leave");
+    mr4.multiaddr[3] = 10U;
+    CHECK(tcpip_setsockopt(&ctx, u1, TCPIP_IPPROTO_IP, TCPIP_IP_ADD_MEMBERSHIP, &mr4, sizeof(mr4), now) == 0, "second IP_ADD_MEMBERSHIP");
+    cap.count = 0;
+    CHECK(tcpip_close(&ctx, u1, now) == 0 && cap.count >= 1 && cap.frames[0][34] == 0x17U, "tcpip_close auto-leaves IPv4 mcast");
+
+    tcpip_ipv6_mreq_t mr6;
+    memset(&mr6, 0, sizeof(mr6));
+    mr6.multiaddr[0] = 0xFFU; mr6.multiaddr[1] = 0x02U; mr6.multiaddr[14] = 0xABU; mr6.multiaddr[15] = 0xCDU;
+    cap.count = 0;
+    CHECK(tcpip_setsockopt(&ctx, u6, TCPIP_IPPROTO_IPV6, TCPIP_IPV6_JOIN_GROUP, &mr6, sizeof(mr6), now) == 0 && cap.count >= 1, "IPV6_JOIN_GROUP MLDv2");
+    cap.count = 0;
+    CHECK(tcpip_setsockopt(&ctx, u6, TCPIP_IPPROTO_IPV6, TCPIP_IPV6_LEAVE_GROUP, &mr6, sizeof(mr6), now) == 0 && cap.count >= 1, "IPV6_LEAVE_GROUP MLDv2");
+    mr6.multiaddr[15] = 0xCEU;
+    CHECK(tcpip_setsockopt(&ctx, u6, TCPIP_IPPROTO_IPV6, TCPIP_IPV6_JOIN_GROUP, &mr6, sizeof(mr6), now) == 0, "second IPV6_JOIN_GROUP");
+    cap.count = 0;
+    CHECK(tcpip_close(&ctx, u6, now) == 0 && cap.count >= 1, "tcpip_close auto-leaves IPv6 mcast");
+    (void)tcpip_close(&ctx, u2, now);
+
+    /* 5. inet_pton / inet_ntop & getaddrinfo / freeaddrinfo */
+    {
+        uint8_t b4[4], b6[16];
+        char txt[64];
+        CHECK(tcpip_inet_pton(TCPIP_AF_INET, "192.0.2.44", b4) == 1 && b4[0] == 192U && b4[3] == 44U, "pton v4");
+        CHECK(tcpip_inet_pton(TCPIP_AF_INET, "01.2.3.4", b4) == 0, "pton rejects leading zero");
+        CHECK(tcpip_inet_pton(TCPIP_AF_INET, "256.0.0.1", b4) == 0, "pton rejects >255");
+        CHECK(tcpip_inet_ntop(TCPIP_AF_INET, b4, txt, sizeof(txt)) != NULL && strlen(txt) >= 7U, "ntop v4");
+        CHECK(tcpip_inet_pton(TCPIP_AF_INET6, "2001:db8::1", b6) == 1 && b6[0] == 0x20U && b6[1] == 0x01U && b6[15] == 1U, "pton v6");
+        CHECK(tcpip_inet_ntop(TCPIP_AF_INET6, b6, txt, sizeof(txt)) != NULL && strcmp(txt, "2001:db8::1") == 0, "ntop v6 canonical ::");
+        CHECK(tcpip_inet_pton(TCPIP_AF_INET6, "::ffff:192.0.2.128", b6) == 1 && b6[10] == 0xFFU && b6[15] == 128U, "pton v4-mapped");
+        CHECK(tcpip_inet_pton(TCPIP_AF_INET6, "2001::db8::1", b6) == 0, "pton rejects double ::");
+
+        tcpip_addrinfo_t hints, *res = NULL;
+        memset(&hints, 0, sizeof(hints));
+        hints.ai_flags = TCPIP_AI_PASSIVE;
+        CHECK(tcpip_getaddrinfo(&ctx, NULL, "http", &hints, &res) == 0 && res != NULL && res->addr4.port == 80U, "getaddrinfo passive");
+        tcpip_freeaddrinfo(res); res = NULL;
+
+        memset(&hints, 0, sizeof(hints));
+        hints.ai_flags = TCPIP_AI_NUMERICHOST;
+        CHECK(tcpip_getaddrinfo(&ctx, "10.20.30.40", "443", &hints, &res) == 0 && res->ai_family == TCPIP_AF_INET && res->addr4.port == 443U, "getaddrinfo numeric v4");
+        tcpip_freeaddrinfo(res); res = NULL;
+        CHECK(tcpip_getaddrinfo(&ctx, "example.com", "80", &hints, &res) == TCPIP_EAI_NONAME, "getaddrinfo NUMERICHOST rejects name");
+
+        memset(&hints, 0, sizeof(hints));
+        CHECK(tcpip_getaddrinfo(&ctx, "localhost", "domain", &hints, &res) == 0 && res != NULL && res->ai_next != NULL, "getaddrinfo localhost dual-stack");
+        tcpip_freeaddrinfo(res); res = NULL;
+    }
+
+    fsa_host_destroy(st, now);
+
+    /* 6. MSG_PEEK, MSG_DONTWAIT, MSG_NOSIGNAL on real UDP + TCP veth link */
+    {
+        static const uint8_t ip_a[4] = {10, 0, 80, 11}, ip_b[4] = {10, 0, 80, 12}, mask[4] = {255, 255, 255, 0};
+        static const uint8_t mac_a[6] = {0x02, 0, 0, 0x80, 1, 1}, mac_b[6] = {0x02, 0, 0, 0x80, 1, 2};
+        fsa_host_veth_link_t link;
+        fsa_host_stack_t *sa, *sb;
+        tcpip_sock_ctx_t ca, cb;
+        int su_a, su_b, st_l, st_c, st_a;
+        tcpip_sockaddr_t ab, src;
+        char buf[32];
+        int64_t t = 5000;
+
+        fsa_host_veth_init(&link, NULL);
+        sa = fsa_host_create(fsa_host_veth_tx_fn_a(), &link, NULL);
+        sb = fsa_host_create(fsa_host_veth_tx_fn_b(), &link, NULL);
+        CHECK(sa && sb, "create peek veth hosts");
+        fsa_host_veth_attach(&link, sa, sb);
+        CHECK(fsa_host_init_if(sa, t, ip_a, mask, ip_b, mac_a, 1500U) == FSA_OK &&
+              fsa_host_init_if(sb, t, ip_b, mask, ip_a, mac_b, 1500U) == FSA_OK, "init peek ifs");
+        tcpip_sock_init(&ca, sa); tcpip_sock_init(&cb, sb);
+
+        su_a = tcpip_socket(&ca, TCPIP_SOCK_DGRAM);
+        su_b = tcpip_socket(&cb, TCPIP_SOCK_DGRAM);
+        memset(&ab, 0, sizeof(ab)); memcpy(ab.ip, ip_b, 4U); ab.port = 7200U;
+        CHECK(tcpip_bind(&cb, su_b, &ab, t) == 0, "bind su_b");
+        CHECK(tcpip_sendto_flags(&ca, su_a, "PEEK-UDP", 8U, &ab, TCPIP_MSG_NOSIGNAL, t) == 8, "udp sendto_flags");
+        (void)fsa_host_veth_step_until_quiescent(&link, t + 5, 10);
+        memset(buf, 0, sizeof(buf));
+        CHECK(tcpip_recvfrom_flags(&cb, su_b, buf, sizeof(buf), &src, TCPIP_MSG_PEEK | TCPIP_MSG_DONTWAIT, 0U) == 8 &&
+              memcmp(buf, "PEEK-UDP", 8U) == 0, "udp MSG_PEEK reads without consuming");
+        memset(buf, 0, sizeof(buf));
+        CHECK(tcpip_recv(&cb, su_b, buf, sizeof(buf), t + 6, 0U) == 8 &&
+              memcmp(buf, "PEEK-UDP", 8U) == 0, "udp subsequent recv still gets datagram");
+        CHECK(tcpip_recv_flags(&cb, su_b, buf, sizeof(buf), TCPIP_MSG_DONTWAIT, t + 6, 100U) == -1 &&
+              tcpip_sock_errno(&cb) == TCPIP_EAGAIN, "udp MSG_DONTWAIT EAGAIN");
+
+        st_l = tcpip_socket(&cb, TCPIP_SOCK_STREAM);
+        st_c = tcpip_socket(&ca, TCPIP_SOCK_STREAM);
+        ab.port = 7201U;
+        CHECK(tcpip_bind(&cb, st_l, &ab, t + 10) == 0 && tcpip_listen(&cb, st_l, 2, t + 10) == 0, "tcp listen");
+        CHECK(tcpip_connect(&ca, st_c, &ab, t + 10, 0U) == 0, "tcp connect");
+        (void)fsa_host_veth_step_until_quiescent(&link, t + 15, 16);
+        st_a = tcpip_accept(&cb, st_l, NULL, 0U);
+        CHECK(st_a >= 0, "tcp accept");
+        CHECK(tcpip_send_flags(&ca, st_c, "PEEK-TCP", 8U, TCPIP_MSG_NOSIGNAL, t + 20) == 8, "tcp send_flags NOSIGNAL");
+        (void)fsa_host_veth_step_until_quiescent(&link, t + 25, 16);
+        memset(buf, 0, sizeof(buf));
+        CHECK(tcpip_recv_flags(&cb, st_a, buf, sizeof(buf), TCPIP_MSG_PEEK, t + 26, 0U) == 8 &&
+              memcmp(buf, "PEEK-TCP", 8U) == 0, "tcp MSG_PEEK keeps stream buffered");
+        memset(buf, 0, sizeof(buf));
+        CHECK(tcpip_recv(&cb, st_a, buf, sizeof(buf), t + 26, 0U) == 8 &&
+              memcmp(buf, "PEEK-TCP", 8U) == 0, "tcp recv reads full stream");
+        CHECK(tcpip_recv_flags(&cb, st_a, buf, sizeof(buf), TCPIP_MSG_DONTWAIT, t + 26, 100U) == -1 &&
+              tcpip_sock_errno(&cb) == TCPIP_EAGAIN, "tcp MSG_DONTWAIT returns EAGAIN");
+        CHECK(tcpip_shutdown(&ca, st_c, TCPIP_SHUT_WR, t + 30) == 0, "shutdown wr");
+        CHECK(tcpip_send_flags(&ca, st_c, "X", 1U, TCPIP_MSG_NOSIGNAL, t + 31) == -1 &&
+              tcpip_sock_errno(&ca) == TCPIP_EPIPE, "MSG_NOSIGNAL returns EPIPE without signal");
+
+        (void)tcpip_close(&ca, su_a, t + 40); (void)tcpip_close(&cb, su_b, t + 40);
+        (void)tcpip_close(&ca, st_c, t + 40); (void)tcpip_close(&cb, st_a, t + 40); (void)tcpip_close(&cb, st_l, t + 40);
+        fsa_host_destroy(sa, t + 50); fsa_host_destroy(sb, t + 50);
+    }
+    return 0;
+}
+
+/* 42. Priority 2: >3-fragment (6-frag OOO & 8-frag 6400B) IPv4 & IPv6 reassembly + overlap drop. */
+static int test_multi_frag_reass_v4_v6(void) {
+    static const uint8_t ip4[4] = {10, 0, 81, 2}, mask4[4] = {255, 255, 255, 0}, gw4[4] = {10, 0, 81, 1};
+    static const uint8_t peer4[4] = {10, 0, 81, 10};
+    static const uint8_t mac_dut[6] = {0x02, 0, 0, 0x81, 0, 2}, mac_peer[6] = {0x02, 0, 0, 0x81, 0, 10};
+    static const uint8_t ip6[16] = {0xFD, 0x81, 0,0,0,0,0,0,0,0,0,0,0,0,0,2};
+    static const uint8_t gw6[16] = {0xFD, 0x81, 0,0,0,0,0,0,0,0,0,0,0,0,0,1};
+    static const uint8_t peer6[16] = {0xFD, 0x81, 0,0,0,0,0,0,0,0,0,0,0,0,0,10};
+    fsa_host_stack_t *st = fsa_host_create(NULL, NULL, NULL);
+    int u4, u6;
+    int64_t now = 1000;
+    uint8_t udp_full[6500], wire[1600];
+    fsa_host_udp_dgram_t dg;
+
+    CHECK(st && fsa_host_init_if(st, now, ip4, mask4, gw4, mac_dut, 1500U) == FSA_OK, "init v4 reass");
+    CHECK(fsa_host_init_if6(st, now, ip6, 64U, gw6, mac_dut, 1500U) == FSA_OK, "init v6 reass");
+    u4 = fsa_host_udp_open(st); u6 = fsa_host_udp_open(st);
+    CHECK(fsa_host_udp_bind(st, now, u4, ip4, 7501U) == FSA_OK &&
+          fsa_host_udp6_bind(st, now, u6, ip6, 7502U) == FSA_OK, "bind udp reass");
+
+    /* 6-fragment IPv4 OOO: 1800B total (6 x 304B? use 6 x 296B = 1776B; 8 + 1768 = 1776B), scrambled [4, 1, 5, 0, 3, 2] */
+    {
+        static const int order6[6] = {4, 1, 5, 0, 3, 2};
+        uint16_t tot = 1776U; /* 6 * 296B */
+        size_t i;
+        memset(udp_full, 0, tot);
+        udp_full[0] = (uint8_t)(7500U >> 8); udp_full[1] = (uint8_t)(7500U & 0xFFU);
+        udp_full[2] = (uint8_t)(7501U >> 8); udp_full[3] = (uint8_t)(7501U & 0xFFU);
+        udp_full[4] = (uint8_t)(tot >> 8); udp_full[5] = (uint8_t)(tot & 0xFFU);
+        for (i = 8U; i < tot; i++) udp_full[i] = (uint8_t)((i * 7U + 3U) & 0xFFU);
+        for (i = 0U; i < 6U; i++) {
+            int k = order6[i];
+            uint16_t foff = (uint16_t)(k * 296U);
+            int mf = (k < 5) ? 1 : 0;
+            uint16_t flen = build_eth_ip4_frag(wire, mac_dut, mac_peer, peer4, ip4, 0x4101U, foff, mf, 17U, 0U, 296U);
+            memcpy(wire + 34U, udp_full + foff, 296U);
+            CHECK(fsa_host_input_frame(st, now + (int64_t)i, wire, flen) == FSA_OK, "feed 6-frag v4");
+        }
+        CHECK(tcpip_stack_get_ipv4_reass_state(fsa_host_raw_system_unsafe(st), 0) == FSA_REASS_STATE_IDLE, "v4 6-frag back to IDLE");
+        CHECK(fsa_host_udp_recv(st, u4, &dg, 0U) == (int)(tot - 8U) &&
+              memcmp(dg.data, udp_full + 8U, tot - 8U) == 0, "v4 6-frag OOO full byte integrity");
+    }
+
+    /* 8-fragment 6400B IPv4 reassembly: 8 x 800B */
+    {
+        static const int order8[8] = {1, 2, 0, 3, 5, 4, 7, 6};
+        uint16_t tot = 6400U;
+        size_t i;
+        memset(udp_full, 0, tot);
+        udp_full[0] = (uint8_t)(7500U >> 8); udp_full[1] = (uint8_t)(7500U & 0xFFU);
+        udp_full[2] = (uint8_t)(7501U >> 8); udp_full[3] = (uint8_t)(7501U & 0xFFU);
+        udp_full[4] = (uint8_t)(tot >> 8); udp_full[5] = (uint8_t)(tot & 0xFFU);
+        for (i = 8U; i < tot; i++) udp_full[i] = (uint8_t)((i ^ 0xA5U) & 0xFFU);
+        for (i = 0U; i < 8U; i++) {
+            int k = order8[i];
+            uint16_t foff = (uint16_t)(k * 800U);
+            int mf = (k < 7) ? 1 : 0;
+            uint16_t flen = build_eth_ip4_frag(wire, mac_dut, mac_peer, peer4, ip4, 0x4102U, foff, mf, 17U, 0U, 800U);
+            memcpy(wire + 34U, udp_full + foff, 800U);
+            CHECK(fsa_host_input_frame(st, now + 20 + (int64_t)i, wire, flen) == FSA_OK, "feed 8-frag v4 6400B");
+        }
+        CHECK(tcpip_stack_get_ipv4_reass_state(fsa_host_raw_system_unsafe(st), 0) == FSA_REASS_STATE_IDLE, "v4 8-frag 6400B completed");
+        CHECK(fsa_host_udp_recv(st, u4, &dg, 0U) == (int)FSA_HOST_UDP_MAX_PAYLOAD &&
+              memcmp(dg.data, udp_full + 8U, FSA_HOST_UDP_MAX_PAYLOAD) == 0, "v4 6400B UDP delivered");
+    }
+
+    /* 6-fragment IPv6 OOO NH=44 (1776B) + 8-fragment 6400B IPv6 */
+    {
+        static const int order6[6] = {4, 1, 5, 0, 3, 2};
+        uint16_t tot = 1776U, chk, flen;
+        size_t i;
+        memset(udp_full, 0, tot);
+        udp_full[0] = (uint8_t)(7500U >> 8); udp_full[1] = (uint8_t)(7500U & 0xFFU);
+        udp_full[2] = (uint8_t)(7502U >> 8); udp_full[3] = (uint8_t)(7502U & 0xFFU);
+        udp_full[4] = (uint8_t)(tot >> 8); udp_full[5] = (uint8_t)(tot & 0xFFU);
+        for (i = 8U; i < tot; i++) udp_full[i] = (uint8_t)((i * 11U) & 0xFFU);
+        chk = csum_pseudo6(peer6, ip6, 17U, udp_full, tot);
+        udp_full[6] = (uint8_t)(chk >> 8); udp_full[7] = (uint8_t)(chk & 0xFFU);
+        for (i = 0U; i < 6U; i++) {
+            uint8_t frag6[320];
+            int k = order6[i];
+            uint16_t foff = (uint16_t)(k * 296U);
+            uint16_t fword = (uint16_t)((foff & 0xFFF8U) | (k < 5 ? 1U : 0U));
+            memset(frag6, 0, 8U);
+            frag6[0] = 17U;
+            frag6[2] = (uint8_t)(fword >> 8); frag6[3] = (uint8_t)(fword & 0xFFU);
+            frag6[7] = 0x51U;
+            memcpy(frag6 + 8U, udp_full + foff, 296U);
+            flen = build_eth_ip6_frame(wire, mac_dut, mac_peer, peer6, ip6, 44U, 64U, frag6, 304U);
+            CHECK(fsa_host_input_frame(st, now + 50 + (int64_t)i, wire, flen) == FSA_OK, "feed 6-frag v6");
+        }
+        CHECK(tcpip_stack_get_ipv6_reass_state(fsa_host_raw_system_unsafe(st), 0) == FSA_REASS6_STATE_IDLE, "v6 6-frag back to IDLE");
+        CHECK(fsa_host_udp_recv(st, u6, &dg, 0U) == (int)(tot - 8U) &&
+              memcmp(dg.data, udp_full + 8U, tot - 8U) == 0, "v6 6-frag OOO full byte integrity");
+    }
+    {
+        static const int order8[8] = {1, 2, 0, 3, 5, 4, 7, 6};
+        uint16_t tot = 6400U, chk, flen;
+        size_t i;
+        memset(udp_full, 0, tot);
+        udp_full[0] = (uint8_t)(7500U >> 8); udp_full[1] = (uint8_t)(7500U & 0xFFU);
+        udp_full[2] = (uint8_t)(7502U >> 8); udp_full[3] = (uint8_t)(7502U & 0xFFU);
+        udp_full[4] = (uint8_t)(tot >> 8); udp_full[5] = (uint8_t)(tot & 0xFFU);
+        for (i = 8U; i < tot; i++) udp_full[i] = (uint8_t)((i + 0x3CU) & 0xFFU);
+        chk = csum_pseudo6(peer6, ip6, 17U, udp_full, tot);
+        udp_full[6] = (uint8_t)(chk >> 8); udp_full[7] = (uint8_t)(chk & 0xFFU);
+        for (i = 0U; i < 8U; i++) {
+            uint8_t frag6[820];
+            int k = order8[i];
+            uint16_t foff = (uint16_t)(k * 800U);
+            uint16_t fword = (uint16_t)((foff & 0xFFF8U) | (k < 7 ? 1U : 0U));
+            memset(frag6, 0, 8U);
+            frag6[0] = 17U;
+            frag6[2] = (uint8_t)(fword >> 8); frag6[3] = (uint8_t)(fword & 0xFFU);
+            frag6[7] = 0x52U;
+            memcpy(frag6 + 8U, udp_full + foff, 800U);
+            flen = build_eth_ip6_frame(wire, mac_dut, mac_peer, peer6, ip6, 44U, 64U, frag6, 808U);
+            CHECK(fsa_host_input_frame(st, now + 80 + (int64_t)i, wire, flen) == FSA_OK, "feed 8-frag v6 6400B");
+        }
+        CHECK(tcpip_stack_get_ipv6_reass_state(fsa_host_raw_system_unsafe(st), 0) == FSA_REASS6_STATE_IDLE, "v6 8-frag 6400B completed");
+        CHECK(fsa_host_udp_recv(st, u6, &dg, 0U) == (int)FSA_HOST_UDP_MAX_PAYLOAD &&
+              memcmp(dg.data, udp_full + 8U, FSA_HOST_UDP_MAX_PAYLOAD) == 0, "v6 6400B UDP delivered");
+    }
+
+    /* Multi-hole overlap drop (f0=0..400, f2=800..1200, overlapping f=300..700 -> immediate IDLE) */
+    {
+        uint16_t flen = build_eth_ip4_frag(wire, mac_dut, mac_peer, peer4, ip4, 0x4109U, 0U, 1, 17U, 1U, 400U);
+        CHECK(fsa_host_input_frame(st, now + 100, wire, flen) == FSA_OK, "ov f0");
+        flen = build_eth_ip4_frag(wire, mac_dut, mac_peer, peer4, ip4, 0x4109U, 800U, 0, 17U, 2U, 400U);
+        CHECK(fsa_host_input_frame(st, now + 101, wire, flen) == FSA_OK, "ov f2");
+        CHECK(tcpip_stack_get_ipv4_reass_state(fsa_host_raw_system_unsafe(st), 0) == FSA_REASS_STATE_COLLECTING, "ov collecting");
+        flen = build_eth_ip4_frag(wire, mac_dut, mac_peer, peer4, ip4, 0x4109U, 304U, 1, 17U, 3U, 400U);
+        CHECK(fsa_host_input_frame(st, now + 102, wire, flen) == FSA_OK, "ov overlapping frag");
+        CHECK(tcpip_stack_get_ipv4_reass_state(fsa_host_raw_system_unsafe(st), 0) == FSA_REASS_STATE_IDLE, "RFC 1858 overlap dropped");
+    }
+
+    (void)fsa_host_udp_close(st, now + 110, u4);
+    (void)fsa_host_udp_close(st, now + 110, u6);
+    fsa_host_destroy(st, now + 120);
+    return 0;
+}
+
+/* 43. Priority 2: DNS PTR/TXT/SRV compressed label decode, cache hit, & TC=1 DNS-over-TCP fallback. */
+static int test_dns_srv_txt_ptr_and_tcp_fallback(void) {
+    static const uint8_t dut_ip[4] = {10, 0, 82, 2}, mask4[4] = {255, 255, 255, 0}, gw4[4] = {10, 0, 82, 1}, srv_ip[4] = {10, 0, 82, 53};
+    static const uint8_t mac_dut[6] = {0x02, 0, 0, 0x82, 0, 2}, mac_srv[6] = {0x02, 0, 0, 0x82, 0, 53};
+    mcast_cap_t cap;
+    fsa_host_stack_t *st;
+    uint8_t wire[512], udp[512], dns_msg[512], qwire[256];
+    uint16_t qlen, flen;
+    int slot;
+    fsa_host_dns_rr_t rr;
+    int64_t now = 1000;
+
+    memset(&cap, 0, sizeof(cap));
+    st = fsa_host_create(mcast_cap_tx, &cap, NULL);
+    CHECK(st && fsa_host_init_if(st, now, dut_ip, mask4, gw4, mac_dut, 1500U) == FSA_OK, "init dns82");
+    flen = build_eth_arp_reply(wire, mac_dut, mac_srv, srv_ip, dut_ip);
+    CHECK(fsa_host_input_frame(st, now, wire, flen) == FSA_OK, "seed arp dns82");
+
+    /* 1. PTR with compressed target suffix */
+    slot = fsa_host_dns_query_rr(st, now + 1, "2.82.0.10.in-addr.arpa", 12U, srv_ip, 4U, 0xD101U);
+    CHECK(slot >= 0, "ptr query");
+    qlen = fsa_host_dns_encode_qname("2.82.0.10.in-addr.arpa", qwire, sizeof(qwire));
+    {
+        uint8_t host_lbl[32];
+        uint16_t hlen = fsa_host_dns_encode_qname("host82.example.org", host_lbl, sizeof(host_lbl));
+        size_t off = build_dns_hdr_q(dns_msg, 0xD101U, 0x8180U, 1U, 1U, qwire, qlen, 12U);
+        dns_msg[off++] = 0xC0U; dns_msg[off++] = 0x0CU; /* owner ptr */
+        dns_msg[off++] = 0U; dns_msg[off++] = 12U; /* PTR */
+        dns_msg[off++] = 0U; dns_msg[off++] = 1U;
+        dns_msg[off++] = 0U; dns_msg[off++] = 0U; dns_msg[off++] = 0U; dns_msg[off++] = 60U;
+        /* RDATA uses pointer to embedded name placed right after, or direct compressed name: put full "host82" + ptr 0xC0 + offset! Wait: use direct + ptr to example.org placed inside RDATA? Put plain host_lbl without compressing self, OR embed an extra RR / compress prefix to test jump! Let's put an extra label "example.org" at end? Actually put "host82" (7B) + ptr to earlier occurrence! Let's embed "example.org" in RR1? Even simpler: query "_api._tcp.example.org" tests ptr right into question! Here use direct host_lbl, then test compression in SRV below! */
+        dns_msg[off++] = (uint8_t)(hlen >> 8); dns_msg[off++] = (uint8_t)(hlen & 0xFFU);
+        memcpy(dns_msg + off, host_lbl, hlen); off += hlen;
+        flen = build_eth_ip4_frame(wire, mac_dut, mac_srv, srv_ip, dut_ip, 17U,
+                                   udp, build_udp_ip4_dgram(udp, 53U, (uint16_t)(53000 + slot), dns_msg, off));
+        CHECK(fsa_host_input_frame(st, now + 2, wire, flen) == FSA_OK, "rx ptr reply");
+    }
+    CHECK(fsa_host_dns_poll_rr(st, slot, &rr) == 1 && strcmp(rr.target_name, "host82.example.org") == 0, "ptr decoded");
+
+    /* 2. TXT RR */
+    slot = fsa_host_dns_query_rr(st, now + 5, "cfg.example.org", 16U, srv_ip, 4U, 0xD102U);
+    CHECK(slot >= 0, "txt query");
+    qlen = fsa_host_dns_encode_qname("cfg.example.org", qwire, sizeof(qwire));
+    {
+        static const uint8_t txt_wire[18] = {7,'v','e','r','=','1','.','2',9,'m','o','d','e','=','f','a','s','t'};
+        size_t off = build_dns_hdr_q(dns_msg, 0xD102U, 0x8180U, 1U, 1U, qwire, qlen, 16U);
+        dns_msg[off++] = 0xC0U; dns_msg[off++] = 0x0CU;
+        dns_msg[off++] = 0U; dns_msg[off++] = 16U;
+        dns_msg[off++] = 0U; dns_msg[off++] = 1U;
+        dns_msg[off++] = 0U; dns_msg[off++] = 0U; dns_msg[off++] = 0U; dns_msg[off++] = 60U;
+        dns_msg[off++] = 0U; dns_msg[off++] = 18U;
+        memcpy(dns_msg + off, txt_wire, 18U); off += 18U;
+        flen = build_eth_ip4_frame(wire, mac_dut, mac_srv, srv_ip, dut_ip, 17U,
+                                   udp, build_udp_ip4_dgram(udp, 53U, (uint16_t)(53000 + slot), dns_msg, off));
+        CHECK(fsa_host_input_frame(st, now + 6, wire, flen) == FSA_OK, "rx txt reply");
+        CHECK(fsa_host_dns_poll_rr(st, slot, &rr) == 1 && rr.rdata_len == 18U &&
+              memcmp(rr.rdata, txt_wire, 18U) == 0, "txt rdata verified");
+    }
+
+    /* 3. SRV with compressed target label ("edge" + 0xC0 ptr into question's "example.org" at offset 22) + cache hit */
+    slot = fsa_host_dns_query_rr(st, now + 10, "_api._tcp.example.org", 33U, srv_ip, 4U, 0xD103U);
+    CHECK(slot >= 0, "srv query");
+    qlen = fsa_host_dns_encode_qname("_api._tcp.example.org", qwire, sizeof(qwire));
+    {
+        /* Question at offset 12: [4 _api][4 _tcp][7 example][3 org][0] -> "example.org" starts at 12+5+5 = 22! */
+        size_t off = build_dns_hdr_q(dns_msg, 0xD103U, 0x8180U, 1U, 1U, qwire, qlen, 33U);
+        dns_msg[off++] = 0xC0U; dns_msg[off++] = 0x0CU;
+        dns_msg[off++] = 0U; dns_msg[off++] = 33U; /* SRV */
+        dns_msg[off++] = 0U; dns_msg[off++] = 1U;
+        dns_msg[off++] = 0U; dns_msg[off++] = 0U; dns_msg[off++] = 0U; dns_msg[off++] = 90U;
+        dns_msg[off++] = 0U; dns_msg[off++] = 13U; /* RDLENGTH = 6 + 5 ("edge") + 2 (ptr) */
+        dns_msg[off++] = 0U; dns_msg[off++] = 10U; /* priority=10 */
+        dns_msg[off++] = 0U; dns_msg[off++] = 5U;  /* weight=5 */
+        dns_msg[off++] = (uint8_t)(8443U >> 8); dns_msg[off++] = (uint8_t)(8443U & 0xFFU); /* port=8443 */
+        dns_msg[off++] = 4U; memcpy(dns_msg + off, "edge", 4U); off += 4U;
+        dns_msg[off++] = 0xC0U; dns_msg[off++] = 22U; /* -> example.org */
+        flen = build_eth_ip4_frame(wire, mac_dut, mac_srv, srv_ip, dut_ip, 17U,
+                                   udp, build_udp_ip4_dgram(udp, 53U, (uint16_t)(53000 + slot), dns_msg, off));
+        CHECK(fsa_host_input_frame(st, now + 11, wire, flen) == FSA_OK, "rx srv compressed reply");
+    }
+    CHECK(fsa_host_dns_poll_rr(st, slot, &rr) == 1 &&
+          rr.srv_priority == 10U && rr.srv_weight == 5U && rr.srv_port == 8443U &&
+          strcmp(rr.target_name, "edge.example.org") == 0, "srv compressed target decoded");
+    cap.count = 0;
+    slot = fsa_host_dns_query_rr(st, now + 12, "_api._tcp.example.org", 33U, srv_ip, 4U, 0xD104U);
+    CHECK(slot >= 0 && cap.count == 0 && fsa_host_dns_poll_rr(st, slot, &rr) == 1 &&
+          rr.srv_port == 8443U && strcmp(rr.target_name, "edge.example.org") == 0,
+          "srv cache hit zero wire & preserves decoded target");
+
+    /* 4. TC=1 truncated UDP response triggering automatic DNS-over-TCP fallback */
+    cap.count = 0;
+    slot = fsa_host_dns_query_rr(st, now + 20, "big-tcp.example.org", 33U, srv_ip, 4U, 0xD105U);
+    CHECK(slot >= 0 && cap.count == 1, "udp query for tc fallback sent");
+    qlen = fsa_host_dns_encode_qname("big-tcp.example.org", qwire, sizeof(qwire));
+    {
+        size_t off = build_dns_hdr_q(dns_msg, 0xD105U, 0x8380U /* QR=1, TC=1, RD=1, RA=1 */, 1U, 0U, qwire, qlen, 33U);
+        cap.count = 0;
+        flen = build_eth_ip4_frame(wire, mac_dut, mac_srv, srv_ip, dut_ip, 17U,
+                                   udp, build_udp_ip4_dgram(udp, 53U, (uint16_t)(53000 + slot), dns_msg, off));
+        CHECK(fsa_host_input_frame(st, now + 21, wire, flen) == FSA_OK, "rx TC=1 triggers TCP SYN");
+        CHECK(cap.count >= 1 && cap.frames[0][23] == 6U && (cap.frames[0][47] & 0x02U) != 0U, "TCP SYN emitted to DNS server");
+
+        /* Extract client sport & seq from outgoing TCP SYN and complete 3WHS + DNS-over-TCP exchange */
+        uint16_t cli_port = (uint16_t)(((uint16_t)cap.frames[0][34] << 8) | cap.frames[0][35]);
+        uint32_t cli_seq = (((uint32_t)cap.frames[0][38]) << 24) | (((uint32_t)cap.frames[0][39]) << 16) |
+                           (((uint32_t)cap.frames[0][40]) << 8) | (uint32_t)cap.frames[0][41];
+        uint32_t srv_seq = 0x77000100U;
+        cap.count = 0;
+        flen = build_eth_ip4_tcp_frame(wire, mac_dut, mac_srv, srv_ip, dut_ip, 53U, cli_port,
+                                       srv_seq, cli_seq + 1U, 0x12U /* SYN|ACK */, 8192U, NULL, 0U, NULL, 0U);
+        CHECK(fsa_host_input_frame(st, now + 22, wire, flen) == FSA_OK, "rx DNS server SYN-ACK");
+        (void)fsa_host_tick(st, now + 23);
+
+        /* Verify client sent 2-byte length-prefixed TCP DNS query */
+        size_t qframe_idx = 0U;
+        int found_tcp_q = 0;
+        for (size_t ci = 0U; ci < (size_t)cap.count && ci < 32U; ci++) {
+            uint16_t ip_tot = (uint16_t)(((uint16_t)cap.frames[ci][16] << 8) | cap.frames[ci][17]);
+            if (ip_tot > 40U) { found_tcp_q = 1; qframe_idx = ci; break; }
+        }
+        CHECK(found_tcp_q && cap.frames[qframe_idx][54] == 0U && cap.frames[qframe_idx][55] >= 30U,
+              "TCP DNS query carries 2-byte big-endian length prefix");
+        uint16_t req_pay_len = (uint16_t)((((uint16_t)cap.frames[qframe_idx][16] << 8) | cap.frames[qframe_idx][17]) - 40U);
+
+        /* Reply with 2-byte length-prefixed full DNS SRV message over TCP */
+        off = build_dns_hdr_q(dns_msg, 0xD105U, 0x8180U, 1U, 1U, qwire, qlen, 33U);
+        dns_msg[off++] = 0xC0U; dns_msg[off++] = 0x0CU;
+        dns_msg[off++] = 0U; dns_msg[off++] = 33U;
+        dns_msg[off++] = 0U; dns_msg[off++] = 1U;
+        dns_msg[off++] = 0U; dns_msg[off++] = 0U; dns_msg[off++] = 0U; dns_msg[off++] = 120U;
+        {
+            uint8_t srv_host[32];
+            uint16_t shlen = fsa_host_dns_encode_qname("tcp-srv.example.org", srv_host, sizeof(srv_host));
+            uint16_t rdl = (uint16_t)(6U + shlen);
+            dns_msg[off++] = (uint8_t)(rdl >> 8); dns_msg[off++] = (uint8_t)(rdl & 0xFFU);
+            dns_msg[off++] = 0U; dns_msg[off++] = 1U;
+            dns_msg[off++] = 0U; dns_msg[off++] = 10U;
+            dns_msg[off++] = (uint8_t)(9443U >> 8); dns_msg[off++] = (uint8_t)(9443U & 0xFFU);
+            memcpy(dns_msg + off, srv_host, shlen); off += shlen;
+        }
+        {
+            uint8_t tcp_resp[516];
+            tcp_resp[0] = (uint8_t)(off >> 8); tcp_resp[1] = (uint8_t)(off & 0xFFU);
+            memcpy(tcp_resp + 2U, dns_msg, off);
+            flen = build_eth_ip4_tcp_frame(wire, mac_dut, mac_srv, srv_ip, dut_ip, 53U, cli_port,
+                                           srv_seq + 1U, cli_seq + 1U + req_pay_len, 0x18U /* PSH|ACK */,
+                                           8192U, NULL, 0U, tcp_resp, (uint16_t)(2U + off));
+            CHECK(fsa_host_input_frame(st, now + 24, wire, flen) == FSA_OK, "rx TCP DNS SRV reply");
+        }
+        CHECK(fsa_host_dns_poll_rr(st, slot, &rr) == 1 && rr.truncated == 1U &&
+              rr.srv_port == 9443U && strcmp(rr.target_name, "tcp-srv.example.org") == 0,
+              "DNS-over-TCP fallback resolved & cached SRV record");
+    }
+
+    fsa_host_destroy(st, now + 30);
+    return 0;
+}
+
+/* 44. Priority 2: RFC 6762 mDNS + RFC 6763 DNS-SD (224.0.0.251 & ff02::fb, QU bit, _services, .local getaddrinfo, goodbye). */
+typedef struct mdns_spy_ctx {
+    fsa_host_veth_link_t *link;
+    int side;
+    int saw_mcast4;
+    int saw_unicast4;
+    int saw_mcast6;
+} mdns_spy_ctx_t;
+
+static void mdns_spy_tx(void *raw_ctx, const uint8_t *frame, uint16_t len, int64_t now_ms) {
+    mdns_spy_ctx_t *sp = (mdns_spy_ctx_t *)raw_ctx;
+    if (len >= 38U && frame[12] == 0x08U && frame[13] == 0x00U && frame[23] == 17U) {
+        if (frame[30] == 224U && frame[31] == 0U && frame[32] == 0U && frame[33] == 251U) sp->saw_mcast4++;
+        else if (frame[30] == 10U) sp->saw_unicast4++;
+    } else if (len >= 54U && frame[12] == 0x86U && frame[13] == 0xDDU) {
+        if (frame[38] == 0xFFU && frame[39] == 0x02U && frame[53] == 0xFBU) sp->saw_mcast6++;
+    }
+    if (sp->side == 0) fsa_host_veth_tx_fn_a()(sp->link, frame, len, now_ms);
+    else fsa_host_veth_tx_fn_b()(sp->link, frame, len, now_ms);
+}
+
+static int test_mdns_dnssd_v4_v6_and_getaddrinfo_local(void) {
+    static const uint8_t ip4_a[4] = {10, 0, 83, 2}, ip4_b[4] = {10, 0, 83, 3}, mask[4] = {255, 255, 255, 0}, gw4[4] = {10, 0, 83, 1};
+    static const uint8_t ip6_a[16] = {0xFD,0x83,0,0,0,0,0,0,0,0,0,0,0,0,0,2};
+    static const uint8_t ip6_b[16] = {0xFD,0x83,0,0,0,0,0,0,0,0,0,0,0,0,0,3};
+    static const uint8_t gw6[16] = {0xFD,0x83,0,0,0,0,0,0,0,0,0,0,0,0,0,1};
+    static const uint8_t mac_a[6] = {0x02, 0, 0, 0x83, 0, 2}, mac_b[6] = {0x02, 0, 0, 0x83, 0, 3};
+    fsa_host_veth_link_t link;
+    mdns_spy_ctx_t spy_a, spy_b;
+    fsa_host_stack_t *sa, *sb;
+    tcpip_mdns_ctx_t ma, mb;
+    tcpip_sock_ctx_t sock_b;
+    int64_t now = 1000;
+    uint8_t wire[128];
+    uint16_t flen;
+
+    fsa_host_veth_init(&link, NULL);
+    spy_a.link = &link; spy_a.side = 0; spy_a.saw_mcast4 = 0; spy_a.saw_unicast4 = 0; spy_a.saw_mcast6 = 0;
+    spy_b.link = &link; spy_b.side = 1; spy_b.saw_mcast4 = 0; spy_b.saw_unicast4 = 0; spy_b.saw_mcast6 = 0;
+    sa = fsa_host_create(mdns_spy_tx, &spy_a, NULL);
+    sb = fsa_host_create(mdns_spy_tx, &spy_b, NULL);
+    CHECK(sa && sb, "create mdns hosts");
+    fsa_host_veth_attach(&link, sa, sb);
+    CHECK(fsa_host_init_if(sa, now, ip4_a, mask, gw4, mac_a, 1500U) == FSA_OK &&
+          fsa_host_init_if(sb, now, ip4_b, mask, gw4, mac_b, 1500U) == FSA_OK, "init v4 mdns");
+    CHECK(fsa_host_init_if6(sa, now, ip6_a, 64U, gw6, mac_a, 1500U) == FSA_OK &&
+          fsa_host_init_if6(sb, now, ip6_b, 64U, gw6, mac_b, 1500U) == FSA_OK, "init v6 mdns");
+
+    /* Prime unicast ARP/NDP between sa & sb for QU unicast response test */
+    flen = build_eth_arp_reply(wire, mac_a, mac_b, ip4_b, ip4_a); CHECK(fsa_host_input_frame(sa, now, wire, flen) == FSA_OK, "arp a->b");
+    flen = build_eth_arp_reply(wire, mac_b, mac_a, ip4_a, ip4_b); CHECK(fsa_host_input_frame(sb, now, wire, flen) == FSA_OK, "arp b->a");
+    flen = build_eth_ndp_na(wire, mac_a, mac_b, ip6_b, ip6_a); CHECK(fsa_host_input_frame(sa, now, wire, flen) == FSA_OK, "ndp a->b");
+    flen = build_eth_ndp_na(wire, mac_b, mac_a, ip6_a, ip6_b); CHECK(fsa_host_input_frame(sb, now, wire, flen) == FSA_OK, "ndp b->a");
+
+    CHECK(tcpip_mdns_init(&ma, sa, "sensor", now) == 0, "mdns_init a");
+    CHECK(tcpip_mdns_init(&mb, sb, "client.local", now) == 0, "mdns_init b");
+    (void)fsa_host_veth_step_until_quiescent(&link, now + 5, 16);
+    CHECK(tcpip_sock_init(&sock_b, sb) == 0, "sock_b init");
+    tcpip_sock_set_mdns(&sock_b, &mb);
+
+    static const uint8_t txt_val[9] = {8,'p','a','t','h','=','/','u','i'};
+    CHECK(tcpip_mdns_register_service(&ma, "Sensor Web", "_http._tcp.local", 8080U, txt_val, sizeof(txt_val), 4500U) == 0,
+          "register _http._tcp service");
+    CHECK(tcpip_mdns_announce(&ma, now + 10) == 0, "mdns announce");
+    (void)fsa_host_veth_step_until_quiescent(&link, now + 15, 16);
+    CHECK(spy_a.saw_mcast4 >= 1 && spy_a.saw_mcast6 >= 1, "mDNS announce sent over 224.0.0.251 & ff02::fb");
+    CHECK(tcpip_mdns_poll(&mb, now + 16) > 0, "mb polled mDNS announce");
+
+    tcpip_mdns_record_t recs[TCPIP_MDNS_MAX_CACHE];
+    int nrecs = tcpip_mdns_get_discovered(&mb, recs, TCPIP_MDNS_MAX_CACHE, now + 16);
+    int found_svc = 0;
+    for (int i = 0; i < nrecs; i++) {
+        if (strcmp(recs[i].name, "Sensor Web._http._tcp.local") == 0) {
+            found_svc = 1;
+            CHECK(recs[i].port == 8080U && recs[i].txt_len == sizeof(txt_val) &&
+                  recs[i].has_ip4 && memcmp(recs[i].ip4, ip4_a, 4U) == 0 &&
+                  recs[i].has_ip6 && memcmp(recs[i].ip6, ip6_a, 16U) == 0,
+                  "DNS-SD SRV+TXT+A+AAAA merged cleanly");
+        }
+    }
+    CHECK(found_svc, "discovered Sensor Web service");
+
+    /* tcpip_getaddrinfo resolves .local over attached mDNS cache */
+    {
+        tcpip_addrinfo_t *res = NULL;
+        CHECK(tcpip_getaddrinfo(&sock_b, "sensor.local", "8080", NULL, &res) == 0 && res != NULL && res->ai_next != NULL,
+              "getaddrinfo resolved sensor.local dual-stack");
+        CHECK((res->ai_family == TCPIP_AF_INET && memcmp(res->addr4.ip, ip4_a, 4U) == 0 && res->addr4.port == 8080U),
+              "getaddrinfo .local IPv4 match");
+        tcpip_freeaddrinfo(res);
+    }
+
+    /* Goodbye (TTL=0) clears cache, then QU query re-populates via unicast reply + DNS-SD _services meta-browse */
+    CHECK(tcpip_mdns_goodbye(&ma, now + 20) == 0, "mdns goodbye");
+    (void)fsa_host_veth_step_until_quiescent(&link, now + 22, 16);
+    (void)tcpip_mdns_poll(&mb, now + 23);
+    CHECK(tcpip_mdns_get_discovered(&mb, recs, TCPIP_MDNS_MAX_CACHE, now + 23) == 0, "goodbye TTL=0 cleared discovered entries");
+
+    spy_a.saw_unicast4 = 0;
+    CHECK(tcpip_mdns_query_host(&mb, "sensor.local", TCPIP_MDNS_RR_A, 1 /* QU */, now + 30) == 0, "query sensor.local with QU=1");
+    (void)fsa_host_veth_step_until_quiescent(&link, now + 32, 16);
+    CHECK(tcpip_mdns_poll(&ma, now + 33) > 0, "ma handles QU query");
+    (void)fsa_host_veth_step_until_quiescent(&link, now + 35, 16);
+    CHECK(spy_a.saw_unicast4 >= 1, "QU bit produced unicast mDNS response");
+    CHECK(tcpip_mdns_poll(&mb, now + 36) > 0, "mb polled QU unicast response");
+    {
+        uint8_t out4[4]; int h4 = 0, h6 = 0;
+        CHECK(tcpip_mdns_lookup_host(&mb, "sensor.local", out4, &h4, NULL, &h6, now + 36) == 0 && h4 == 1 &&
+              memcmp(out4, ip4_a, 4U) == 0, "lookup_host after QU ok");
+    }
+
+    /* DNS-SD _services._dns-sd._udp.local browse */
+    CHECK(tcpip_mdns_browse(&mb, "_services._dns-sd._udp.local", 0, now + 40) == 0, "browse _services");
+    (void)fsa_host_veth_step_until_quiescent(&link, now + 42, 16);
+    CHECK(tcpip_mdns_poll(&ma, now + 43) > 0, "ma replies to _services browse");
+    (void)fsa_host_veth_step_until_quiescent(&link, now + 45, 16);
+    CHECK(tcpip_mdns_poll(&mb, now + 46) > 0 &&
+          tcpip_mdns_get_discovered(&mb, recs, TCPIP_MDNS_MAX_CACHE, now + 46) >= 1, "mb cached _services PTR");
+
+    tcpip_mdns_deinit(&ma, now + 50);
+    tcpip_mdns_deinit(&mb, now + 50);
+    fsa_host_destroy(sa, now + 60);
+    fsa_host_destroy(sb, now + 60);
+    return 0;
+}
+
 int main(void) {
     struct {
         const char *name;
@@ -5051,6 +5758,10 @@ int main(void) {
         {"builtin_loopback_v4_v6", test_builtin_loopback_v4_v6},
         {"multi_netif_routing_and_dispatch", test_multi_netif_routing_and_dispatch},
         {"tcp_parameterized_bounds", test_tcp_parameterized_bounds},
+        {"socket_compat_options_and_addrinfo", test_socket_compat_options_and_addrinfo},
+        {"multi_frag_reass_v4_v6", test_multi_frag_reass_v4_v6},
+        {"dns_srv_txt_ptr_and_tcp_fallback", test_dns_srv_txt_ptr_and_tcp_fallback},
+        {"mdns_dnssd_v4_v6_and_getaddrinfo_local", test_mdns_dnssd_v4_v6_and_getaddrinfo_local},
 #if !FSA_HOST_NO_SYS
         {"posix_multithreaded_actor", test_posix_multithreaded_actor},
 #endif

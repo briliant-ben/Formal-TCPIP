@@ -4,9 +4,9 @@
 
 [stack/framework.json](stack/framework.json) pins `Formal-Spec-Agent` commit
 `1fbbc9264f397236a82a2b65e66890c6bcc36f6f` and Lean `4.35.0` across all 18
-modules in `model/{arch,stack}/` (`65` states, `644` raw firings, `350` conflict groups).
+modules in `model/{arch,stack}/` (`65` states, `664` raw firings, `364` conflict groups).
 In addition to the per-module timed proofs, [stack/verify_system_composition.py](stack/verify_system_composition.py) and
-[stack/SystemCompositionCert.lean](stack/SystemCompositionCert.lean) verify static system wiring (`bytes_len`, `match_vars`, `backlog_var`, `on_miss`) and machine-check cross-module **DAG acyclicity**, **bounded cascade depth (`<= 17`)**, and **Lyapunov termination of the FIFO event bus** (`141` nodes, `188` edges, `max_fanout = 3`).
+[stack/SystemCompositionCert.lean](stack/SystemCompositionCert.lean) verify static system wiring (`bytes_len`, `match_vars`, `backlog_var`, `on_miss`) and machine-check cross-module **DAG acyclicity**, **bounded cascade depth (`<= 19`)**, and **Lyapunov termination of the FIFO event bus** (`148` nodes, `197` edges, `max_fanout = 3`).
 
 Furthermore, [stack/SafetyTheorems.lean](stack/SafetyTheorems.lean) + [stack/ModuleSafetyAudit.lean](stack/ModuleSafetyAudit.lean) lift every module's single-step contracts into **7 universal multi-step trace-safety theorems** (`reachable_admitted`, `reachable_invariants_hold`, `reachable_state_declared`, `reachable_timers_well_formed`, `reachable_clock_monotone`, `reachable_dispatch_fault_free`, `reachable_advance_total`) audited across all 18 modules (`126/126` theorem instances).
 

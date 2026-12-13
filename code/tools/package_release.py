@@ -30,7 +30,7 @@ def _sha256(path: Path) -> str:
 
 def _cmake_version(version: str) -> str:
     m = re.match(r'^(\d+(?:\.\d+){0,3})', version.lstrip('vV'))
-    return m.group(1) if m else '1.0.0'
+    return m.group(1) if m else '1.1.0'
 
 
 def _standalone_cmake(cmake_ver: str) -> str:
@@ -79,6 +79,7 @@ endif()
 set(TCPIP_STACK_RUNTIME_SOURCES
     src/host_runtime.c
     src/tcpip_sock.c
+    src/tcpip_mdns.c
 )
 set(TCPIP_STACK_NOSYS_SOURCES
     ports/nosys/tcpip_os_port_nosys.c
@@ -185,6 +186,7 @@ if(TCPIP_INSTALL)
         include/tcpip_os_port.h
         include/host_runtime.h
         include/tcpip_sock.h
+        include/tcpip_mdns.h
         DESTINATION ${{CMAKE_INSTALL_INCLUDEDIR}}/formal_tcpip
     )
     install(DIRECTORY generated/stack/
@@ -229,7 +231,8 @@ in Lean 4.35.0.
   - `tcpip_os_port.h` — OS/clock/mutex/thread abstraction (`fsa_os_set_clock_fn`, etc.)
   - `host_runtime.h` — protocol-agnostic runtime adapter, virtual wire, multi-netif, PCAP/TAP
   - `tcpip_sock.h` — BSD/POSIX-style dual-stack socket facade (`TCPIP_AF_INET` / `TCPIP_AF_INET6`)
-- `src/`: OS-agnostic core runtime (`host_runtime.c`, `tcpip_sock.c`)
+  - `tcpip_mdns.h` — RFC 6762/6763 mDNS + DNS-SD responder and browser (`224.0.0.251` / `ff02::fb`)
+- `src/`: OS-agnostic core runtime (`host_runtime.c`, `tcpip_sock.c`, `tcpip_mdns.c`)
 - `ports/`: selectable OS & wire backends (`nosys/`, `posix/`, `freertos/`)
 - `generated/stack/`: 18 generated C99 state-machine modules + `tcpip_stack.c`
 - `CMakeLists.txt` & `cmake/FormalTCPIPConfig.cmake.in`: CMake build & install/export rules
@@ -263,7 +266,7 @@ target_link_libraries(my_app PRIVATE FormalTCPIP::posix)
 ## Direct Compiler Integration & Custom RTOS Porting
 
 - **Bare-metal / Single-threaded (`FSA_HOST_NO_SYS=1`)**:
-  Compile `generated/stack/*.c`, `src/host_runtime.c`, `src/tcpip_sock.c`, and
+  Compile `generated/stack/*.c`, `src/host_runtime.c`, `src/tcpip_sock.c`, `src/tcpip_mdns.c`, and
   `ports/nosys/tcpip_os_port_nosys.c` with `-Iinclude -Igenerated/stack -DFSA_HOST_NO_SYS=1`.
   Optionally pass `-DTCPIP_PROFILE_TINY=1` for <56 KiB SRAM MCU footprints.
   Register your millisecond tick source with `fsa_os_set_clock_fn(my_millis_cb)`.
@@ -345,7 +348,7 @@ def _run_release_smoke(tar_path: Path, root_name: str, cc: str | None) -> dict:
                 tf.extractall(tdir)
         pkg = tdir / root_name
         gen_c = sorted((pkg / 'generated/stack').glob('*.c'))
-        rt_c = [pkg / 'src/host_runtime.c', pkg / 'src/tcpip_sock.c']
+        rt_c = [pkg / 'src/host_runtime.c', pkg / 'src/tcpip_sock.c', pkg / 'src/tcpip_mdns.c']
         inc_flags = [f'-I{pkg / "include"}', f'-I{pkg / "generated/stack"}']
         warn_flags = ['-std=c99', '-Wall', '-Wextra', '-Werror', '-Wsign-compare', '-Wtype-limits', '-O2']
 
@@ -428,6 +431,7 @@ def _run_release_smoke(tar_path: Path, root_name: str, cc: str | None) -> dict:
         for src in [
             pkg / 'src/host_runtime.c',
             pkg / 'src/tcpip_sock.c',
+            pkg / 'src/tcpip_mdns.c',
             pkg / 'ports/freertos/tcpip_os_port_freertos.c',
         ]:
             subprocess.run(
@@ -448,6 +452,7 @@ def _run_release_smoke(tar_path: Path, root_name: str, cc: str | None) -> dict:
                 '#include "tcpip_os_port.h"\n'
                 '#include "host_runtime.h"\n'
                 '#include "tcpip_sock.h"\n'
+                '#include "tcpip_mdns.h"\n'
                 'int main() {\n'
                 '    fsa_host_stack_t *st = fsa_host_create(nullptr, nullptr, nullptr);\n'
                 '    if (!st) return 1;\n'
@@ -505,7 +510,7 @@ def _run_release_smoke(tar_path: Path, root_name: str, cc: str | None) -> dict:
 
 def package_release(
     out: Path,
-    version: str = '1.0.0',
+    version: str = '1.1.0',
     cc: str | None = None,
     skip_smoke: bool = False,
 ) -> dict:
@@ -576,6 +581,8 @@ Standalone C99/C++17 Dual-Stack TCP/IP (IPv4 + IPv6) network stack library gener
 
 ## Highlights
 - **OS & Vendor Independent**: Clean `include/` (`extern "C"`), `src/`, and selectable `ports/{{nosys,posix,freertos}}/` (`tcpip_os_port.h`), zero SDK dependencies.
+- **BSD/POSIX Socket Parity**: `SO_REUSEADDR`, `SO_BROADCAST`, `IP_TTL`/`IP_MULTICAST_TTL`, `IPV6_UNICAST_HOPS`/`IPV6_MULTICAST_HOPS`, `IP_ADD_MEMBERSHIP`/`DROP`, `IPV6_JOIN_GROUP`/`LEAVE`, `MSG_PEEK`/`DONTWAIT`/`NOSIGNAL`, `tcpip_inet_pton`/`ntop`, and `tcpip_getaddrinfo`/`freeaddrinfo`.
+- **LAN & Reassembly**: Multi-fragment (>3 fragments, up to `6528` B) IPv4 & IPv6 reassembly, DNS `A`/`AAAA`/`PTR`/`TXT`/`SRV` + compressed label decode + `TC=1` DNS-over-TCP fallback, and RFC 6762 mDNS + RFC 6763 DNS-SD (`.local` `getaddrinfo` integration).
 - **CMake First-Class Packaging**: Supports `add_subdirectory(...)` and `cmake --install` + `find_package(FormalTCPIP REQUIRED)` with `FormalTCPIP::nosys`, `FormalTCPIP::posix`, and optional `FormalTCPIP::freertos`.
 - **Dual Profile**: Standard Dual-Stack and `TCPIP_PROFILE_TINY=1` MCU profile (`<56 KiB` static RAM).
 - **Apache-2.0 Licensed**: Includes `LICENSE` (`Apache-2.0`) and self-contained sources only.
@@ -611,7 +618,7 @@ Standalone C99/C++17 Dual-Stack TCP/IP (IPv4 + IPv6) network stack library gener
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--version', default='1.0.0')
+    parser.add_argument('--version', default='1.1.0')
     parser.add_argument('--out', type=Path, required=True)
     parser.add_argument('--cc', default=None)
     parser.add_argument('--skip-smoke', action='store_true')

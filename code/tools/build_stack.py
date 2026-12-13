@@ -141,7 +141,7 @@ def build_stack(out: Path, cc: str = None, opt: str = '-Os', extra_cflags: str =
         vdir.mkdir(parents=True)
         gen_objs: list[Path] = []
         all_objs: list[Path] = []
-        sources = [*gen_c_sources, ROOT / 'code/src/host_runtime.c', ROOT / 'code/src/tcpip_sock.c', *port_sources]
+        sources = [*gen_c_sources, ROOT / 'code/src/host_runtime.c', ROOT / 'code/src/tcpip_sock.c', ROOT / 'code/src/tcpip_mdns.c', *port_sources]
         for src in sources:
             obj = vdir / f'{src.stem}.o'
             cmd = [compiler, *base_flags, *mode_flags, '-c', str(src), '-o', str(obj)]
@@ -227,6 +227,7 @@ def build_stack(out: Path, cc: str = None, opt: str = '-Os', extra_cflags: str =
         fr_sources = [
             ('host_runtime_freertos.o', ROOT / 'code/src/host_runtime.c'),
             ('tcpip_sock_freertos.o', ROOT / 'code/src/tcpip_sock.c'),
+            ('tcpip_mdns_freertos.o', ROOT / 'code/src/tcpip_mdns.c'),
             ('os_port_freertos.o', ROOT / 'code/ports/freertos/tcpip_os_port_freertos.c'),
         ]
         for oname, src in fr_sources:

@@ -345,7 +345,7 @@ typedef struct {
     uint8_t nargs;
 } tcpip_stack_route_entry_t;
 
-static const tcpip_stack_route_entry_t tcpip_stack_route_tbl[52] = {
+static const tcpip_stack_route_entry_t tcpip_stack_route_tbl[55] = {
     { 255U, 0U, 0U, 0U },
     { 0U, (uint16_t)TCPIP_STACK_OUT_WIRE_TX, 0U, 0U },
 #if TCPIP_STACK_ENABLE_IPV6_ICMPV6
@@ -368,10 +368,11 @@ static const tcpip_stack_route_entry_t tcpip_stack_route_tbl[52] = {
     { 2U, 5U, 0U, 0U },
     { 1U, (uint16_t)TCPIP_STACK_MOD_ETH_IPV4_ICMP, (uint16_t)FSA_ETH_IP_EV_L3_REASSEMBLED, 5U },
     { 1U, (uint16_t)TCPIP_STACK_MOD_ETH_IPV4_ICMP, (uint16_t)FSA_ETH_IP_EV_L3_SEND_ICMP_TMO, 3U },
-    { 0U, (uint16_t)TCPIP_STACK_OUT_IPV6_SLAAC_BOUND, 0U, 0U },
     { 2U, 6U, 0U, 0U },
+    { 0U, (uint16_t)TCPIP_STACK_OUT_IPV6_SLAAC_BOUND, 0U, 0U },
     { 2U, 7U, 0U, 0U },
     { 2U, 8U, 0U, 0U },
+    { 2U, 9U, 0U, 0U },
 #if TCPIP_STACK_ENABLE_IPV6_ICMPV6
     { 1U, (uint16_t)TCPIP_STACK_MOD_IPV6_ICMPV6, (uint16_t)FSA_IP6_EV_L3_RX_EXT_DONE, 5U },
 #else
@@ -382,15 +383,15 @@ static const tcpip_stack_route_entry_t tcpip_stack_route_tbl[52] = {
 #else
     { 255U, 0U, 0U, 0U },
 #endif
-    { 2U, 9U, 0U, 0U },
+    { 2U, 10U, 0U, 0U },
 #if TCPIP_STACK_ENABLE_DHCPV6_CLIENT
     { 1U, (uint16_t)TCPIP_STACK_MOD_DHCPV6_CLIENT, (uint16_t)FSA_DHCP6_EV_DHCP6_START, 4U },
 #else
     { 255U, 0U, 0U, 0U },
 #endif
     { 0U, (uint16_t)TCPIP_STACK_OUT_RAW6_RX, 0U, 0U },
-    { 2U, 10U, 0U, 0U },
     { 2U, 11U, 0U, 0U },
+    { 2U, 12U, 0U, 0U },
 #if TCPIP_STACK_ENABLE_IPV6_ICMPV6
     { 1U, (uint16_t)TCPIP_STACK_MOD_IPV6_ICMPV6, (uint16_t)FSA_IP6_EV_L3_TX_MLDV2, 3U },
 #else
@@ -406,7 +407,7 @@ static const tcpip_stack_route_entry_t tcpip_stack_route_tbl[52] = {
 #else
     { 255U, 0U, 0U, 0U },
 #endif
-    { 2U, 12U, 0U, 0U },
+    { 2U, 13U, 0U, 0U },
 #if TCPIP_STACK_ENABLE_IPV6_ICMPV6
     { 1U, (uint16_t)TCPIP_STACK_MOD_IPV6_ICMPV6, (uint16_t)FSA_IP6_EV_CFG_DHCP6_RELEASE, 0U },
 #else
@@ -422,7 +423,8 @@ static const tcpip_stack_route_entry_t tcpip_stack_route_tbl[52] = {
 #else
     { 255U, 0U, 0U, 0U },
 #endif
-    { 2U, 13U, 0U, 0U },
+    { 2U, 14U, 0U, 0U },
+    { 2U, 15U, 0U, 0U },
     { 0U, (uint16_t)TCPIP_STACK_OUT_UDP_RX, 0U, 0U },
     { 0U, (uint16_t)TCPIP_STACK_OUT_TCP_ACCEPTED, 0U, 0U },
     { 0U, (uint16_t)TCPIP_STACK_OUT_TCP_CONNECTED, 0U, 0U },
@@ -430,18 +432,19 @@ static const tcpip_stack_route_entry_t tcpip_stack_route_tbl[52] = {
     { 0U, (uint16_t)TCPIP_STACK_OUT_TCP_PEER_EOF, 0U, 0U },
     { 0U, (uint16_t)TCPIP_STACK_OUT_TCP_CLOSED, 0U, 0U },
     { 1U, (uint16_t)TCPIP_STACK_MOD_ETH_IPV4_ICMP, (uint16_t)FSA_ETH_IP_EV_L3_TX_IP, 4U },
-    { 2U, 14U, 0U, 0U },
-    { 2U, 15U, 0U, 0U },
+    { 2U, 16U, 0U, 0U },
+    { 2U, 17U, 0U, 0U },
 #if TCPIP_STACK_ENABLE_DHCPV4_CLIENT
     { 1U, (uint16_t)TCPIP_STACK_MOD_DHCPV4_CLIENT, (uint16_t)FSA_DHCP_EV_DHCP_RX_PARSED, 7U },
 #else
     { 255U, 0U, 0U, 0U },
 #endif
-    { 2U, 16U, 0U, 0U },
+    { 2U, 18U, 0U, 0U },
     { 0U, (uint16_t)TCPIP_STACK_OUT_DNS_RESOLVED, 0U, 0U },
+    { 0U, (uint16_t)TCPIP_STACK_OUT_DNS_TRUNCATED, 0U, 0U },
     { 0U, (uint16_t)TCPIP_STACK_OUT_DNS_FAILED, 0U, 0U },
     { 1U, (uint16_t)TCPIP_STACK_MOD_ETH_IPV4_ICMP, (uint16_t)FSA_ETH_IP_EV_CFG_MCAST_SET, 3U },
-    { 2U, 17U, 0U, 0U },
+    { 2U, 19U, 0U, 0U },
     { 1U, (uint16_t)TCPIP_STACK_MOD_ETH_IPV4_ICMP, (uint16_t)FSA_ETH_IP_EV_CFG_SET_IP, 4U },
     { 0U, (uint16_t)TCPIP_STACK_OUT_AUTOIP_STOPPED, 0U, 0U },
     { 0U, (uint16_t)TCPIP_STACK_OUT_SNTP_SYNCED, 0U, 0U },
@@ -455,22 +458,22 @@ static const uint8_t tcpip_stack_mod_msg_route[TCPIP_STACK_NUM_MODULES][12] = {
     { 1U, 3U, 2U, 4U, 6U, 5U, 8U, 10U, 9U, 7U, 11U, 0U },
     { 1U, 0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U },
 #if TCPIP_STACK_ENABLE_IPV4_REASS
-    { 12U, 13U, 0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U },
+    { 14U, 12U, 13U, 0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U },
 #else
     { 0U },
 #endif
 #if TCPIP_STACK_ENABLE_IPV6_ICMPV6
-    { 1U, 18U, 19U, 20U, 21U, 15U, 16U, 17U, 14U, 23U, 22U, 24U },
+    { 1U, 19U, 20U, 21U, 22U, 16U, 17U, 18U, 15U, 24U, 23U, 25U },
 #else
     { 0U },
 #endif
 #if TCPIP_STACK_ENABLE_MLDV2_HOST
-    { 25U, 26U, 0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U },
+    { 26U, 27U, 0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U },
 #else
     { 0U },
 #endif
 #if TCPIP_STACK_ENABLE_DHCPV6_CLIENT
-    { 27U, 28U, 29U, 0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U },
+    { 28U, 29U, 30U, 0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U },
 #else
     { 0U },
 #endif
@@ -480,34 +483,34 @@ static const uint8_t tcpip_stack_mod_msg_route[TCPIP_STACK_NUM_MODULES][12] = {
     { 0U },
 #endif
 #if TCPIP_STACK_ENABLE_IPV6_REASS
-    { 30U, 31U, 0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U },
+    { 33U, 31U, 32U, 0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U },
 #else
     { 0U },
 #endif
-    { 32U, 33U, 0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U },
-    { 32U, 34U, 35U, 36U, 37U, 38U, 0U, 0U, 0U, 0U, 0U, 0U },
+    { 34U, 35U, 0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U },
+    { 34U, 36U, 37U, 38U, 39U, 40U, 0U, 0U, 0U, 0U, 0U, 0U },
 #if TCPIP_STACK_ENABLE_DHCPV4_CLIENT
-    { 39U, 42U, 40U, 41U, 0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U },
+    { 41U, 44U, 42U, 43U, 0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U },
 #else
     { 0U },
 #endif
 #if TCPIP_STACK_ENABLE_DNS_RESOLVER
-    { 32U, 43U, 44U, 45U, 0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U },
+    { 34U, 45U, 46U, 47U, 48U, 0U, 0U, 0U, 0U, 0U, 0U, 0U },
 #else
     { 0U },
 #endif
 #if TCPIP_STACK_ENABLE_IGMPV2_HOST
-    { 39U, 46U, 0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U },
+    { 41U, 49U, 0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U },
 #else
     { 0U },
 #endif
 #if TCPIP_STACK_ENABLE_AUTOIP_CLIENT
-    { 1U, 47U, 48U, 49U, 0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U },
+    { 1U, 50U, 51U, 52U, 0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U },
 #else
     { 0U },
 #endif
 #if TCPIP_STACK_ENABLE_SNTP_CLIENT
-    { 32U, 50U, 51U, 0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U },
+    { 34U, 53U, 54U, 0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U },
 #else
     { 0U },
 #endif
@@ -853,6 +856,33 @@ static void tcpip_stack_drain_bus(tcpip_stack_system_t *sys, int64_t now_ms) {
                 case 6: {
                     {
                         int matched = 0;
+        #if TCPIP_STACK_ENABLE_IPV4_REASS
+                        if (!matched) {
+                            {
+                                int target_slot = -1;
+                                for (int i = 0; i < TCPIP_STACK_CAP_IPV4_REASS; i++) {
+                                    const fsa_reass_machine_t *cand = &sys->m_ipv4_reass[i];
+                                    if (!(cand->state == FSA_REASS_STATE_COLLECTING)) continue;
+                                    if (!tcpip_stack_bytes_match(fsa_reass_bvar_cptr(cand, 0), cand->blen[0], it->fields[0].bytes, 0)) continue;
+                                    if (!tcpip_stack_bytes_match(fsa_reass_bvar_cptr(cand, 1), cand->blen[1], it->fields[1].bytes, 0)) continue;
+                                    if (cand->v[0] != it->fields[2].i64) continue;
+                                    if (cand->v[1] != it->fields[3].i64) continue;
+                                    target_slot = i; break;
+                                }
+                                if (target_slot >= 0) {
+                                    (void)tcpip_stack_step_mod(sys, TCPIP_STACK_MOD_IPV4_REASS, target_slot, now_ms, FSA_REASS_EV_REASS_CHECK, NULL, 0);
+                                    matched = 1;
+                                }
+                            }
+                        }
+        #endif
+                        (void)matched;
+                    }
+                    break;
+                }
+                case 7: {
+                    {
+                        int matched = 0;
         #if TCPIP_STACK_ENABLE_NDP_NEIGHBOR
                         {
                             int target_slot = -1;
@@ -873,7 +903,7 @@ static void tcpip_stack_drain_bus(tcpip_stack_system_t *sys, int64_t now_ms) {
                     }
                     break;
                 }
-                case 7: {
+                case 8: {
                     {
                         int matched = 0;
         #if TCPIP_STACK_ENABLE_NDP_NEIGHBOR
@@ -896,7 +926,7 @@ static void tcpip_stack_drain_bus(tcpip_stack_system_t *sys, int64_t now_ms) {
                     }
                     break;
                 }
-                case 8: {
+                case 9: {
                     {
                         int matched = 0;
         #if TCPIP_STACK_ENABLE_IPV6_REASS
@@ -922,13 +952,13 @@ static void tcpip_stack_drain_bus(tcpip_stack_system_t *sys, int64_t now_ms) {
                     }
                     break;
                 }
-                case 9: {
+                case 10: {
                     {
                         int matched = 0;
         #if TCPIP_STACK_ENABLE_MLDV2_HOST
                         if (!matched) {
                             {
-                                if (!((it->fields[0].i64 == 0))) goto rb9_L0;
+                                if (!((it->fields[0].i64 == 0))) goto rb10_L0;
                                 int target_slot = -1;
                                 for (int i = 0; i < TCPIP_STACK_CAP_MLDV2_HOST; i++) {
                                     const fsa_mldv2_machine_t *cand = &sys->m_mldv2_host[i];
@@ -941,14 +971,14 @@ static void tcpip_stack_drain_bus(tcpip_stack_system_t *sys, int64_t now_ms) {
                                     (void)tcpip_stack_step_mod(sys, TCPIP_STACK_MOD_MLDV2_HOST, target_slot, now_ms, FSA_MLDV2_EV_MLD_RX_QUERY, rargs, 2);
                                     matched = 1;
                                 }
-                            rb9_L0: (void)0;
+                            rb10_L0: (void)0;
                             }
                         }
         #endif
         #if TCPIP_STACK_ENABLE_MLDV2_HOST
                         if (!matched) {
                             {
-                                if (!((it->fields[0].i64 == 1))) goto rb9_L1;
+                                if (!((it->fields[0].i64 == 1))) goto rb10_L1;
                                 int target_slot = -1;
                                 for (int i = 0; i < TCPIP_STACK_CAP_MLDV2_HOST; i++) {
                                     const fsa_mldv2_machine_t *cand = &sys->m_mldv2_host[i];
@@ -960,7 +990,7 @@ static void tcpip_stack_drain_bus(tcpip_stack_system_t *sys, int64_t now_ms) {
                                     (void)tcpip_stack_step_mod(sys, TCPIP_STACK_MOD_MLDV2_HOST, target_slot, now_ms, FSA_MLDV2_EV_MLD_RX_QUERY, rargs, 2);
                                     matched = 1;
                                 }
-                            rb9_L1: (void)0;
+                            rb10_L1: (void)0;
                             }
                         }
         #endif
@@ -968,7 +998,7 @@ static void tcpip_stack_drain_bus(tcpip_stack_system_t *sys, int64_t now_ms) {
                     }
                     break;
                 }
-                case 10: {
+                case 11: {
                     {
                         int matched = 0;
                         if (!matched) {
@@ -1025,7 +1055,7 @@ static void tcpip_stack_drain_bus(tcpip_stack_system_t *sys, int64_t now_ms) {
         #if TCPIP_STACK_ENABLE_DNS_RESOLVER
                         if (!matched) {
                             {
-                                if (!((it->fields[2].i64 == INT64_C(53)))) goto rb10_L0;
+                                if (!((it->fields[2].i64 == INT64_C(53)))) goto rb11_L0;
                                 int target_slot = -1;
                                 for (int i = 0; i < TCPIP_STACK_CAP_DNS_RESOLVER; i++) {
                                     const fsa_dns_machine_t *cand = &sys->m_dns_resolver[i];
@@ -1037,14 +1067,14 @@ static void tcpip_stack_drain_bus(tcpip_stack_system_t *sys, int64_t now_ms) {
                                     (void)tcpip_stack_step_mod(sys, TCPIP_STACK_MOD_DNS_RESOLVER, target_slot, now_ms, FSA_DNS_EV_DNS_RX, rargs, 1);
                                     matched = 1;
                                 }
-                            rb10_L0: (void)0;
+                            rb11_L0: (void)0;
                             }
                         }
         #endif
         #if TCPIP_STACK_ENABLE_DHCPV6_CLIENT
                         if (!matched) {
                             {
-                                if (!((it->fields[3].i64 == INT64_C(546)))) goto rb10_L1;
+                                if (!((it->fields[3].i64 == INT64_C(546)))) goto rb11_L1;
                                 int target_slot = -1;
                                 for (int i = 0; i < TCPIP_STACK_CAP_DHCPV6_CLIENT; i++) {
                                     const fsa_dhcp6_machine_t *cand = &sys->m_dhcpv6_client[i];
@@ -1056,14 +1086,14 @@ static void tcpip_stack_drain_bus(tcpip_stack_system_t *sys, int64_t now_ms) {
                                     (void)tcpip_stack_step_mod(sys, TCPIP_STACK_MOD_DHCPV6_CLIENT, target_slot, now_ms, FSA_DHCP6_EV_DHCP6_RX, rargs, 2);
                                     matched = 1;
                                 }
-                            rb10_L1: (void)0;
+                            rb11_L1: (void)0;
                             }
                         }
         #endif
         #if TCPIP_STACK_ENABLE_SNTP_CLIENT
                         if (!matched) {
                             {
-                                if (!((it->fields[2].i64 == INT64_C(123)) && (it->fields[3].i64 == INT64_C(49123)))) goto rb10_L2;
+                                if (!((it->fields[2].i64 == INT64_C(123)) && (it->fields[3].i64 == INT64_C(49123)))) goto rb11_L2;
                                 int target_slot = -1;
                                 for (int i = 0; i < TCPIP_STACK_CAP_SNTP_CLIENT; i++) {
                                     const fsa_sntp_machine_t *cand = &sys->m_sntp_client[i];
@@ -1075,7 +1105,7 @@ static void tcpip_stack_drain_bus(tcpip_stack_system_t *sys, int64_t now_ms) {
                                     (void)tcpip_stack_step_mod(sys, TCPIP_STACK_MOD_SNTP_CLIENT, target_slot, now_ms, FSA_SNTP_EV_SNTP_RX, rargs, 1);
                                     matched = 1;
                                 }
-                            rb10_L2: (void)0;
+                            rb11_L2: (void)0;
                             }
                         }
         #endif
@@ -1090,7 +1120,7 @@ static void tcpip_stack_drain_bus(tcpip_stack_system_t *sys, int64_t now_ms) {
                     }
                     break;
                 }
-                case 11: {
+                case 12: {
                     {
                         int matched = 0;
                         if (!matched) {
@@ -1113,7 +1143,7 @@ static void tcpip_stack_drain_bus(tcpip_stack_system_t *sys, int64_t now_ms) {
                         }
                         if (!matched) {
                             {
-                                if (!((it->fields[7].i64 == 1) && (it->fields[10].i64 == 0) && (it->fields[8].i64 == 0))) goto rb11_L0;
+                                if (!((it->fields[7].i64 == 1) && (it->fields[10].i64 == 0) && (it->fields[8].i64 == 0))) goto rb12_L0;
                                 int target_slot = -1;
                                 for (int i = 0; i < TCPIP_STACK_CAP_TCP_CONNECTION; i++) {
                                     const fsa_tcp_machine_t *cand = &sys->m_tcp_connection[i];
@@ -1130,23 +1160,23 @@ static void tcpip_stack_drain_bus(tcpip_stack_system_t *sys, int64_t now_ms) {
                                     (void)tcpip_stack_step_mod(sys, TCPIP_STACK_MOD_TCP_CONNECTION, target_slot, now_ms, FSA_TCP_EV_NET_LISTEN_SYN, it->fields, 27);
                                     matched = 1;
                                 }
-                            rb11_L0: (void)0;
+                            rb12_L0: (void)0;
                             }
                         }
                         if (!matched) {
         #if TCPIP_STACK_ENABLE_IPV6_ICMPV6
                             {
-                                if (!((it->fields[8].i64 == 0))) goto rb11_L1;
+                                if (!((it->fields[8].i64 == 0))) goto rb12_L1;
                                 fsa_val_t rargs[8] = { it->fields[0], it->fields[1], it->fields[2], it->fields[3], it->fields[4], it->fields[5], it->fields[10], fsa_val_int(INT64_C(1)) };
                                 (void)tcpip_stack_step_mod(sys, TCPIP_STACK_MOD_IPV6_ICMPV6, (int)(0), now_ms, FSA_IP6_EV_L3_SEND_TCP6_RST, rargs, 8);
-                            rb11_L1: (void)0;
+                            rb12_L1: (void)0;
                             }
         #endif
                         }
                     }
                     break;
                 }
-                case 12: {
+                case 13: {
         #if TCPIP_STACK_ENABLE_IPV6_ICMPV6
                     {
                         (void)tcpip_stack_step_mod(sys, TCPIP_STACK_MOD_IPV6_ICMPV6, (int)(0), now_ms, FSA_IP6_EV_CFG_DHCP6_LEASE, it->fields, 5);
@@ -1157,22 +1187,49 @@ static void tcpip_stack_drain_bus(tcpip_stack_system_t *sys, int64_t now_ms) {
                     }
                     break;
                 }
-                case 13: {
+                case 14: {
                     {
-                        if (!((it->fields[1].bytes.len == 4U))) goto rb13_L0;
+                        int matched = 0;
+        #if TCPIP_STACK_ENABLE_IPV6_REASS
+                        if (!matched) {
+                            {
+                                int target_slot = -1;
+                                for (int i = 0; i < TCPIP_STACK_CAP_IPV6_REASS; i++) {
+                                    const fsa_reass6_machine_t *cand = &sys->m_ipv6_reass[i];
+                                    if (!(cand->state == FSA_REASS6_STATE_COLLECTING)) continue;
+                                    if (!tcpip_stack_bytes_match(fsa_reass6_bvar_cptr(cand, 0), cand->blen[0], it->fields[0].bytes, 0)) continue;
+                                    if (!tcpip_stack_bytes_match(fsa_reass6_bvar_cptr(cand, 1), cand->blen[1], it->fields[1].bytes, 0)) continue;
+                                    if (cand->v[0] != it->fields[2].i64) continue;
+                                    if (cand->v[1] != it->fields[3].i64) continue;
+                                    target_slot = i; break;
+                                }
+                                if (target_slot >= 0) {
+                                    (void)tcpip_stack_step_mod(sys, TCPIP_STACK_MOD_IPV6_REASS, target_slot, now_ms, FSA_REASS6_EV_REASS6_CHECK, NULL, 0);
+                                    matched = 1;
+                                }
+                            }
+                        }
+        #endif
+                        (void)matched;
+                    }
+                    break;
+                }
+                case 15: {
+                    {
+                        if (!((it->fields[1].bytes.len == 4U))) goto rb15_L0;
                         (void)tcpip_stack_step_mod(sys, TCPIP_STACK_MOD_ETH_IPV4_ICMP, (int)(0), now_ms, FSA_ETH_IP_EV_L3_TX_IP, it->fields, 4);
-                    rb13_L0: (void)0;
+                    rb15_L0: (void)0;
                     }
         #if TCPIP_STACK_ENABLE_IPV6_ICMPV6
                     {
-                        if (!((it->fields[1].bytes.len == 16U))) goto rb13_L1;
+                        if (!((it->fields[1].bytes.len == 16U))) goto rb15_L1;
                         (void)tcpip_stack_step_mod(sys, TCPIP_STACK_MOD_IPV6_ICMPV6, (int)(0), now_ms, FSA_IP6_EV_L3_TX_IP6, it->fields, 4);
-                    rb13_L1: (void)0;
+                    rb15_L1: (void)0;
                     }
         #endif
                     break;
                 }
-                case 14: {
+                case 16: {
                     {
                         (void)tcpip_stack_step_mod(sys, TCPIP_STACK_MOD_ETH_IPV4_ICMP, (int)(0), now_ms, FSA_ETH_IP_EV_CFG_SET_IP, it->fields, 4);
                     }
@@ -1186,7 +1243,7 @@ static void tcpip_stack_drain_bus(tcpip_stack_system_t *sys, int64_t now_ms) {
                     }
                     break;
                 }
-                case 15: {
+                case 17: {
                     {
                         (void)tcpip_stack_step_mod(sys, TCPIP_STACK_MOD_ETH_IPV4_ICMP, (int)(0), now_ms, FSA_ETH_IP_EV_CFG_SET_IP, it->fields, 4);
                     }
@@ -1195,7 +1252,7 @@ static void tcpip_stack_drain_bus(tcpip_stack_system_t *sys, int64_t now_ms) {
                     }
                     break;
                 }
-                case 16: {
+                case 18: {
                     {
                         int matched = 0;
         #if TCPIP_STACK_ENABLE_DNS_RESOLVER
@@ -1209,7 +1266,8 @@ static void tcpip_stack_drain_bus(tcpip_stack_system_t *sys, int64_t now_ms) {
                                     target_slot = i; break;
                                 }
                                 if (target_slot >= 0) {
-                                    (void)tcpip_stack_step_mod(sys, TCPIP_STACK_MOD_DNS_RESOLVER, target_slot, now_ms, FSA_DNS_EV_DNS_RX_PARSED, NULL, 0);
+                                    fsa_val_t rargs[1] = { it->fields[1] };
+                                    (void)tcpip_stack_step_mod(sys, TCPIP_STACK_MOD_DNS_RESOLVER, target_slot, now_ms, FSA_DNS_EV_DNS_RX_PARSED, rargs, 1);
                                     matched = 1;
                                 }
                             }
@@ -1219,7 +1277,7 @@ static void tcpip_stack_drain_bus(tcpip_stack_system_t *sys, int64_t now_ms) {
                     }
                     break;
                 }
-                case 17: {
+                case 19: {
                     {
                         (void)tcpip_stack_step_mod(sys, TCPIP_STACK_MOD_ETH_IPV4_ICMP, (int)(0), now_ms, FSA_ETH_IP_EV_CFG_SET_IP, it->fields, 4);
                     }

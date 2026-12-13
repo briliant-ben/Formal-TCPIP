@@ -10,10 +10,11 @@
 - `include/`: public C/C++ headers (`extern "C"` guarded):
   - [include/tcpip_config.h](include/tcpip_config.h): compile-time profile header (`TCPIP_PROFILE_TINY` vs Standard Dual-Stack) overriding slot capacities, `bus_pool` size, and optional module toggles.
   - [include/tcpip_os_port.h](include/tcpip_os_port.h): OS, lock, condition/semaphore wait, monotonic clock, and thread port ABI isolating the core stack from OS/RTOS headers.
-  - [include/host_runtime.h](include/host_runtime.h): protocol-agnostic runtime adapter, virtual Ethernet wire, PCAP capture, UDP loopback wire, and TAP interface declarations.
-  - [include/tcpip_sock.h](include/tcpip_sock.h): thin BSD/POSIX-style dual-stack socket facade (`TCPIP_AF_INET` & `TCPIP_AF_INET6`, `TCPIP_TCP_NODELAY`, `TCPIP_SO_KEEPALIVE` / `KEEPIDLE` / `KEEPINTVL` / `KEEPCNT`, `TCPIP_IPV6_V6ONLY`) over `fsa_host_stack_t`.
-- `src/`: OS-independent runtime and socket facade:
-  - [src/host_runtime.c](src/host_runtime.c) and [src/tcpip_sock.c](src/tcpip_sock.c).
+  - [include/host_runtime.h](include/host_runtime.h): protocol-agnostic runtime adapter, virtual Ethernet wire, PCAP capture, UDP loopback wire, DNS `PTR`/`TXT`/`SRV` + compressed name decode + `TC=1` DNS-over-TCP fallback, and TAP interface declarations.
+  - [include/tcpip_sock.h](include/tcpip_sock.h): BSD/POSIX-style dual-stack socket facade (`TCPIP_AF_INET` & `TCPIP_AF_INET6`, `SO_REUSEADDR`, `SO_BROADCAST`, `IP_TTL`/`IP_MULTICAST_TTL`, `IPV6_UNICAST_HOPS`/`IPV6_MULTICAST_HOPS`, `IP_ADD_MEMBERSHIP`/`DROP`, `IPV6_JOIN_GROUP`/`LEAVE`, `MSG_PEEK`/`MSG_DONTWAIT`/`MSG_NOSIGNAL`, `tcpip_inet_pton`/`ntop`, `tcpip_getaddrinfo`/`freeaddrinfo`, `TCPIP_TCP_NODELAY`, `TCPIP_SO_KEEPALIVE`, `TCPIP_IPV6_V6ONLY`) over `fsa_host_stack_t`.
+  - [include/tcpip_mdns.h](include/tcpip_mdns.h): RFC 6762 mDNS + RFC 6763 DNS-SD responder and browser (`224.0.0.251:5353` / `[ff02::fb]:5353`, `QU` bit, `TTL=0` goodbye).
+- `src/`: OS-independent runtime, socket facade, and mDNS responder:
+  - [src/host_runtime.c](src/host_runtime.c), [src/tcpip_sock.c](src/tcpip_sock.c), and [src/tcpip_mdns.c](src/tcpip_mdns.c).
 - `ports/`: selectable OS & wire port implementations:
   - [ports/nosys/tcpip_os_port_nosys.c](ports/nosys/tcpip_os_port_nosys.c): single-threaded / bare-metal (`FSA_HOST_NO_SYS=1`) port with clock callback hook.
   - [ports/posix/tcpip_os_port_posix.c](ports/posix/tcpip_os_port_posix.c) & [ports/posix/tcpip_wire_posix.c](ports/posix/tcpip_wire_posix.c): POSIX `pthread` actor mode (`FSA_HOST_NO_SYS=0`), `127.0.0.1` UDP loopback wire bridge, and Linux `/dev/net/tun` TAP bridge.

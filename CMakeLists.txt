@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.16)
-project(FormalTCPIP VERSION 1.0.0 LANGUAGES C)
+project(FormalTCPIP VERSION 1.1.0 LANGUAGES C)
 
 option(TCPIP_STACK_STRICT "Enable runtime FSA_STRICT invariant and contract checks" OFF)
 option(TCPIP_PROFILE_TINY "Build Tiny footprint profile (<56 KiB RAM)" OFF)
@@ -44,6 +44,7 @@ endif()
 set(TCPIP_STACK_RUNTIME_SOURCES
     code/src/host_runtime.c
     code/src/tcpip_sock.c
+    code/src/tcpip_mdns.c
 )
 set(TCPIP_STACK_NOSYS_SOURCES
     code/ports/nosys/tcpip_os_port_nosys.c
@@ -150,6 +151,7 @@ if(TCPIP_INSTALL)
         code/include/tcpip_os_port.h
         code/include/host_runtime.h
         code/include/tcpip_sock.h
+        code/include/tcpip_mdns.h
         DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/formal_tcpip
     )
     install(DIRECTORY code/generated/stack/

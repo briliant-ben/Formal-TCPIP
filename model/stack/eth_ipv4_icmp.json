@@ -82,6 +82,10 @@
       "type": "int",
       "initial": 1500
     },
+    "tx_ttl": {
+      "type": "int",
+      "initial": 64
+    },
     "ip_id": {
       "type": "int",
       "initial": 1
@@ -525,6 +529,12 @@
       "origin": "application",
       "fields": {
         "enabled": "int"
+      }
+    },
+    "cfg.set_ttl": {
+      "origin": "application",
+      "fields": {
+        "ttl": "int"
       }
     },
     "net.rx_frame": {
@@ -6579,6 +6589,86 @@
       ],
       "requirements": [
         "L3.RAW"
+      ]
+    },
+    {
+      "id": "ETH.SET_TTL_OK",
+      "from": "READY",
+      "to": "READY",
+      "event": "cfg.set_ttl",
+      "guard": {
+        "op": "and",
+        "args": [
+          {
+            "op": "ge",
+            "args": [
+              {
+                "event": "ttl"
+              },
+              1
+            ]
+          },
+          {
+            "op": "le",
+            "args": [
+              {
+                "event": "ttl"
+              },
+              255
+            ]
+          }
+        ]
+      },
+      "actions": [
+        {
+          "set": {
+            "var": "tx_ttl",
+            "value": {
+              "event": "ttl"
+            }
+          }
+        }
+      ],
+      "requirements": [
+        "L3.IP4"
+      ]
+    },
+    {
+      "id": "ETH.SET_TTL_NOP",
+      "from": "READY",
+      "to": "READY",
+      "event": "cfg.set_ttl",
+      "guard": {
+        "op": "not",
+        "args": [
+          {
+            "op": "and",
+            "args": [
+              {
+                "op": "ge",
+                "args": [
+                  {
+                    "event": "ttl"
+                  },
+                  1
+                ]
+              },
+              {
+                "op": "le",
+                "args": [
+                  {
+                    "event": "ttl"
+                  },
+                  255
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "actions": [],
+      "requirements": [
+        "L3.IP4"
       ]
     },
     {
@@ -103999,8 +104089,11 @@
                                         ]
                                       },
                                       {
-                                        "bytes": [
-                                          64
+                                        "op": "bytes_pack8_mod",
+                                        "args": [
+                                          {
+                                            "var": "tx_ttl"
+                                          }
                                         ]
                                       }
                                     ]
@@ -104088,8 +104181,11 @@
                                                         ]
                                                       },
                                                       {
-                                                        "bytes": [
-                                                          64
+                                                        "op": "bytes_pack8_mod",
+                                                        "args": [
+                                                          {
+                                                            "var": "tx_ttl"
+                                                          }
                                                         ]
                                                       }
                                                     ]
@@ -106733,8 +106829,11 @@
                                     ]
                                   },
                                   {
-                                    "bytes": [
-                                      64
+                                    "op": "bytes_pack8_mod",
+                                    "args": [
+                                      {
+                                        "var": "tx_ttl"
+                                      }
                                     ]
                                   }
                                 ]
@@ -106822,8 +106921,11 @@
                                                     ]
                                                   },
                                                   {
-                                                    "bytes": [
-                                                      64
+                                                    "op": "bytes_pack8_mod",
+                                                    "args": [
+                                                      {
+                                                        "var": "tx_ttl"
+                                                      }
                                                     ]
                                                   }
                                                 ]
@@ -109658,8 +109760,11 @@
                                     ]
                                   },
                                   {
-                                    "bytes": [
-                                      64
+                                    "op": "bytes_pack8_mod",
+                                    "args": [
+                                      {
+                                        "var": "tx_ttl"
+                                      }
                                     ]
                                   }
                                 ]
@@ -109827,8 +109932,11 @@
                                                     ]
                                                   },
                                                   {
-                                                    "bytes": [
-                                                      64
+                                                    "op": "bytes_pack8_mod",
+                                                    "args": [
+                                                      {
+                                                        "var": "tx_ttl"
+                                                      }
                                                     ]
                                                   }
                                                 ]
@@ -110852,8 +110960,11 @@
                                     ]
                                   },
                                   {
-                                    "bytes": [
-                                      64
+                                    "op": "bytes_pack8_mod",
+                                    "args": [
+                                      {
+                                        "var": "tx_ttl"
+                                      }
                                     ]
                                   }
                                 ]
@@ -111503,8 +111614,11 @@
                                                     ]
                                                   },
                                                   {
-                                                    "bytes": [
-                                                      64
+                                                    "op": "bytes_pack8_mod",
+                                                    "args": [
+                                                      {
+                                                        "var": "tx_ttl"
+                                                      }
                                                     ]
                                                   }
                                                 ]
@@ -114579,8 +114693,11 @@
                                     ]
                                   },
                                   {
-                                    "bytes": [
-                                      64
+                                    "op": "bytes_pack8_mod",
+                                    "args": [
+                                      {
+                                        "var": "tx_ttl"
+                                      }
                                     ]
                                   }
                                 ]
@@ -114748,8 +114865,11 @@
                                                     ]
                                                   },
                                                   {
-                                                    "bytes": [
-                                                      64
+                                                    "op": "bytes_pack8_mod",
+                                                    "args": [
+                                                      {
+                                                        "var": "tx_ttl"
+                                                      }
                                                     ]
                                                   }
                                                 ]
@@ -115773,8 +115893,11 @@
                                     ]
                                   },
                                   {
-                                    "bytes": [
-                                      64
+                                    "op": "bytes_pack8_mod",
+                                    "args": [
+                                      {
+                                        "var": "tx_ttl"
+                                      }
                                     ]
                                   }
                                 ]
@@ -116424,8 +116547,11 @@
                                                     ]
                                                   },
                                                   {
-                                                    "bytes": [
-                                                      64
+                                                    "op": "bytes_pack8_mod",
+                                                    "args": [
+                                                      {
+                                                        "var": "tx_ttl"
+                                                      }
                                                     ]
                                                   }
                                                 ]
@@ -117303,8 +117429,11 @@
                                     ]
                                   },
                                   {
-                                    "bytes": [
-                                      64
+                                    "op": "bytes_pack8_mod",
+                                    "args": [
+                                      {
+                                        "var": "tx_ttl"
+                                      }
                                     ]
                                   }
                                 ]
@@ -117643,8 +117772,11 @@
                                                     ]
                                                   },
                                                   {
-                                                    "bytes": [
-                                                      64
+                                                    "op": "bytes_pack8_mod",
+                                                    "args": [
+                                                      {
+                                                        "var": "tx_ttl"
+                                                      }
                                                     ]
                                                   }
                                                 ]
@@ -127777,21 +127909,49 @@
         "op": "and",
         "args": [
           {
-            "op": "ge",
+            "op": "and",
             "args": [
               {
-                "var": "mtu"
+                "op": "and",
+                "args": [
+                  {
+                    "op": "ge",
+                    "args": [
+                      {
+                        "var": "mtu"
+                      },
+                      256
+                    ]
+                  },
+                  {
+                    "op": "le",
+                    "args": [
+                      {
+                        "var": "mtu"
+                      },
+                      1500
+                    ]
+                  }
+                ]
               },
-              256
+              {
+                "op": "ge",
+                "args": [
+                  {
+                    "var": "tx_ttl"
+                  },
+                  1
+                ]
+              }
             ]
           },
           {
             "op": "le",
             "args": [
               {
-                "var": "mtu"
+                "var": "tx_ttl"
               },
-              1500
+              255
             ]
           }
         ]

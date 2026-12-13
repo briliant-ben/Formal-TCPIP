@@ -71,6 +71,8 @@ struct fsa_host_stack {
     int actor_running;
     int actor_stop_req;
     int64_t last_now_ms;
+    uint8_t dns_tcp_pumping;
+    uint8_t dns4_override[4];
 
     fsa_os_sync_t os;
     uint8_t os_sems;
@@ -177,6 +179,53 @@ void fsa_host_pcap_close(fsa_host_pcap_t *pcap) {
         pcap->fp = NULL;
     }
 }
+
+int fsa_host_dns_decode_name(const uint8_t *msg, size_t msg_len, size_t offset,
+                             char *out, size_t out_cap, size_t *next_off_out) {
+    size_t pos = offset;
+    size_t out_len = 0U;
+    int jumped = 0;
+    int jumps = 0;
+    if (!msg || !out || out_cap == 0U || offset >= msg_len) return -1;
+    out[0] = '\0';
+    while (pos < msg_len) {
+        uint8_t lab_len = msg[pos];
+        if (lab_len == 0U) {
+            if (!jumped && next_off_out) {
+                *next_off_out = pos + 1U;
+            }
+            out[out_len] = '\0';
+            return 0;
+        }
+        if ((lab_len & 0xC0U) == 0xC0U) {
+            uint16_t ptr;
+            if (pos + 1U >= msg_len) return -1;
+            ptr = (uint16_t)((((uint16_t)(lab_len & 0x3FU)) << 8) | (uint16_t)msg[pos + 1U]);
+            if ((size_t)ptr >= msg_len || ++jumps > 16) return -1;
+            if (!jumped) {
+                if (next_off_out) *next_off_out = pos + 2U;
+                jumped = 1;
+            }
+            pos = (size_t)ptr;
+            continue;
+        }
+        if ((lab_len & 0xC0U) != 0U) return -1;
+        if (pos + 1U + (size_t)lab_len > msg_len) return -1;
+        if (out_len > 0U) {
+            if (out_len + 1U >= out_cap) return -1;
+            out[out_len++] = '.';
+        }
+        if (out_len + (size_t)lab_len >= out_cap) return -1;
+        memcpy(out + out_len, msg + pos + 1U, (size_t)lab_len);
+        out_len += (size_t)lab_len;
+        pos += 1U + (size_t)lab_len;
+    }
+    return -1;
+}
+
+#if TCPIP_STACK_ENABLE_DNS_RESOLVER
+static void dns_tcp_fallback_pump_locked(fsa_host_stack_t *st, int64_t now_ms);
+#endif
 
 /* ---- Host output callback from generated system ---- */
 
@@ -345,12 +394,85 @@ static void on_stack_output(void *raw_ctx, int out_id, uint16_t src_slot,
         }
         case TCPIP_STACK_OUT_DNS_RESOLVED: {
 #if TCPIP_STACK_ENABLE_DNS_RESOLVER
+            fsa_host_dns_slot_t *ds;
+            uint16_t rlen = 0U, mlen = 0U;
             if (src_slot >= (uint16_t)TCPIP_STACK_CAP_DNS_RESOLVER || nfields < 3) break;
-            st->dns_slots[src_slot].status = 1;
-            copy_ip_flex(st->dns_slots[src_slot].ip, st->dns_slots[src_slot].ip6,
-                         &st->dns_slots[src_slot].ip_len, &fields[1]);
-            st->dns_slots[src_slot].ttl_s = fields[2].i64;
+            ds = &st->dns_slots[src_slot];
+            ds->status = 1;
+            ds->ttl_s = fields[2].i64;
+            if (nfields >= 4) ds->qtype = (uint16_t)fields[3].i64;
+            ds->rdata_len = 0U;
+            memset(ds->rdata, 0, sizeof(ds->rdata));
+            if (fields[1].kind == FSA_KIND_BYTES && fields[1].bytes.ptr && fields[1].bytes.len > 0U) {
+                rlen = fields[1].bytes.len;
+                if (rlen > (uint16_t)sizeof(ds->rdata)) rlen = (uint16_t)sizeof(ds->rdata);
+                memcpy(ds->rdata, fields[1].bytes.ptr, rlen);
+                ds->rdata_len = rlen;
+            }
+            if (ds->qtype == 1U || ds->qtype == 28U) {
+                copy_ip_flex(ds->ip, ds->ip6, &ds->ip_len, &fields[1]);
+            } else {
+                memset(ds->ip, 0, sizeof(ds->ip));
+                memset(ds->ip6, 0, sizeof(ds->ip6));
+                ds->ip_len = 0U;
+            }
+            if (nfields >= 6 && fields[5].kind == FSA_KIND_BYTES && fields[5].bytes.ptr && fields[5].bytes.len > 0U) {
+                if (nfields >= 5 && fields[4].i64 >= 0) ds->rdata_off = (uint16_t)fields[4].i64;
+                mlen = fields[5].bytes.len;
+                if (mlen > (uint16_t)sizeof(ds->raw_msg)) mlen = (uint16_t)sizeof(ds->raw_msg);
+                memcpy(ds->raw_msg, fields[5].bytes.ptr, mlen);
+                ds->raw_msg_len = mlen;
+                ds->srv_priority = 0U;
+                ds->srv_weight = 0U;
+                ds->srv_port = 0U;
+                ds->target_name[0] = '\0';
+                if (ds->qtype == 12U && ds->rdata_off < ds->raw_msg_len) {
+                    (void)fsa_host_dns_decode_name(ds->raw_msg, ds->raw_msg_len, ds->rdata_off,
+                                                   ds->target_name, sizeof(ds->target_name), NULL);
+                } else if (ds->qtype == 33U && (size_t)ds->rdata_off + 6U < (size_t)ds->raw_msg_len) {
+                    (void)fsa_host_dns_decode_name(ds->raw_msg, ds->raw_msg_len,
+                                                   (size_t)ds->rdata_off + 6U,
+                                                   ds->target_name, sizeof(ds->target_name), NULL);
+                }
+            }
+            if (ds->qtype == 33U && ds->rdata_len >= 6U) {
+                ds->srv_priority = (uint16_t)(((uint16_t)ds->rdata[0] << 8) | ds->rdata[1]);
+                ds->srv_weight = (uint16_t)(((uint16_t)ds->rdata[2] << 8) | ds->rdata[3]);
+                ds->srv_port = (uint16_t)(((uint16_t)ds->rdata[4] << 8) | ds->rdata[5]);
+            }
             host_notify_app(st);
+#endif
+            break;
+        }
+        case TCPIP_STACK_OUT_DNS_TRUNCATED: {
+#if TCPIP_STACK_ENABLE_DNS_RESOLVER
+            fsa_host_dns_slot_t *ds;
+            if (src_slot >= (uint16_t)TCPIP_STACK_CAP_DNS_RESOLVER || nfields < 5) break;
+            ds = &st->dns_slots[src_slot];
+            ds->truncated = 1U;
+            if (fields[0].kind == FSA_KIND_BYTES && fields[0].bytes.ptr && fields[0].bytes.len > 0U) {
+                uint16_t ql = fields[0].bytes.len;
+                if (ql > (uint16_t)sizeof(ds->qname_wire)) ql = (uint16_t)sizeof(ds->qname_wire);
+                memcpy(ds->qname_wire, fields[0].bytes.ptr, ql);
+                ds->qname_len = ql;
+            }
+            copy_ip_flex(ds->tcp_server_ip, ds->tcp_server_ip, &ds->tcp_server_ip_len, &fields[1]);
+            if (fields[1].kind == FSA_KIND_BYTES && fields[1].bytes.ptr && fields[1].bytes.len >= 16U) {
+                memcpy(ds->tcp_server_ip, fields[1].bytes.ptr, 16U);
+                ds->tcp_server_ip_len = 16U;
+            }
+            copy_ip_flex(ds->tcp_src_ip, ds->tcp_src_ip, &ds->tcp_src_ip_len, &fields[2]);
+            if (fields[2].kind == FSA_KIND_BYTES && fields[2].bytes.ptr && fields[2].bytes.len >= 16U) {
+                memcpy(ds->tcp_src_ip, fields[2].bytes.ptr, 16U);
+                ds->tcp_src_ip_len = 16U;
+            }
+            ds->tcp_txid = (uint16_t)(fields[3].i64 & 0xFFFF);
+            ds->qtype = (uint16_t)(fields[4].i64 & 0xFFFF);
+            if (ds->tcp_state == 0U) {
+                ds->tcp_slot = -1;
+                ds->tcp_rxlen = 0U;
+                ds->tcp_state = 1U;
+            }
 #endif
             break;
         }
@@ -891,6 +1013,9 @@ static int process_one_rx_locked(fsa_host_stack_t *st, int64_t now_ms, const uin
     }
 #endif
     flush_tx_locked(st, now_ms);
+#if TCPIP_STACK_ENABLE_DNS_RESOLVER
+    dns_tcp_fallback_pump_locked(st, now_ms);
+#endif
     return rc;
 }
 
@@ -909,6 +1034,9 @@ static void host_actor_entry(void *arg) {
         }
         (void)tcpip_stack_tick(&st->sys, now_ms);
         flush_tx_locked(st, now_ms);
+#if TCPIP_STACK_ENABLE_DNS_RESOLVER
+        dns_tcp_fallback_pump_locked(st, now_ms);
+#endif
         if (st->actor_stop_req || st->rx_in_count > 0U) continue;
         {
             int64_t due_ms = tcpip_stack_next_due_ms(&st->sys);
@@ -1066,6 +1194,9 @@ void fsa_host_get_if_config(fsa_host_stack_t *st,
     if (dns_out) {
         memset(dns_out, 0, 4);
         (void)tcpip_stack_get_eth_ipv4_icmp_var_bytes(&st->sys, 0, FSA_ETH_IP_BVAR_DNS_IP, dns_out, 4);
+        if (hr_is_zero_4(dns_out) && !hr_is_zero_4(st->dns4_override)) {
+            memcpy(dns_out, st->dns4_override, 4U);
+        }
     }
     host_unlock(st);
 }
@@ -1442,6 +1573,9 @@ int fsa_host_tick(fsa_host_stack_t *st, int64_t now_ms) {
     now_ms = resolve_now_ms(st, now_ms);
     rc = tcpip_stack_tick(&st->sys, now_ms);
     flush_tx_locked(st, now_ms);
+#if TCPIP_STACK_ENABLE_DNS_RESOLVER
+    dns_tcp_fallback_pump_locked(st, now_ms);
+#endif
     host_unlock(st);
     return rc;
 }
@@ -1555,6 +1689,41 @@ int fsa_host_mcast6_leave(fsa_host_stack_t *st, int64_t now_ms, int slot) {
     (void)now_ms;
     return -FSA_ERR_UNCOVERED;
 #endif
+}
+
+int fsa_host_set_ip_ttl(fsa_host_stack_t *st, uint8_t ttl) {
+    int rc;
+    int64_t now_ms;
+    if (!st || ttl == 0U) return -1;
+    host_lock(st);
+    now_ms = resolve_now_ms(st, st->last_now_ms);
+    rc = tcpip_stack_eth_set_ttl(&st->sys, now_ms, (int64_t)ttl);
+    host_unlock(st);
+    return rc == FSA_OK ? 0 : -1;
+}
+
+int fsa_host_set_ipv6_hlim(fsa_host_stack_t *st, uint8_t hlim) {
+    if (!st || hlim == 0U) return -1;
+#if TCPIP_STACK_ENABLE_IPV6_ICMPV6
+    int rc;
+    int64_t now_ms;
+    host_lock(st);
+    now_ms = resolve_now_ms(st, st->last_now_ms);
+    rc = tcpip_stack_ip6_set_hlim(&st->sys, now_ms, (int64_t)hlim);
+    host_unlock(st);
+    return rc == FSA_OK ? 0 : -1;
+#else
+    (void)hlim;
+    return -1;
+#endif
+}
+
+int fsa_host_set_dns4(fsa_host_stack_t *st, const uint8_t dns_ip[4]) {
+    if (!st || !dns_ip) return -1;
+    host_lock(st);
+    memcpy(st->dns4_override, dns_ip, 4U);
+    host_unlock(st);
+    return 0;
 }
 
 int fsa_host_dhcp6_start(fsa_host_stack_t *st, int64_t now_ms, const uint8_t mac[6],
@@ -1969,7 +2138,7 @@ int fsa_host_udp6_send(fsa_host_stack_t *st, int64_t now_ms, int slot,
     return udp_send_len(st, now_ms, slot, src_ip, 16U, data, len);
 }
 
-int fsa_host_udp_recv(fsa_host_stack_t *st, int slot, fsa_host_udp_dgram_t *out, uint32_t timeout_ms) {
+int fsa_host_udp_recv_flags(fsa_host_stack_t *st, int slot, fsa_host_udp_dgram_t *out, uint32_t timeout_ms, int peek) {
     int rc = -1;
     if (!st || slot < 0 || slot >= TCPIP_STACK_CAP_UDP_ENDPOINT || !out) return -1;
     host_lock(st);
@@ -1993,12 +2162,18 @@ int fsa_host_udp_recv(fsa_host_stack_t *st, int slot, fsa_host_udp_dgram_t *out,
         out->dst_port = src->dst_port;
         out->len = dlen;
         if (dlen > 0U) memcpy(out->data, src->data, dlen);
-        us->head = (uint16_t)((us->head + 1U) % FSA_HOST_UDP_QUEUE_CAP);
-        us->count--;
+        if (!peek) {
+            us->head = (uint16_t)((us->head + 1U) % FSA_HOST_UDP_QUEUE_CAP);
+            us->count--;
+        }
         rc = (int)dlen;
     }
     host_unlock(st);
     return rc;
+}
+
+int fsa_host_udp_recv(fsa_host_stack_t *st, int slot, fsa_host_udp_dgram_t *out, uint32_t timeout_ms) {
+    return fsa_host_udp_recv_flags(st, slot, out, timeout_ms, 0);
 }
 
 int fsa_host_udp_setopt(fsa_host_stack_t *st, int64_t now_ms, int slot, int opt_id, int64_t opt_val) {
@@ -2273,8 +2448,8 @@ int fsa_host_tcp_pump(fsa_host_stack_t *st, int64_t now_ms, int slot) {
     return 0;
 }
 
-int fsa_host_tcp_recv(fsa_host_stack_t *st, int64_t now_ms, int slot,
-                      uint8_t *dst, uint32_t cap, int *eof_out, uint32_t timeout_ms) {
+int fsa_host_tcp_recv_flags(fsa_host_stack_t *st, int64_t now_ms, int slot,
+                            uint8_t *dst, uint32_t cap, int *eof_out, uint32_t timeout_ms, int peek) {
     uint32_t take = 0U, first;
     if (!st || slot < 0 || slot >= TCPIP_STACK_CAP_TCP_CONNECTION || (!dst && cap > 0U)) return -1;
     host_lock(st);
@@ -2297,13 +2472,15 @@ int fsa_host_tcp_recv(fsa_host_stack_t *st, int64_t now_ms, int slot,
             if (take > first) {
                 memcpy(dst + first, ts->rx_buf, take - first);
             }
-            ts->rx_head = (ts->rx_head + take) % (uint32_t)FSA_HOST_TCP_RX_BUF_CAP;
-            ts->rx_len -= take;
+            if (!peek) {
+                ts->rx_head = (ts->rx_head + take) % (uint32_t)FSA_HOST_TCP_RX_BUF_CAP;
+                ts->rx_len -= take;
+            }
         }
         if (eof_out) {
             *eof_out = (ts->rx_len == 0U && (ts->peer_eof || ts->closed)) ? 1 : 0;
         }
-        if (take > 0U) {
+        if (take > 0U && !peek) {
             int st_id = tcpip_stack_get_tcp_connection_state(&st->sys, slot);
             if (st_id == FSA_TCP_STATE_ESTABLISHED ||
                 st_id == FSA_TCP_STATE_FIN_WAIT_1 ||
@@ -2316,6 +2493,11 @@ int fsa_host_tcp_recv(fsa_host_stack_t *st, int64_t now_ms, int slot,
     }
     host_unlock(st);
     return (int)take;
+}
+
+int fsa_host_tcp_recv(fsa_host_stack_t *st, int64_t now_ms, int slot,
+                      uint8_t *dst, uint32_t cap, int *eof_out, uint32_t timeout_ms) {
+    return fsa_host_tcp_recv_flags(st, now_ms, slot, dst, cap, eof_out, timeout_ms, 0);
 }
 
 int fsa_host_tcp_close(fsa_host_stack_t *st, int64_t now_ms, int slot) {
@@ -2443,6 +2625,142 @@ uint16_t fsa_host_dns_encode_qname(const char *hostname, uint8_t *out, uint16_t 
     return pos;
 }
 
+#if TCPIP_STACK_ENABLE_DNS_RESOLVER
+static void dns_tcp_fallback_pump_locked(fsa_host_stack_t *st, int64_t now_ms) {
+    int slot;
+    if (!st || st->dns_tcp_pumping) return;
+    st->dns_tcp_pumping = 1U;
+    for (slot = 0; slot < TCPIP_STACK_CAP_DNS_RESOLVER; slot++) {
+        fsa_host_dns_slot_t *ds = &st->dns_slots[slot];
+        if (ds->tcp_state == 0U || ds->status != 0) {
+            if (ds->status != 0 && ds->tcp_slot >= 0 && ds->tcp_slot < TCPIP_STACK_CAP_TCP_CONNECTION) {
+                if (st->tcp_slots[ds->tcp_slot].closed) {
+                    st->tcp_slots[ds->tcp_slot].reserved = 0;
+                    ds->tcp_slot = -1;
+                }
+            }
+            continue;
+        }
+        if (ds->tcp_state == 1U) {
+            int tslot = -1, i;
+            uint16_t lport = (uint16_t)(53000U + (uint16_t)(slot * 16) + (ds->tcp_txid & 0x0FU));
+            uint32_t iss = UINT32_C(0x53530000) + ((uint32_t)ds->tcp_txid << 4) + (uint32_t)slot;
+            for (i = 0; i < TCPIP_STACK_CAP_TCP_CONNECTION; i++) {
+                if (tcpip_stack_get_tcp_connection_state(&st->sys, i) == FSA_TCP_STATE_CLOSED) {
+                    if (st->tcp_slots[i].closed) st->tcp_slots[i].reserved = 0;
+                    if (!st->tcp_slots[i].reserved) {
+                        memset(&st->tcp_slots[i], 0, sizeof(st->tcp_slots[i]));
+                        st->tcp_slots[i].reserved = 1;
+                        tslot = i;
+                        break;
+                    }
+                }
+            }
+            if (tslot >= 0) {
+                uint8_t ip_len = (ds->tcp_server_ip_len == 16U) ? 16U : 4U;
+                int rc = tcpip_stack_tcp_connect(&st->sys, now_ms, tslot,
+                                                 ds->tcp_src_ip, ip_len, (int64_t)lport,
+                                                 ds->tcp_server_ip, ip_len, 53, iss);
+                if (rc == FSA_OK) {
+                    ds->tcp_slot = tslot;
+                    ds->tcp_state = 2U;
+                    flush_tx_locked(st, now_ms);
+                } else {
+                    st->tcp_slots[tslot].reserved = 0;
+                }
+            }
+        } else if (ds->tcp_state == 2U) {
+            int tslot = ds->tcp_slot;
+            if (tslot < 0 || tslot >= TCPIP_STACK_CAP_TCP_CONNECTION) {
+                ds->tcp_state = 0U;
+                continue;
+            }
+            if (st->tcp_slots[tslot].closed) {
+                st->tcp_slots[tslot].reserved = 0;
+                ds->tcp_slot = -1;
+                ds->tcp_state = 0U;
+                ds->status = -1;
+                host_notify_app(st);
+                continue;
+            }
+            if (st->tcp_slots[tslot].connected) {
+                uint8_t req[2 + 12 + 256 + 4];
+                uint16_t dns_len = (uint16_t)(12U + ds->qname_len + 4U);
+                if (ds->qname_len > 0U && dns_len <= (uint16_t)(sizeof(req) - 2U)) {
+                    req[0] = (uint8_t)((dns_len >> 8) & 0xFFU);
+                    req[1] = (uint8_t)(dns_len & 0xFFU);
+                    req[2] = (uint8_t)((ds->tcp_txid >> 8) & 0xFFU);
+                    req[3] = (uint8_t)(ds->tcp_txid & 0xFFU);
+                    req[4] = 0x01U; req[5] = 0x00U; /* RD=1 */
+                    req[6] = 0x00U; req[7] = 0x01U; /* QDCOUNT=1 */
+                    req[8] = 0x00U; req[9] = 0x00U;
+                    req[10] = 0x00U; req[11] = 0x00U;
+                    req[12] = 0x00U; req[13] = 0x00U;
+                    memcpy(req + 14U, ds->qname_wire, ds->qname_len);
+                    req[14U + ds->qname_len] = (uint8_t)((ds->qtype >> 8) & 0xFFU);
+                    req[15U + ds->qname_len] = (uint8_t)(ds->qtype & 0xFFU);
+                    req[16U + ds->qname_len] = 0x00U;
+                    req[17U + ds->qname_len] = 0x01U; /* IN */
+                    if (tcpip_stack_tcp_send(&st->sys, now_ms, tslot, req, (uint16_t)(2U + dns_len)) == FSA_OK) {
+                        flush_tx_locked(st, now_ms);
+                        pump_tcp_slot_locked(st, now_ms, tslot);
+                        flush_tx_locked(st, now_ms);
+                        ds->tcp_rxlen = 0U;
+                        ds->tcp_state = 3U;
+                    }
+                }
+            }
+        } else if (ds->tcp_state == 3U) {
+            int tslot = ds->tcp_slot;
+            fsa_host_tcp_slot_t *ts;
+            if (tslot < 0 || tslot >= TCPIP_STACK_CAP_TCP_CONNECTION) {
+                ds->tcp_state = 0U;
+                continue;
+            }
+            ts = &st->tcp_slots[tslot];
+            if (ts->rx_len > 0U) {
+                uint32_t avail = (uint32_t)sizeof(ds->tcp_rxbuf) - (uint32_t)ds->tcp_rxlen;
+                uint32_t take = ts->rx_len < avail ? ts->rx_len : avail;
+                if (take > 0U) {
+                    uint32_t first = (uint32_t)FSA_HOST_TCP_RX_BUF_CAP - ts->rx_head;
+                    if (first > take) first = take;
+                    memcpy(ds->tcp_rxbuf + ds->tcp_rxlen, ts->rx_buf + ts->rx_head, first);
+                    if (take > first) {
+                        memcpy(ds->tcp_rxbuf + ds->tcp_rxlen + first, ts->rx_buf, take - first);
+                    }
+                    ts->rx_head = (ts->rx_head + take) % (uint32_t)FSA_HOST_TCP_RX_BUF_CAP;
+                    ts->rx_len -= take;
+                    ds->tcp_rxlen = (uint16_t)(ds->tcp_rxlen + (uint16_t)take);
+                    (void)tcpip_stack_tcp_recved(&st->sys, now_ms, tslot, (int64_t)take);
+                    flush_tx_locked(st, now_ms);
+                }
+            }
+            if (ds->tcp_rxlen >= 2U) {
+                uint16_t msg_len = (uint16_t)(((uint16_t)ds->tcp_rxbuf[0] << 8) | ds->tcp_rxbuf[1]);
+                if (msg_len < 12U || msg_len > 1500U) {
+                    (void)tcpip_stack_tcp_close(&st->sys, now_ms, tslot);
+                    flush_tx_locked(st, now_ms);
+                    ds->tcp_state = 4U;
+                    ds->status = -1;
+                    host_notify_app(st);
+                } else if (ds->tcp_rxlen >= (uint16_t)(2U + msg_len)) {
+                    (void)tcpip_stack_tcp_close(&st->sys, now_ms, tslot);
+                    flush_tx_locked(st, now_ms);
+                    ds->tcp_state = 4U;
+                    (void)tcpip_stack_dns_rx_inject(&st->sys, now_ms, slot, ds->tcp_rxbuf + 2U, msg_len);
+                    flush_tx_locked(st, now_ms);
+                }
+            } else if ((ts->peer_eof || ts->closed) && ds->tcp_rxlen < 2U) {
+                (void)tcpip_stack_tcp_close(&st->sys, now_ms, tslot);
+                flush_tx_locked(st, now_ms);
+                ds->tcp_state = 4U;
+            }
+        }
+    }
+    st->dns_tcp_pumping = 0U;
+}
+#endif
+
 int fsa_host_dns_query6(fsa_host_stack_t *st, int64_t now_ms,
                         const uint8_t *src_ip, uint16_t src_ip_len,
                         const uint8_t *server_ip, uint16_t server_ip_len,
@@ -2450,7 +2768,8 @@ int fsa_host_dns_query6(fsa_host_stack_t *st, int64_t now_ms,
 #if TCPIP_STACK_ENABLE_DNS_RESOLVER
     uint8_t qwire[256];
     uint16_t qlen;
-    int slot, rc;
+    int slot, rc, cache_hit = 0;
+    fsa_host_dns_slot_t prev_slot;
     if (!st || !src_ip || !server_ip || !hostname) return -1;
     qlen = fsa_host_dns_encode_qname(hostname, qwire, sizeof(qwire));
     if (qlen == 0U) return -1;
@@ -2464,6 +2783,7 @@ int fsa_host_dns_query6(fsa_host_stack_t *st, int64_t now_ms,
                 &st->sys, i, FSA_DNS_BVAR_QNAME_WIRE, cached_qwire, sizeof(cached_qwire));
             if (cached_qlen == qlen && memcmp(cached_qwire, qwire, qlen) == 0) {
                 slot = i;
+                cache_hit = 1;
                 break;
             }
         }
@@ -2475,10 +2795,25 @@ int fsa_host_dns_query6(fsa_host_stack_t *st, int64_t now_ms,
         host_unlock(st);
         return -1;
     }
+    if (cache_hit) {
+        prev_slot = st->dns_slots[slot];
+    }
     memset(&st->dns_slots[slot], 0, sizeof(st->dns_slots[slot]));
+    st->dns_slots[slot].tcp_slot = -1;
     st->dns_slots[slot].qtype = qtype;
     st->dns_slots[slot].qname_len = qlen;
     memcpy(st->dns_slots[slot].qname_wire, qwire, qlen);
+    if (cache_hit) {
+        st->dns_slots[slot].rdata_off = prev_slot.rdata_off;
+        st->dns_slots[slot].raw_msg_len = prev_slot.raw_msg_len;
+        if (prev_slot.raw_msg_len > 0U) {
+            memcpy(st->dns_slots[slot].raw_msg, prev_slot.raw_msg, prev_slot.raw_msg_len);
+        }
+        st->dns_slots[slot].srv_priority = prev_slot.srv_priority;
+        st->dns_slots[slot].srv_weight = prev_slot.srv_weight;
+        st->dns_slots[slot].srv_port = prev_slot.srv_port;
+        memcpy(st->dns_slots[slot].target_name, prev_slot.target_name, sizeof(st->dns_slots[slot].target_name));
+    }
     now_ms = resolve_now_ms(st, now_ms);
     rc = tcpip_stack_dns_resolve(&st->sys, now_ms, slot, src_ip, src_ip_len,
                                  server_ip, server_ip_len, qwire, qlen,
@@ -2502,11 +2837,73 @@ int fsa_host_dns_query(fsa_host_stack_t *st, int64_t now_ms,
 int fsa_host_dns_poll(fsa_host_stack_t *st, int slot, fsa_host_dns_slot_t *out) {
 #if TCPIP_STACK_ENABLE_DNS_RESOLVER
     int status;
+    int64_t now_ms;
     if (!st || slot < 0 || slot >= TCPIP_STACK_CAP_DNS_RESOLVER) return -1;
     host_lock(st);
+    now_ms = resolve_now_ms(st, st->last_now_ms);
+    dns_tcp_fallback_pump_locked(st, now_ms);
     status = st->dns_slots[slot].status;
     if (out) *out = st->dns_slots[slot];
     host_unlock(st);
+    return status;
+#else
+    (void)st; (void)slot;
+    if (out) memset(out, 0, sizeof(*out));
+    return -1;
+#endif
+}
+
+int fsa_host_dns_query_rr(fsa_host_stack_t *st, int64_t now_ms,
+                          const char *hostname, uint16_t qtype,
+                          const uint8_t *server_ip, uint8_t server_ip_len, uint16_t txid) {
+#if TCPIP_STACK_ENABLE_DNS_RESOLVER
+    uint8_t src[16];
+    if (!st || !hostname || !server_ip) return -1;
+    memset(src, 0, sizeof(src));
+    if (server_ip_len == 4U) {
+        uint8_t mask[4], gw[4], dns[4];
+        fsa_host_get_if_config(st, src, mask, gw, dns);
+        return fsa_host_dns_query6(st, now_ms, src, 4U, server_ip, 4U, hostname, txid, qtype);
+    }
+#if TCPIP_STACK_ENABLE_IPV6_ICMPV6
+    if (server_ip_len == 16U) {
+        uint8_t ll[16], gua[16], gw[16], dns6[16];
+        fsa_host_get_if6_config(st, ll, gua, gw, dns6, NULL, NULL);
+        if (server_ip[0] == 0xFEU && (server_ip[1] & 0xC0U) == 0x80U) {
+            memcpy(src, ll, 16U);
+        } else {
+            memcpy(src, hr_is_zero_16(gua) ? ll : gua, 16U);
+        }
+        return fsa_host_dns_query6(st, now_ms, src, 16U, server_ip, 16U, hostname, txid, qtype);
+    }
+#endif
+    return -1;
+#else
+    (void)st; (void)now_ms; (void)hostname; (void)qtype; (void)server_ip; (void)server_ip_len; (void)txid;
+    return -1;
+#endif
+}
+
+int fsa_host_dns_poll_rr(fsa_host_stack_t *st, int slot, fsa_host_dns_rr_t *out) {
+#if TCPIP_STACK_ENABLE_DNS_RESOLVER
+    fsa_host_dns_slot_t ds;
+    int status = fsa_host_dns_poll(st, slot, &ds);
+    if (out) {
+        memset(out, 0, sizeof(*out));
+        out->status = status;
+        out->qtype = ds.qtype;
+        out->ttl_s = ds.ttl_s;
+        memcpy(out->ip, ds.ip, 4U);
+        memcpy(out->ip6, ds.ip6, 16U);
+        out->ip_len = ds.ip_len;
+        out->rdata_len = ds.rdata_len;
+        if (ds.rdata_len > 0U) memcpy(out->rdata, ds.rdata, ds.rdata_len);
+        out->srv_priority = ds.srv_priority;
+        out->srv_weight = ds.srv_weight;
+        out->srv_port = ds.srv_port;
+        memcpy(out->target_name, ds.target_name, sizeof(out->target_name));
+        out->truncated = ds.truncated;
+    }
     return status;
 #else
     (void)st; (void)slot;
@@ -2787,9 +3184,9 @@ int fsa_host_raw_sendto6(fsa_host_stack_t *st, int64_t now_ms, int handle,
 #endif
 }
 
-int fsa_host_raw_recv_wait(fsa_host_stack_t *st, int handle,
-                           uint8_t *src_ip_out, uint8_t *src_ip_len_out, uint8_t *proto_out,
-                           uint8_t *buf, uint16_t cap, uint32_t timeout_ms) {
+int fsa_host_raw_recv_flags(fsa_host_stack_t *st, int handle,
+                            uint8_t *src_ip_out, uint8_t *src_ip_len_out, uint8_t *proto_out,
+                            uint8_t *buf, uint16_t cap, uint32_t timeout_ms, int peek) {
     fsa_host_raw_slot_t *rs;
     uint16_t copy_n;
     if (!st || handle < 0 || handle >= (int)FSA_HOST_RAW_CAP || !buf || cap == 0U) return -1;
@@ -2817,11 +3214,19 @@ int fsa_host_raw_recv_wait(fsa_host_stack_t *st, int handle,
         if (src_ip_out) memcpy(src_ip_out, p->src_ip, p->src_ip_len);
         if (src_ip_len_out) *src_ip_len_out = p->src_ip_len;
         if (proto_out) *proto_out = p->proto;
-        rs->head = (uint16_t)((rs->head + 1U) % FSA_HOST_RAW_QUEUE_CAP);
-        rs->count--;
+        if (!peek) {
+            rs->head = (uint16_t)((rs->head + 1U) % FSA_HOST_RAW_QUEUE_CAP);
+            rs->count--;
+        }
     }
     host_unlock(st);
     return (int)copy_n;
+}
+
+int fsa_host_raw_recv_wait(fsa_host_stack_t *st, int handle,
+                           uint8_t *src_ip_out, uint8_t *src_ip_len_out, uint8_t *proto_out,
+                           uint8_t *buf, uint16_t cap, uint32_t timeout_ms) {
+    return fsa_host_raw_recv_flags(st, handle, src_ip_out, src_ip_len_out, proto_out, buf, cap, timeout_ms, 0);
 }
 
 int fsa_host_raw_recv(fsa_host_stack_t *st, int handle,

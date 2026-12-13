@@ -16,7 +16,7 @@
 #ifndef TCPIP_STACK_SHARED_ARENA_CAP
 #define TCPIP_STACK_SHARED_ARENA_CAP 40960U
 #endif
-#define TCPIP_STACK_BUS_ITEM_BYTES 24576U
+#define TCPIP_STACK_BUS_ITEM_BYTES 26400U
 #ifndef TCPIP_STACK_BUS_POOL_BYTES
 #define TCPIP_STACK_BUS_POOL_BYTES 28672U
 #endif
@@ -45,7 +45,7 @@
 #endif
 #define TCPIP_STACK_ENABLE_ARP_NEIGHBOR 1
 #ifndef TCPIP_STACK_CAP_IPV4_REASS
-#define TCPIP_STACK_CAP_IPV4_REASS 4
+#define TCPIP_STACK_CAP_IPV4_REASS 2
 #endif
 #ifndef TCPIP_STACK_ENABLE_IPV4_REASS
 #define TCPIP_STACK_ENABLE_IPV4_REASS 1
@@ -193,16 +193,17 @@ enum {
     TCPIP_STACK_OUT_DHCP_BOUND = 7,
     TCPIP_STACK_OUT_DHCP_EXPIRED = 8,
     TCPIP_STACK_OUT_DNS_RESOLVED = 9,
-    TCPIP_STACK_OUT_DNS_FAILED = 10,
-    TCPIP_STACK_OUT_IPV6_SLAAC_BOUND = 11,
-    TCPIP_STACK_OUT_DHCP6_BOUND = 12,
-    TCPIP_STACK_OUT_AUTOIP_BOUND = 13,
-    TCPIP_STACK_OUT_AUTOIP_STOPPED = 14,
-    TCPIP_STACK_OUT_SNTP_SYNCED = 15,
-    TCPIP_STACK_OUT_SNTP_FAILED = 16,
-    TCPIP_STACK_OUT_RAW4_RX = 17,
-    TCPIP_STACK_OUT_RAW6_RX = 18,
-    TCPIP_STACK_NUM_HOST_OUTPUTS = 19
+    TCPIP_STACK_OUT_DNS_TRUNCATED = 10,
+    TCPIP_STACK_OUT_DNS_FAILED = 11,
+    TCPIP_STACK_OUT_IPV6_SLAAC_BOUND = 12,
+    TCPIP_STACK_OUT_DHCP6_BOUND = 13,
+    TCPIP_STACK_OUT_AUTOIP_BOUND = 14,
+    TCPIP_STACK_OUT_AUTOIP_STOPPED = 15,
+    TCPIP_STACK_OUT_SNTP_SYNCED = 16,
+    TCPIP_STACK_OUT_SNTP_FAILED = 17,
+    TCPIP_STACK_OUT_RAW4_RX = 18,
+    TCPIP_STACK_OUT_RAW6_RX = 19,
+    TCPIP_STACK_NUM_HOST_OUTPUTS = 20
 };
 
 typedef void (*tcpip_stack_host_output_fn)(void *ctx, int out_id, uint16_t src_slot, const fsa_val_t *fields, int nfields);
@@ -980,6 +981,28 @@ static inline int tcpip_stack_dns_resolve(tcpip_stack_system_t *sys, int64_t now
     return tcpip_stack_run_ep(sys, now_ms, 2, TCPIP_STACK_MOD_DNS_RESOLVER, slot, FSA_DNS_EV_DNS_RESOLVE, args, 5);
 #else
     (void)sys; (void)now_ms; (void)slot; (void)src_ip_ptr; (void)src_ip_len; (void)server_ip_ptr; (void)server_ip_len; (void)qname_wire_ptr; (void)qname_wire_len; (void)txid; (void)qtype;
+    return -FSA_ERR_UNCOVERED;
+#endif
+}
+static inline int tcpip_stack_dns_rx_inject(tcpip_stack_system_t *sys, int64_t now_ms, int slot, const uint8_t *payload_ptr, uint16_t payload_len) {
+#if TCPIP_STACK_ENABLE_DNS_RESOLVER
+    fsa_val_t args[1] = { fsa_val_bytes(payload_ptr, payload_len) };
+    return tcpip_stack_run_ep(sys, now_ms, 2, TCPIP_STACK_MOD_DNS_RESOLVER, slot, FSA_DNS_EV_DNS_RX, args, 1);
+#else
+    (void)sys; (void)now_ms; (void)slot; (void)payload_ptr; (void)payload_len;
+    return -FSA_ERR_UNCOVERED;
+#endif
+}
+static inline int tcpip_stack_eth_set_ttl(tcpip_stack_system_t *sys, int64_t now_ms, int64_t ttl) {
+    fsa_val_t args[1] = { fsa_val_int(ttl) };
+    return tcpip_stack_run_ep(sys, now_ms, 2, TCPIP_STACK_MOD_ETH_IPV4_ICMP, 0, FSA_ETH_IP_EV_CFG_SET_TTL, args, 1);
+}
+static inline int tcpip_stack_ip6_set_hlim(tcpip_stack_system_t *sys, int64_t now_ms, int64_t hlim) {
+#if TCPIP_STACK_ENABLE_IPV6_ICMPV6
+    fsa_val_t args[1] = { fsa_val_int(hlim) };
+    return tcpip_stack_run_ep(sys, now_ms, 2, TCPIP_STACK_MOD_IPV6_ICMPV6, 0, FSA_IP6_EV_CFG_SET_HLIM, args, 1);
+#else
+    (void)sys; (void)now_ms; (void)hlim;
     return -FSA_ERR_UNCOVERED;
 #endif
 }
