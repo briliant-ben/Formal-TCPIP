@@ -7,9 +7,9 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: 'Release version without leading v (e.g. 1.0.0)'
+        description: 'Release version without leading v (e.g. 1.1.0)'
         required: true
-        default: '1.0.0'
+        default: '1.1.0'
 
 permissions:
   contents: write
@@ -40,7 +40,7 @@ jobs:
           rm -rf /tmp/formal-tcpip-release
           python3 code/tools/package_release.py \
             --version "${{ steps.ver.outputs.version }}" \
-            --out /tmp/formal-tcpip-release | tee release.log
+            --out /tmp/formal-tcpip-release 2>&1 | tee release.log
           python3 - <<'PY'
           import json
           from pathlib import Path
@@ -52,6 +52,10 @@ jobs:
           assert s['smoke']['cxx17_nosys'] is True, s
           assert s['smoke']['cmake_install_find_package'] is True, s
           PY
+
+      - name: Annotate release failure tail
+        if: failure()
+        run: tail -n 30 release.log 2>/dev/null | sed 's/^/::error::/' || true
 
       - name: Upload release archive artifacts
         if: always()

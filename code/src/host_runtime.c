@@ -2771,6 +2771,7 @@ int fsa_host_dns_query6(fsa_host_stack_t *st, int64_t now_ms,
     int slot, rc, cache_hit = 0;
     fsa_host_dns_slot_t prev_slot;
     if (!st || !src_ip || !server_ip || !hostname) return -1;
+    memset(&prev_slot, 0, sizeof(prev_slot));
     qlen = fsa_host_dns_encode_qname(hostname, qwire, sizeof(qwire));
     if (qlen == 0U) return -1;
     host_lock(st);
@@ -2887,10 +2888,13 @@ int fsa_host_dns_query_rr(fsa_host_stack_t *st, int64_t now_ms,
 int fsa_host_dns_poll_rr(fsa_host_stack_t *st, int slot, fsa_host_dns_rr_t *out) {
 #if TCPIP_STACK_ENABLE_DNS_RESOLVER
     fsa_host_dns_slot_t ds;
-    int status = fsa_host_dns_poll(st, slot, &ds);
+    int status;
+    memset(&ds, 0, sizeof(ds));
+    status = fsa_host_dns_poll(st, slot, &ds);
     if (out) {
         memset(out, 0, sizeof(*out));
         out->status = status;
+        if (status < 0) return status;
         out->qtype = ds.qtype;
         out->ttl_s = ds.ttl_s;
         memcpy(out->ip, ds.ip, 4U);

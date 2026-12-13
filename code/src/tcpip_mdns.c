@@ -1,7 +1,6 @@
 #include "tcpip_mdns.h"
 
 #include <ctype.h>
-#include <stdio.h>
 #include <string.h>
 
 static const uint8_t MDNS_MCAST_V4[4] = {224U, 0U, 0U, 251U};
@@ -34,11 +33,24 @@ static int mdns_streq_ci(const char *a, const char *b) {
     return a[i] == '\0' && b[i] == '\0';
 }
 
+static void mdns_copy_str(char *dst, size_t cap, const char *src) {
+    size_t n;
+    if (!dst || cap == 0U) return;
+    if (!src) {
+        dst[0] = '\0';
+        return;
+    }
+    n = strlen(src);
+    if (n >= cap) n = cap - 1U;
+    if (n > 0U) memcpy(dst, src, n);
+    dst[n] = '\0';
+}
+
 static void mdns_norm_name(const char *in, char *out, size_t cap) {
     size_t len;
     int has_dot;
     if (!in || !out || cap == 0U) return;
-    (void)snprintf(out, cap, "%s", in);
+    mdns_copy_str(out, cap, in);
     len = strlen(out);
     while (len > 0U && out[len - 1U] == '.') {
         out[--len] = '\0';
@@ -178,7 +190,7 @@ static tcpip_mdns_record_t *mdns_find_or_alloc_cache(tcpip_mdns_ctx_t *ctx, cons
     if (free_idx < 0) free_idx = 0;
     memset(&ctx->cache[free_idx], 0, sizeof(ctx->cache[free_idx]));
     ctx->cache[free_idx].valid = 1;
-    (void)snprintf(ctx->cache[free_idx].name, sizeof(ctx->cache[free_idx].name), "%s", name);
+    mdns_copy_str(ctx->cache[free_idx].name, sizeof(ctx->cache[free_idx].name), name);
     return &ctx->cache[free_idx];
 }
 
@@ -202,7 +214,24 @@ static void mdns_sync_host_addrs(tcpip_mdns_ctx_t *ctx, const char *host_name) {
 }
 
 static void mdns_build_service_fqdn(const tcpip_mdns_service_t *svc, char *out, size_t cap) {
-    (void)snprintf(out, cap, "%s.%s", svc->instance, svc->service_type);
+    size_t n1, n2, pos = 0U;
+    if (!out || cap == 0U) return;
+    n1 = strlen(svc->instance);
+    if (n1 >= cap) n1 = cap - 1U;
+    if (n1 > 0U) {
+        memcpy(out, svc->instance, n1);
+        pos = n1;
+    }
+    if (pos + 1U < cap) {
+        out[pos++] = '.';
+    }
+    n2 = strlen(svc->service_type);
+    if (pos + n2 >= cap) n2 = (cap - 1U) - pos;
+    if (n2 > 0U) {
+        memcpy(out + pos, svc->service_type, n2);
+        pos += n2;
+    }
+    out[pos] = '\0';
 }
 
 static void mdns_send_host_and_services(tcpip_mdns_ctx_t *ctx, uint32_t override_ttl, int use_override,
@@ -342,8 +371,8 @@ int tcpip_mdns_register_service(tcpip_mdns_ctx_t *ctx, const char *instance, con
     if (free_idx < 0) return -1;
     memset(&ctx->services[free_idx], 0, sizeof(ctx->services[free_idx]));
     ctx->services[free_idx].active = 1;
-    (void)snprintf(ctx->services[free_idx].instance, sizeof(ctx->services[free_idx].instance), "%s", instance);
-    (void)snprintf(ctx->services[free_idx].service_type, sizeof(ctx->services[free_idx].service_type), "%s", norm_stype);
+    mdns_copy_str(ctx->services[free_idx].instance, sizeof(ctx->services[free_idx].instance), instance);
+    mdns_copy_str(ctx->services[free_idx].service_type, sizeof(ctx->services[free_idx].service_type), norm_stype);
     ctx->services[free_idx].port = port;
     if (txt && txt_len > 0U) {
         memcpy(ctx->services[free_idx].txt, txt, txt_len);
@@ -605,7 +634,7 @@ static void mdns_handle_response(tcpip_mdns_ctx_t *ctx, const fsa_host_udp_dgram
                 if (fsa_host_dns_decode_name(msg, len, rdata_off, target, sizeof(target), NULL) == 0) {
                     tcpip_mdns_record_t *rec = mdns_find_or_alloc_cache(ctx, target, 1);
                     if (rec) {
-                        (void)snprintf(rec->service_type, sizeof(rec->service_type), "%s", rrname);
+                        mdns_copy_str(rec->service_type, sizeof(rec->service_type), rrname);
                         rec->expires_ms = exp;
                     }
                 }
@@ -616,7 +645,7 @@ static void mdns_handle_response(tcpip_mdns_ctx_t *ctx, const fsa_host_udp_dgram
                     tcpip_mdns_record_t *rec = mdns_find_or_alloc_cache(ctx, rrname, 1);
                     if (rec) {
                         rec->port = srv_port;
-                        (void)snprintf(rec->target, sizeof(rec->target), "%s", target);
+                        mdns_copy_str(rec->target, sizeof(rec->target), target);
                         rec->expires_ms = exp;
                         mdns_sync_host_addrs(ctx, target);
                     }

@@ -1368,7 +1368,12 @@ static tcpip_addrinfo_t *ai_alloc_node(int family, int socktype, int proto,
         if (ip_bytes) memcpy(n->addr6.ip, ip_bytes, 16U);
         n->addr6.port = port;
     }
-    if (canon) (void)snprintf(n->ai_canonname, sizeof(n->ai_canonname), "%s", canon);
+    if (canon) {
+        size_t clen = strlen(canon);
+        if (clen >= sizeof(n->ai_canonname)) clen = sizeof(n->ai_canonname) - 1U;
+        if (clen > 0U) memcpy(n->ai_canonname, canon, clen);
+        n->ai_canonname[clen] = '\0';
+    }
     return n;
 }
 
