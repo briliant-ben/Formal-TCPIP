@@ -502,7 +502,7 @@ static int64_t fsa_ip6_expr_355(const fsa_ip6_machine_t *m, const fsa_val_t *ev,
     return ((m->v[24] == INT64_C(0)) || fsa_slice_eq(fsa_ip6_bvar(m, 10), fsa_ip6_expr_101(ev, rt)));
 }
 static int64_t fsa_ip6_expr_363(const fsa_ip6_machine_t *m, const fsa_rt_ctx_t *rt) {
-    return ((!(m->v[64] <= INT64_C(0))) ? fsa_rt_add(rt, fsa_rt_mul(rt, m->v[65], INT64_C(8192)), m->v[64]) : INT64_C(0));
+    return ((!(m->v[64] <= INT64_C(0))) ? fsa_rt_add_cert(rt, fsa_rt_mul_cert(rt, m->v[65], INT64_C(8192)), m->v[64]) : INT64_C(0));
 }
 static int64_t fsa_ip6_expr_364(const fsa_ip6_machine_t *m, const fsa_rt_ctx_t *rt) {
     return ((fsa_ip6_expr_3(m, rt) || fsa_ip6_expr_4(m, rt)) || fsa_ip6_expr_6(m, rt));
@@ -1798,7 +1798,7 @@ static int fsa_ip6_run_action(fsa_ip6_machine_t *m, const fsa_val_t *ev, int aid
             break;
         }
         case 15: {
-            m->v[21] = fsa_rt_add(rt, m->v[21], INT64_C(1));
+            m->v[21] = fsa_rt_add_cert(rt, m->v[21], INT64_C(1));
             {
                 fsa_slice_t _tep_0 = fsa_slice_make(fsa_ip6_lit_53, 16U);
                 int64_t _tep_1 = ((int64_t)(fsa_rt_cat4(rt, fsa_slice_make(fsa_ip6_lit_16, 2U), fsa_pk16((uint8_t[2]){0}, fsa_ip6_expr_632(m, rt)), fsa_slice_make(fsa_ip6_lit_17, 6U), fsa_ip6_expr_110(m, rt))).len);
@@ -1948,7 +1948,7 @@ static int fsa_ip6_run_action(fsa_ip6_machine_t *m, const fsa_val_t *ev, int aid
             m->v[7] = ((m->v[41] == INT64_C(1)) ? fsa_min((fsa_ip6_expr_231(m, ev, rt) ? m->v[7] : m->v[1]), m->v[42]) : m->v[7]);
             m->v[8] = ((m->v[41] == INT64_C(2)) ? fsa_min((fsa_ip6_expr_232(m, ev, rt) ? m->v[8] : m->v[1]), m->v[42]) : m->v[8]);
             m->v[9] = ((m->v[41] == INT64_C(3)) ? fsa_min((fsa_ip6_expr_233(m, ev, rt) ? m->v[9] : m->v[1]), m->v[42]) : m->v[9]);
-            m->v[11] = (((!fsa_ip6_expr_578(m, ev, rt)) && (!fsa_ip6_expr_461(m))) ? ((m->v[11] >= INT64_C(3)) ? INT64_C(0) : fsa_rt_add(rt, m->v[11], INT64_C(1))) : m->v[11]);
+            m->v[11] = (((!fsa_ip6_expr_578(m, ev, rt)) && (!fsa_ip6_expr_461(m))) ? ((m->v[11] >= INT64_C(3)) ? INT64_C(0) : fsa_rt_add_cert(rt, m->v[11], INT64_C(1))) : m->v[11]);
             fsa_ip6_assign_bvar(rt, m, 14, ((m->v[41] == INT64_C(0)) ? fsa_ip6_expr_103(ev, rt) : fsa_ip6_bvar(m, 14)));
             fsa_ip6_assign_bvar(rt, m, 15, ((m->v[41] == INT64_C(1)) ? fsa_ip6_expr_103(ev, rt) : fsa_ip6_bvar(m, 15)));
             fsa_ip6_assign_bvar(rt, m, 16, ((m->v[41] == INT64_C(2)) ? fsa_ip6_expr_103(ev, rt) : fsa_ip6_bvar(m, 16)));
@@ -2103,7 +2103,7 @@ static int fsa_ip6_run_action(fsa_ip6_machine_t *m, const fsa_val_t *ev, int aid
                 int64_t _ef3 = m->v[23];
                 fsa_ip6_push_msg_4(ec, _ef0, _ef1, _ef2, _ef3);
             }
-            m->v[23] = ((m->v[23] >= INT64_C(16777215)) ? INT64_C(1) : fsa_rt_add(rt, m->v[23], INT64_C(1)));
+            m->v[23] = ((m->v[23] >= INT64_C(16777215)) ? INT64_C(1) : fsa_rt_add_cert(rt, m->v[23], INT64_C(1)));
             break;
         }
         case 41: {
@@ -2472,7 +2472,7 @@ static int fsa_ip6_advance(fsa_ip6_machine_t *m, int64_t at_ms, fsa_ip6_emit_fn 
 
 int fsa_ip6_step_ws(fsa_ip6_machine_t *m, int64_t now_ms, int event, const fsa_val_t *args, int nargs, fsa_ip6_emit_fn on_emit, void *ctx, fsa_arena_t *arena, fsa_ip6_machine_t *saved_buf, int *last_rule_out) {
     int err = FSA_OK;
-    fsa_val_t ev_norm[8];
+    fsa_val_t ev_norm[8] = {0};
     if (!m || !arena || !arena->buf) return -FSA_ERR_INVALID_ARG;
     uint32_t entry_used = arena->used;
     fsa_rt_ctx_t rt = { arena, &err, FSA_IP6_BYTE_CAP, NULL };

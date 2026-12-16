@@ -14,6 +14,10 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
+      - name: Verify Target NFR profiles & Lean bounds certificate (standalone)
+        run: |
+          set -o pipefail
+          python3 code/tools/check_nfr.py 2>&1 | tee stack-c99.log
       - name: Build Standard & Tiny profiles with GCC & Clang (-Werror), enforce budgets, and check FreeRTOS port
         run: |
           set -o pipefail
@@ -54,10 +58,10 @@ jobs:
         run: |
           set -o pipefail
           python3 tests/run_libfuzzer.py --out /tmp/tcpip-ci-libfuzzer --runs 50000 --require-libfuzzer 2>&1 | tee -a stack-c99.log
-      - name: Run llvm-cov coverage gate (>= 85% total, >= 88% generated C, >= 90% functions)
+      - name: Run llvm-cov coverage gate (thresholds from code/profiles/standard.nfr.json)
         run: |
           set -o pipefail
-          python3 tests/run_coverage.py --out /tmp/tcpip-ci-cov --min-line-cov 85.0 --min-gen-line-cov 88.0 --min-fn-cov 90.0 2>&1 | tee -a stack-c99.log
+          python3 tests/run_coverage.py --out /tmp/tcpip-ci-cov 2>&1 | tee -a stack-c99.log
       - name: Build, test, and install via CMake + CTest
         run: |
           set -o pipefail
@@ -122,6 +126,10 @@ jobs:
         run: |
           set -o pipefail
           make stack-regen FRAMEWORK=/tmp/Formal-Spec-Agent-Stack 2>&1 | tee stack-formal.log
+      - name: Verify Stage 1 + Stage 2 Target NFR contracts (Standard, Tiny, Cortex-M3)
+        run: |
+          set -o pipefail
+          make stack-nfr FRAMEWORK=/tmp/Formal-Spec-Agent-Stack 2>&1 | tee -a stack-formal.log
       - name: Verify static system composition and DAG bus termination
         run: |
           set -o pipefail

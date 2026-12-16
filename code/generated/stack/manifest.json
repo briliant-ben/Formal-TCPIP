@@ -12,7 +12,8 @@
       "capacity": 1,
       "byte_pool_bytes": 0,
       "rules": 9,
-      "shared_helpers": 0
+      "shared_helpers": 0,
+      "proof_elided_ops": 6
     },
     "frame_pool": {
       "model": "arch/frame_pool.json",
@@ -21,7 +22,8 @@
       "capacity": 1,
       "byte_pool_bytes": 0,
       "rules": 3,
-      "shared_helpers": 0
+      "shared_helpers": 0,
+      "proof_elided_ops": 0
     },
     "stack_actor": {
       "model": "arch/stack_actor.json",
@@ -30,7 +32,8 @@
       "capacity": 1,
       "byte_pool_bytes": 0,
       "rules": 9,
-      "shared_helpers": 0
+      "shared_helpers": 0,
+      "proof_elided_ops": 5
     },
     "eth_ipv4_icmp": {
       "model": "stack/eth_ipv4_icmp.json",
@@ -39,7 +42,8 @@
       "capacity": 1,
       "byte_pool_bytes": 94,
       "rules": 47,
-      "shared_helpers": 165
+      "shared_helpers": 165,
+      "proof_elided_ops": 17
     },
     "arp_neighbor": {
       "model": "stack/arp_neighbor.json",
@@ -48,7 +52,8 @@
       "capacity": 16,
       "byte_pool_bytes": 1520,
       "rules": 25,
-      "shared_helpers": 13
+      "shared_helpers": 13,
+      "proof_elided_ops": 1
     },
     "ipv4_reass": {
       "model": "stack/ipv4_reass.json",
@@ -57,7 +62,8 @@
       "capacity": 2,
       "byte_pool_bytes": 11096,
       "rules": 11,
-      "shared_helpers": 16
+      "shared_helpers": 16,
+      "proof_elided_ops": 0
     },
     "ipv6_icmpv6": {
       "model": "stack/ipv6_icmpv6.json",
@@ -66,7 +72,8 @@
       "capacity": 1,
       "byte_pool_bytes": 364,
       "rules": 84,
-      "shared_helpers": 293
+      "shared_helpers": 293,
+      "proof_elided_ops": 25
     },
     "mldv2_host": {
       "model": "stack/mldv2_host.json",
@@ -75,7 +82,8 @@
       "capacity": 2,
       "byte_pool_bytes": 32,
       "rules": 15,
-      "shared_helpers": 3
+      "shared_helpers": 3,
+      "proof_elided_ops": 0
     },
     "dhcpv6_client": {
       "model": "stack/dhcpv6_client.json",
@@ -84,7 +92,8 @@
       "capacity": 1,
       "byte_pool_bytes": 86,
       "rules": 52,
-      "shared_helpers": 30
+      "shared_helpers": 30,
+      "proof_elided_ops": 7
     },
     "ndp_neighbor": {
       "model": "stack/ndp_neighbor.json",
@@ -93,7 +102,8 @@
       "capacity": 8,
       "byte_pool_bytes": 1544,
       "rules": 39,
-      "shared_helpers": 21
+      "shared_helpers": 21,
+      "proof_elided_ops": 2
     },
     "ipv6_reass": {
       "model": "stack/ipv6_reass.json",
@@ -102,7 +112,8 @@
       "capacity": 2,
       "byte_pool_bytes": 11100,
       "rules": 12,
-      "shared_helpers": 18
+      "shared_helpers": 18,
+      "proof_elided_ops": 0
     },
     "udp_endpoint": {
       "model": "stack/udp_endpoint.json",
@@ -111,7 +122,8 @@
       "capacity": 16,
       "byte_pool_bytes": 32,
       "rules": 13,
-      "shared_helpers": 3
+      "shared_helpers": 3,
+      "proof_elided_ops": 0
     },
     "tcp_connection": {
       "model": "stack/tcp_connection.json",
@@ -120,7 +132,8 @@
       "capacity": 12,
       "byte_pool_bytes": 14064,
       "rules": 207,
-      "shared_helpers": 239
+      "shared_helpers": 240,
+      "proof_elided_ops": 22
     },
     "dhcpv4_client": {
       "model": "stack/dhcpv4_client.json",
@@ -129,7 +142,8 @@
       "capacity": 1,
       "byte_pool_bytes": 42,
       "rules": 64,
-      "shared_helpers": 14
+      "shared_helpers": 14,
+      "proof_elided_ops": 4
     },
     "dns_resolver": {
       "model": "stack/dns_resolver.json",
@@ -138,7 +152,8 @@
       "capacity": 4,
       "byte_pool_bytes": 800,
       "rules": 18,
-      "shared_helpers": 23
+      "shared_helpers": 23,
+      "proof_elided_ops": 1
     },
     "igmpv2_host": {
       "model": "stack/igmpv2_host.json",
@@ -147,7 +162,8 @@
       "capacity": 4,
       "byte_pool_bytes": 8,
       "rules": 14,
-      "shared_helpers": 3
+      "shared_helpers": 3,
+      "proof_elided_ops": 0
     },
     "autoip_client": {
       "model": "stack/autoip_client.json",
@@ -156,7 +172,8 @@
       "capacity": 1,
       "byte_pool_bytes": 10,
       "rules": 25,
-      "shared_helpers": 17
+      "shared_helpers": 17,
+      "proof_elided_ops": 2
     },
     "sntp_client": {
       "model": "stack/sntp_client.json",
@@ -165,48 +182,936 @@
       "capacity": 1,
       "byte_pool_bytes": 32,
       "rules": 17,
-      "shared_helpers": 10
+      "shared_helpers": 10,
+      "proof_elided_ops": 1
     }
   },
   "outputs": {
-    "fsa_lib_runtime.h": "17c6e988c61b89a334eb6bca39255f317b4477794bb7ce96aef8f1c2df5aa4c3",
+    "fsa_lib_runtime.h": "45b97319a3e134fe7c35266f304b1ad959098fd224e362321f0dbcf1b79ca1b2",
     "fsa_sys_port.h": "c2cd7644cda30808afdee0b2ad0057cc116ab18281cddc749fb6d6af4a204052",
-    "fsa_sys_port.c": "6c8e17947739be7873936f2dd0a624053d7f8a32e337557ab8095c3ee90cffde",
+    "fsa_sys_port.c": "1e618b5e666dba02386b266105c831bbd99b4c1e250c9aa4f587d3f014cb820e",
     "fsa_frame_pool.h": "543599c9ffd210bfaaab754a0d3389c417eef0153734a77b860099e5525c5164",
-    "fsa_frame_pool.c": "6640b6fcb502b0cd9657f3278393b2c680ee65a997767584cbf58c69a674deda",
+    "fsa_frame_pool.c": "52cc859b56e3053508f755ab31020362830616c98a03965510e221a400d87858",
     "fsa_stack_actor.h": "823482b81c7e55a2660d6334d67bd78489cf4b15ac0bf34d0b48b8edb7a9a07b",
-    "fsa_stack_actor.c": "bff91acb3b04101a8eb329519a56eb3d9f6086b5248557216ded08d740d5e353",
+    "fsa_stack_actor.c": "2099eb66437f6d41fda203f19e795f0e4e5b90cc476fb124763a3dee3390732e",
     "fsa_eth_ip.h": "9d88cc55aac0c255578e5c73723cdc43c7a0054df7aaf3b864fd54cbb29e21d8",
-    "fsa_eth_ip.c": "030bf557a6c7ca25a5f4fce4a9368f1d0b93711480f03e3a7989d5c403377e97",
+    "fsa_eth_ip.c": "dff0ae7591f41170dca534a244e77f63847971e8628f100bf139c26220d56f7e",
     "fsa_arp.h": "17fbe52fd307d6ecb61d069c34c14f79422ee2b490f99577536bebb42ea5d264",
-    "fsa_arp.c": "0293776bb3d3254c88811824b2b94a1fc7ce430bc38ffeb6c4f42869f2f6a20e",
+    "fsa_arp.c": "3660e5f45c21cf68051b211f2eb95e6f39cc914e5a86ae835cb42b1672dda120",
     "fsa_reass.h": "23e5fc6b5aa0c29cb864122780ed79e9fcd97124077b2858377238ad300066eb",
-    "fsa_reass.c": "8ecbf8f139c25a060d536554a18579ada93df77c9ba0cbd3a777230f8f4b9cb0",
+    "fsa_reass.c": "69d33b3b6b6248532e986fc06835b98b1996866bb13d6d65f382e7ce9c0b9cc3",
     "fsa_ip6.h": "59e0d53a6701a8147ad7047607ed69addf317f9f2002c9409ee20476ed53c7de",
-    "fsa_ip6.c": "639f46aeca88b75eb63d2e8385fe37c3c0c1fc5bee2e40c887280b6b7530e0c0",
+    "fsa_ip6.c": "f26ce226cb666a98b2c3a77cf34e212aec86099b4225c889b42f241bb2311977",
     "fsa_mldv2.h": "4f2d52b46aff21095d869320fb96bcb6a5f493041441e8ae85a6967aee926c18",
-    "fsa_mldv2.c": "cc826bc45f1eddc61633a8af34042cbfc4b09893a92c5281cb25abda12242cf6",
+    "fsa_mldv2.c": "2564e8b17d112b497d07489073c0f57e19b79a89a1d8ed4fec577f2a85e75e77",
     "fsa_dhcp6.h": "9d565736a7b151b53478f9453c8c89ffb835b5b552137e41cf3f2bf39551bff3",
-    "fsa_dhcp6.c": "a8bbc3dffbfff138bcec98446d645896317dcfd83485c1a1219bf5f6d45badf8",
+    "fsa_dhcp6.c": "d4363773147119ea772dd911714bf4fca45922d91a82c22cbba31e034aca0289",
     "fsa_ndp.h": "1b8515fdee146951cacece6fbcfe5fc815b9883cc100391ff5bae2f5b82485df",
-    "fsa_ndp.c": "d97e5eee56b90e06d9ad3e8564283630e2a4d4a7fb5f195a08bd982cd62e0bc8",
+    "fsa_ndp.c": "40e11d259ef86baf530e4e875723fb2587d490d34f32cd5c9b17f43824c3ddee",
     "fsa_reass6.h": "af26b3d0d1b975cd32537bd275951505c044be2524fbbeb696845aecd22f3872",
-    "fsa_reass6.c": "7389bcbd91c7db3846403c66bed7c898a2bc0cf2af7127b7c4518ea6ef286a01",
+    "fsa_reass6.c": "7e6b0a9839fb6b39af3d02d5afa8e036b4d538f087c074e32f5d1b9db60adaed",
     "fsa_udp.h": "a87e87904233271218e1099c14f2b5edb9059a3ec442ef98b533c92e67a369cd",
-    "fsa_udp.c": "77b62999930ae5f251d5ec9455acef7de675975cd2f189b185273c57805f05b0",
+    "fsa_udp.c": "1fcd555c5e092dfb9b5f418bb5c484659cc4c823cffa7d6acb5e8321283b68c0",
     "fsa_tcp.h": "26c5ba630daabcba649282790a7c475d37e4539a63c38735f3c7ea26bb14da0d",
-    "fsa_tcp.c": "c3b308a9832249e25f9c9d2d4cf33130a575a2f193178ae08827a804b9d69699",
+    "fsa_tcp.c": "69f67f91c0e5b37e2ef51a0f66c8c54382b0977ad6735894b7b1d002ff3510ae",
     "fsa_dhcp.h": "24277e1af6e7940b5e59c107862c124628e6683adb607af98747f5a66645f471",
-    "fsa_dhcp.c": "f6c5c56b10a06891a84f049de3cf9a598f0f6dad1adc17cf8a3c824011a58b7f",
+    "fsa_dhcp.c": "3d91f6dd29fe93de3cb245dba2946020eece7db049c7151359ace5399b382b6b",
     "fsa_dns.h": "5a6db17416bc4ba8fbc642f8ab50aa1c56ed954dd8f35b6a97738b42b6e25d2f",
-    "fsa_dns.c": "741ad5c33843989e0a4986f0782a15b0ddfa5ace82ba3ad31c48d9b6c20e66c2",
+    "fsa_dns.c": "002bd26a5056b6bc89df46f28fc93bccd1519df7163fc3b9477734fe527c0fe5",
     "fsa_igmp.h": "93f918b82f8b39b025432a7282a6cb000843d7102813870d2ff46134d45c9471",
-    "fsa_igmp.c": "64fb75e75c812b287a7d0123ef48413c9bb66b28ac127a2c743056dd0a5d310d",
+    "fsa_igmp.c": "84ac41ef7fe9d24320a2f692a223933d30fe4a914d336b3b5634f8b5b6c4b1bd",
     "fsa_autoip.h": "d40d62c64bc7e2995e864e22ec2d80f84e2159725f308088107b1738a9508ae6",
-    "fsa_autoip.c": "15e4d25dad424b2ff9c1860379c644817827bc196d7282bea3e3f5ee7414eb40",
+    "fsa_autoip.c": "d1c7827ec9a7f7dfdbcffa925c37ccba6c3941eac9070a3f3d3ca6847215dfac",
     "fsa_sntp.h": "7318ab07ba0857bcacd3b631eb0a838e8c3e6025691f25bc87bdfb3203298f00",
-    "fsa_sntp.c": "b3ee50aeac971da607a9aabf4523ef2e65e74cc231d337a250bac7b6cebb5889",
+    "fsa_sntp.c": "6d389e9f24c48716a3724c5066d80e90a87975e2a18b331e56c5db4bec3337da",
     "tcpip_stack.h": "4fb539d4fca8e90089cf6039e460e369a00b3ee0a9e6447ddc765c8e619b8607",
     "tcpip_stack.c": "c964994b3fd0d5d123f64e0b8971c4d737dca41cd3c6d9767e615f76ea618e6c"
+  },
+  "bounds_cert_sha256": "0bc120df7b9ede3e940c1f24e60b4d4ed70653cbe07edea1ba6ac9873a61c656",
+  "proof_elided_ops_total": 93,
+  "elision_report": {
+    "sys_port": [
+      {
+        "op": "add",
+        "vars": [
+          "sem_live"
+        ],
+        "invariants": [
+          "SP.SEM_BOUNDS"
+        ]
+      },
+      {
+        "op": "sub",
+        "vars": [
+          "sem_live"
+        ],
+        "invariants": [
+          "SP.SEM_BOUNDS"
+        ]
+      },
+      {
+        "op": "add",
+        "vars": [
+          "mbox_live"
+        ],
+        "invariants": [
+          "SP.MBOX_BOUNDS"
+        ]
+      },
+      {
+        "op": "sub",
+        "vars": [
+          "mbox_live"
+        ],
+        "invariants": [
+          "SP.MBOX_BOUNDS"
+        ]
+      },
+      {
+        "op": "add",
+        "vars": [
+          "threads_live"
+        ],
+        "invariants": [
+          "SP.THR_BOUNDS"
+        ]
+      },
+      {
+        "op": "sub",
+        "vars": [
+          "threads_live"
+        ],
+        "invariants": [
+          "SP.THR_BOUNDS"
+        ]
+      }
+    ],
+    "stack_actor": [
+      {
+        "op": "add",
+        "vars": [
+          "q_depth"
+        ],
+        "invariants": [
+          "SA.Q_BOUNDS"
+        ]
+      },
+      {
+        "op": "add",
+        "vars": [
+          "q_depth"
+        ],
+        "invariants": [
+          "SA.Q_BOUNDS"
+        ]
+      },
+      {
+        "op": "add",
+        "vars": [
+          "q_depth"
+        ],
+        "invariants": [
+          "SA.Q_BOUNDS"
+        ]
+      },
+      {
+        "op": "add",
+        "vars": [
+          "q_depth"
+        ],
+        "invariants": [
+          "SA.Q_BOUNDS"
+        ]
+      },
+      {
+        "op": "sub",
+        "vars": [
+          "q_depth"
+        ],
+        "invariants": [
+          "SA.Q_BOUNDS"
+        ]
+      }
+    ],
+    "eth_ipv4_icmp": [
+      {
+        "op": "add",
+        "vars": [
+          "rt_next"
+        ],
+        "invariants": [
+          "ETH.LEN_RT_MC"
+        ]
+      },
+      {
+        "op": "mul",
+        "vars": [
+          "vlan_pcp"
+        ],
+        "invariants": [
+          "ETH.VLAN_RAW"
+        ]
+      },
+      {
+        "op": "add",
+        "vars": [
+          "vlan_id",
+          "vlan_pcp"
+        ],
+        "invariants": [
+          "ETH.VLAN_RAW"
+        ]
+      },
+      {
+        "op": "mul",
+        "vars": [
+          "vlan_pcp"
+        ],
+        "invariants": [
+          "ETH.VLAN_RAW"
+        ]
+      },
+      {
+        "op": "add",
+        "vars": [
+          "vlan_id",
+          "vlan_pcp"
+        ],
+        "invariants": [
+          "ETH.VLAN_RAW"
+        ]
+      },
+      {
+        "op": "add",
+        "vars": [
+          "rt_next"
+        ],
+        "invariants": [
+          "ETH.LEN_RT_MC"
+        ]
+      },
+      {
+        "op": "mul",
+        "vars": [
+          "vlan_pcp"
+        ],
+        "invariants": [
+          "ETH.VLAN_RAW"
+        ]
+      },
+      {
+        "op": "add",
+        "vars": [
+          "vlan_id",
+          "vlan_pcp"
+        ],
+        "invariants": [
+          "ETH.VLAN_RAW"
+        ]
+      },
+      {
+        "op": "mul",
+        "vars": [
+          "vlan_pcp"
+        ],
+        "invariants": [
+          "ETH.VLAN_RAW"
+        ]
+      },
+      {
+        "op": "add",
+        "vars": [
+          "vlan_id",
+          "vlan_pcp"
+        ],
+        "invariants": [
+          "ETH.VLAN_RAW"
+        ]
+      },
+      {
+        "op": "sub",
+        "vars": [
+          "mtu"
+        ],
+        "invariants": [
+          "ETH.MTU"
+        ]
+      },
+      {
+        "op": "mul",
+        "vars": [
+          "vlan_pcp"
+        ],
+        "invariants": [
+          "ETH.VLAN_RAW"
+        ]
+      },
+      {
+        "op": "add",
+        "vars": [
+          "vlan_id",
+          "vlan_pcp"
+        ],
+        "invariants": [
+          "ETH.VLAN_RAW"
+        ]
+      },
+      {
+        "op": "mul",
+        "vars": [
+          "vlan_pcp"
+        ],
+        "invariants": [
+          "ETH.VLAN_RAW"
+        ]
+      },
+      {
+        "op": "add",
+        "vars": [
+          "vlan_id",
+          "vlan_pcp"
+        ],
+        "invariants": [
+          "ETH.VLAN_RAW"
+        ]
+      },
+      {
+        "op": "mul",
+        "vars": [
+          "vlan_pcp"
+        ],
+        "invariants": [
+          "ETH.VLAN_RAW"
+        ]
+      },
+      {
+        "op": "add",
+        "vars": [
+          "vlan_id",
+          "vlan_pcp"
+        ],
+        "invariants": [
+          "ETH.VLAN_RAW"
+        ]
+      }
+    ],
+    "arp_neighbor": [
+      {
+        "op": "add",
+        "vars": [
+          "retries"
+        ],
+        "invariants": [
+          "ARP.RETRIES"
+        ]
+      }
+    ],
+    "ipv6_icmpv6": [
+      {
+        "op": "mul",
+        "vars": [
+          "vlan_pcp"
+        ],
+        "invariants": [
+          "IPV6.BOUNDS"
+        ]
+      },
+      {
+        "op": "add",
+        "vars": [
+          "vlan_id",
+          "vlan_pcp"
+        ],
+        "invariants": [
+          "IPV6.BOUNDS"
+        ]
+      },
+      {
+        "op": "add",
+        "vars": [
+          "rs_retries"
+        ],
+        "invariants": [
+          "IPV6.BOUNDS"
+        ]
+      },
+      {
+        "op": "mul",
+        "vars": [
+          "vlan_pcp"
+        ],
+        "invariants": [
+          "IPV6.BOUNDS"
+        ]
+      },
+      {
+        "op": "add",
+        "vars": [
+          "vlan_id",
+          "vlan_pcp"
+        ],
+        "invariants": [
+          "IPV6.BOUNDS"
+        ]
+      },
+      {
+        "op": "mul",
+        "vars": [
+          "vlan_pcp"
+        ],
+        "invariants": [
+          "IPV6.BOUNDS"
+        ]
+      },
+      {
+        "op": "add",
+        "vars": [
+          "vlan_id",
+          "vlan_pcp"
+        ],
+        "invariants": [
+          "IPV6.BOUNDS"
+        ]
+      },
+      {
+        "op": "add",
+        "vars": [
+          "pmtu_rr"
+        ],
+        "invariants": [
+          "IPV6.BOUNDS"
+        ]
+      },
+      {
+        "op": "mul",
+        "vars": [
+          "vlan_pcp"
+        ],
+        "invariants": [
+          "IPV6.BOUNDS"
+        ]
+      },
+      {
+        "op": "add",
+        "vars": [
+          "vlan_id",
+          "vlan_pcp"
+        ],
+        "invariants": [
+          "IPV6.BOUNDS"
+        ]
+      },
+      {
+        "op": "add",
+        "vars": [
+          "dhcp6_xid"
+        ],
+        "invariants": [
+          "IPV6.BOUNDS"
+        ]
+      },
+      {
+        "op": "mul",
+        "vars": [
+          "vlan_pcp"
+        ],
+        "invariants": [
+          "IPV6.BOUNDS"
+        ]
+      },
+      {
+        "op": "add",
+        "vars": [
+          "vlan_id",
+          "vlan_pcp"
+        ],
+        "invariants": [
+          "IPV6.BOUNDS"
+        ]
+      },
+      {
+        "op": "mul",
+        "vars": [
+          "vlan_pcp"
+        ],
+        "invariants": [
+          "IPV6.BOUNDS"
+        ]
+      },
+      {
+        "op": "add",
+        "vars": [
+          "vlan_id",
+          "vlan_pcp"
+        ],
+        "invariants": [
+          "IPV6.BOUNDS"
+        ]
+      },
+      {
+        "op": "mul",
+        "vars": [
+          "vlan_pcp"
+        ],
+        "invariants": [
+          "IPV6.BOUNDS"
+        ]
+      },
+      {
+        "op": "add",
+        "vars": [
+          "vlan_id",
+          "vlan_pcp"
+        ],
+        "invariants": [
+          "IPV6.BOUNDS"
+        ]
+      },
+      {
+        "op": "mul",
+        "vars": [
+          "vlan_pcp"
+        ],
+        "invariants": [
+          "IPV6.BOUNDS"
+        ]
+      },
+      {
+        "op": "add",
+        "vars": [
+          "vlan_id",
+          "vlan_pcp"
+        ],
+        "invariants": [
+          "IPV6.BOUNDS"
+        ]
+      },
+      {
+        "op": "mul",
+        "vars": [
+          "vlan_pcp"
+        ],
+        "invariants": [
+          "IPV6.BOUNDS"
+        ]
+      },
+      {
+        "op": "add",
+        "vars": [
+          "vlan_id",
+          "vlan_pcp"
+        ],
+        "invariants": [
+          "IPV6.BOUNDS"
+        ]
+      },
+      {
+        "op": "mul",
+        "vars": [
+          "vlan_pcp"
+        ],
+        "invariants": [
+          "IPV6.BOUNDS"
+        ]
+      },
+      {
+        "op": "add",
+        "vars": [
+          "vlan_id",
+          "vlan_pcp"
+        ],
+        "invariants": [
+          "IPV6.BOUNDS"
+        ]
+      },
+      {
+        "op": "mul",
+        "vars": [
+          "vlan_pcp"
+        ],
+        "invariants": [
+          "IPV6.BOUNDS"
+        ]
+      },
+      {
+        "op": "add",
+        "vars": [
+          "vlan_id",
+          "vlan_pcp"
+        ],
+        "invariants": [
+          "IPV6.BOUNDS"
+        ]
+      }
+    ],
+    "dhcpv6_client": [
+      {
+        "op": "add",
+        "vars": [
+          "xid"
+        ],
+        "invariants": [
+          "DHCP6.BOUNDS"
+        ]
+      },
+      {
+        "op": "add",
+        "vars": [
+          "retries"
+        ],
+        "invariants": [
+          "DHCP6.BOUNDS"
+        ]
+      },
+      {
+        "op": "add",
+        "vars": [
+          "retries"
+        ],
+        "invariants": [
+          "DHCP6.BOUNDS"
+        ]
+      },
+      {
+        "op": "add",
+        "vars": [
+          "retries"
+        ],
+        "invariants": [
+          "DHCP6.BOUNDS"
+        ]
+      },
+      {
+        "op": "add",
+        "vars": [
+          "retries"
+        ],
+        "invariants": [
+          "DHCP6.BOUNDS"
+        ]
+      },
+      {
+        "op": "add",
+        "vars": [
+          "retries"
+        ],
+        "invariants": [
+          "DHCP6.BOUNDS"
+        ]
+      },
+      {
+        "op": "add",
+        "vars": [
+          "xid"
+        ],
+        "invariants": [
+          "DHCP6.BOUNDS"
+        ]
+      }
+    ],
+    "ndp_neighbor": [
+      {
+        "op": "add",
+        "vars": [
+          "retries"
+        ],
+        "invariants": [
+          "NDP.LEN"
+        ]
+      },
+      {
+        "op": "add",
+        "vars": [
+          "retries"
+        ],
+        "invariants": [
+          "NDP.LEN"
+        ]
+      }
+    ],
+    "tcp_connection": [
+      {
+        "op": "add",
+        "vars": [
+          "challenge_acks"
+        ],
+        "invariants": [
+          "TCP.OPTS"
+        ]
+      },
+      {
+        "op": "mul",
+        "vars": [
+          "rttvar_ms"
+        ],
+        "invariants": [
+          "TCP.CC"
+        ]
+      },
+      {
+        "op": "add",
+        "vars": [
+          "rttvar_ms",
+          "srtt_ms"
+        ],
+        "invariants": [
+          "TCP.CC"
+        ]
+      },
+      {
+        "op": "sub",
+        "vars": [
+          "rttvar_ms",
+          "srtt_ms"
+        ],
+        "invariants": [
+          "TCP.CC"
+        ]
+      },
+      {
+        "op": "add",
+        "vars": [
+          "rttvar_ms",
+          "srtt_ms"
+        ],
+        "invariants": [
+          "TCP.CC"
+        ]
+      },
+      {
+        "op": "mul",
+        "vars": [
+          "rttvar_ms"
+        ],
+        "invariants": [
+          "TCP.CC"
+        ]
+      },
+      {
+        "op": "sub",
+        "vars": [
+          "rttvar_ms"
+        ],
+        "invariants": [
+          "TCP.CC"
+        ]
+      },
+      {
+        "op": "add",
+        "vars": [
+          "rttvar_ms",
+          "srtt_ms"
+        ],
+        "invariants": [
+          "TCP.CC"
+        ]
+      },
+      {
+        "op": "sub",
+        "vars": [
+          "srtt_ms"
+        ],
+        "invariants": [
+          "TCP.CC"
+        ]
+      },
+      {
+        "op": "add",
+        "vars": [
+          "srtt_ms"
+        ],
+        "invariants": [
+          "TCP.CC"
+        ]
+      },
+      {
+        "op": "sub",
+        "vars": [
+          "_rtx_off"
+        ],
+        "invariants": [
+          "TCP.OPTS"
+        ]
+      },
+      {
+        "op": "add",
+        "vars": [
+          "retries"
+        ],
+        "invariants": [
+          "TCP.RTO"
+        ]
+      },
+      {
+        "op": "add",
+        "vars": [
+          "retries"
+        ],
+        "invariants": [
+          "TCP.RTO"
+        ]
+      },
+      {
+        "op": "add",
+        "vars": [
+          "retries"
+        ],
+        "invariants": [
+          "TCP.RTO"
+        ]
+      },
+      {
+        "op": "add",
+        "vars": [
+          "retries"
+        ],
+        "invariants": [
+          "TCP.RTO"
+        ]
+      },
+      {
+        "op": "add",
+        "vars": [
+          "retries"
+        ],
+        "invariants": [
+          "TCP.RTO"
+        ]
+      },
+      {
+        "op": "add",
+        "vars": [
+          "retries"
+        ],
+        "invariants": [
+          "TCP.RTO"
+        ]
+      },
+      {
+        "op": "add",
+        "vars": [
+          "retries"
+        ],
+        "invariants": [
+          "TCP.RTO"
+        ]
+      },
+      {
+        "op": "add",
+        "vars": [
+          "retries"
+        ],
+        "invariants": [
+          "TCP.RTO"
+        ]
+      },
+      {
+        "op": "add",
+        "vars": [
+          "retries"
+        ],
+        "invariants": [
+          "TCP.RTO"
+        ]
+      },
+      {
+        "op": "add",
+        "vars": [
+          "retries"
+        ],
+        "invariants": [
+          "TCP.RTO"
+        ]
+      },
+      {
+        "op": "add",
+        "vars": [
+          "ka_sent"
+        ],
+        "invariants": [
+          "TCP.OPTS"
+        ]
+      }
+    ],
+    "dhcpv4_client": [
+      {
+        "op": "add",
+        "vars": [
+          "retries"
+        ],
+        "invariants": [
+          "DHCP.RETRIES"
+        ]
+      },
+      {
+        "op": "add",
+        "vars": [
+          "retries"
+        ],
+        "invariants": [
+          "DHCP.RETRIES"
+        ]
+      },
+      {
+        "op": "add",
+        "vars": [
+          "retries"
+        ],
+        "invariants": [
+          "DHCP.RETRIES"
+        ]
+      },
+      {
+        "op": "add",
+        "vars": [
+          "retries"
+        ],
+        "invariants": [
+          "DHCP.RETRIES"
+        ]
+      }
+    ],
+    "dns_resolver": [
+      {
+        "op": "add",
+        "vars": [
+          "retries"
+        ],
+        "invariants": [
+          "DNS.RETRIES"
+        ]
+      }
+    ],
+    "autoip_client": [
+      {
+        "op": "add",
+        "vars": [
+          "probe_num"
+        ],
+        "invariants": [
+          "AUTOIP.BOUNDS"
+        ]
+      },
+      {
+        "op": "add",
+        "vars": [
+          "conflicts"
+        ],
+        "invariants": [
+          "AUTOIP.BOUNDS"
+        ]
+      }
+    ],
+    "sntp_client": [
+      {
+        "op": "add",
+        "vars": [
+          "retries"
+        ],
+        "invariants": [
+          "SNTP.BOUNDS"
+        ]
+      }
+    ]
   }
 }

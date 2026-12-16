@@ -37,7 +37,7 @@ All headers in [code/include/](code/include/) carry `extern "C"` guards for dire
 - [spec/](spec/) — Protocol and software-architecture specifications (`spec/arch/`, `spec/stack/`).
 - [model/](model/) — Declarative IR 0.6 models for the 18 stack/architecture modules and the system wiring spec ([tcpip-stack-system.json](model/tcpip-stack-system.json)).
 - [formal/](formal/) — Lean 4.35.0 kernel proof harnesses (`formal/stack/`), universal multi-step trace-safety theorems ([SafetyTheorems.lean](formal/stack/SafetyTheorems.lean), [ModuleSafetyAudit.lean](formal/stack/ModuleSafetyAudit.lean)), and cross-module FIFO bus termination proofs ([verify_system_composition.py](formal/stack/verify_system_composition.py), [SystemCompositionCert.lean](formal/stack/SystemCompositionCert.lean)).
-- [code/](code/) — Public C/C++ headers ([code/include/](code/include/)), OS-independent runtime and socket facade ([code/src/](code/src/)), selectable `nosys`/`posix`/`freertos` ports ([code/ports/](code/ports/)), CMake package templates ([code/cmake/](code/cmake/)), generated C99 snapshots ([code/generated/stack/](code/generated/stack/)), and build/regeneration/release tools ([code/tools/](code/tools/)).
+- [code/](code/) — Public C/C++ headers ([code/include/](code/include/)), OS-independent runtime and socket facade ([code/src/](code/src/)), selectable `nosys`/`posix`/`freertos` ports ([code/ports/](code/ports/)), CMake package templates ([code/cmake/](code/cmake/)), Target NFR specs & Lean bounds certificate ([code/profiles/](code/profiles/)), generated C99 snapshots ([code/generated/stack/](code/generated/stack/)), and build/NFR/regeneration/release tools ([code/tools/](code/tools/)).
 - [tests/](tests/) — Python regression gates ([test_generated_stack.py](tests/test_generated_stack.py)), C99 functional suites ([stack_suite.c](tests/stack_suite.c)), Clang `libFuzzer` + strict wire fuzzer ([stack_fuzz.c](tests/stack_fuzz.c), [run_libfuzzer.py](tests/run_libfuzzer.py)), and the `llvm-cov` coverage gate ([run_coverage.py](tests/run_coverage.py)).
 - [demo/](demo/) — Out-of-tree demos, MCU selftest, and benchmarks: UDP loopback trace capture ([stack_demo.py](demo/stack_demo.py)), ARM Cortex-M3 bare-metal QEMU check ([cortex_m_check.py](demo/cortex_m_check.py)), isolated Linux `ip netns` + `/dev/net/tun` Dual-Stack kernel interop ([stack_tap_demo.c](demo/stack_tap_demo.c), [tap_interop.py](demo/tap_interop.py)), event-driven HTTP/1.1 + OpenSSL TLS 1.2/1.3 server & `curl` interop ([stack_http_tls_demo.c](demo/stack_http_tls_demo.c), [http_tls_interop.py](demo/http_tls_interop.py)), and throughput benchmark ([stack_bench.c](demo/stack_bench.c)).
 
@@ -49,7 +49,7 @@ The Dual-Stack IPv4 + IPv6 system includes:
 - **L4 & POSIX Sockets**: Dual-stack (IPv4 & IPv6) RFC 768 UDP (`udp_endpoint`, RFC 8200 non-zero UDPv6 checksum, `IPV6_V6ONLY`, BSD unbound TX auto-bind), RFC 9293/6298/5681/6582/7323/2018/5961/1122 11-state TCP (`tcp_connection` with simultaneous open, configurable listen backlog, Nagle + Delayed ACK / `TCP_NODELAY`, Keepalive, NewReno, Window Scale, Timestamps/RTT, 3-block SACK, 4-slot OOO coalescing, RFC 5961 challenge ACKs), plus BSD/POSIX socket parity in [code/include/tcpip_sock.h](code/include/tcpip_sock.h) (`tcpip_poll`, `tcpip_select`, `tcpip_fcntl`/`TCPIP_O_NONBLOCK`, `tcpip_shutdown`, `tcpip_getsockname`/`6`, `tcpip_getpeername`/`6`, `TCPIP_SO_RCVTIMEO`/`SNDTIMEO`, `TCPIP_SO_REUSEADDR`, `TCPIP_SO_BROADCAST`, `TCPIP_IP_TTL`/`IP_MULTICAST_TTL`, `TCPIP_IPV6_UNICAST_HOPS`/`IPV6_MULTICAST_HOPS`, `TCPIP_IP_ADD_MEMBERSHIP`/`DROP_MEMBERSHIP` & `TCPIP_IPV6_JOIN_GROUP`/`LEAVE_GROUP` with auto-leave on close, `TCPIP_MSG_PEEK`/`MSG_DONTWAIT`/`MSG_NOSIGNAL` via `tcpip_*_flags`, `tcpip_inet_pton`/`ntop`, `tcpip_getaddrinfo`/`freeaddrinfo`, `TCPIP_EAGAIN`/`EINPROGRESS`/`EADDRINUSE`/`EACCES`). Application-layer HTTP/1.1 + OpenSSL TLS 1.2/1.3 (`BIO_s_mem()`) is demonstrated in [demo/stack_http_tls_demo.c](demo/stack_http_tls_demo.c).
 - **Control & Service Discovery**: RFC 2131 DHCPv4 DORA client (`dhcpv4_client` with `BOUND`/`RENEWING`/`REBINDING` timers, `DHCPNAK`, `DHCPRELEASE`, `DHCPDECLINE`), RFC 8415 DHCPv6 client (`dhcpv6_client` Stateless + Stateful SARR/Renew/Rebind/Release), dual-stack RFC 1035/2782/3596 DNS resolver (`dns_resolver` with `A`/`AAAA`/`PTR`/`TXT`/`SRV` queries, 6-RR CNAME skip, RFC 1035 compressed label decoding, immediate `RCODE != 0` failure, TTL cache hit/expiry, and automatic `TC=1` DNS-over-TCP fallback via `dns.rx_inject`), RFC 6762 mDNS + RFC 6763 DNS-SD (`tcpip_mdns.h` over `224.0.0.251:5353` & `[ff02::fb]:5353`, `QU` unicast-response bit, `_services._dns-sd._udp.local`, `TTL=0` goodbye, integrated into `tcpip_getaddrinfo` `.local` resolution), RFC 3927 IPv4 Link-Local AutoIP (`autoip_client`: `169.254.1.0`–`169.254.254.255` probe/announce/conflict defense), and RFC 4330 dual-stack SNTP client (`sntp_client`: UDP/123 query, backoff retry, epoch offset calculation).
 
-Two compile-time profiles are configured via [code/include/tcpip_config.h](code/include/tcpip_config.h) (all capacities and optional module toggles remain overridable with `#ifndef`):
+Two compile-time profiles and three Target-Platform NFR specifications ([code/profiles/](code/profiles/): `standard.nfr.json`, `tiny.nfr.json`, `cortex-m3.nfr.json`, plus Lean range certificate `bounds-cert.json` driving `93` proof-carrying check elisions in non-strict builds while keeping 100% checks under `-DFSA_STRICT=1`) are enforced end-to-end across [code/include/tcpip_config.h](code/include/tcpip_config.h), codegen, and CI:
 
 - **Standard Dual-Stack profile (default)**: All 18 modules enabled (`12` TCP, `16` UDP, `16` ARP, `8` NDP, `2` IPv4 reassembly (`6528 B` + 3 OOO slots), `2` IPv6 reassembly (`6528 B` + 3 OOO slots), `4` DNS, `4` IGMPv2, `4` MLDv2 slots), `sizeof(tcpip_stack_system_t) = 380,608 B` (`371.69 KiB <= 384 KiB`).
 - **Tiny MCU profile (`-DTCPIP_PROFILE_TINY=1`)**: `2` TCP, `2` UDP, `4` ARP slots and optional modules disabled (`ipv4_reass`, `ipv6_icmpv6`, `ndp_neighbor`, `ipv6_reass`, `dhcpv4_client`, `dns_resolver`, `igmpv2_host`, `mldv2_host`, `dhcpv6_client`, `autoip_client`, `sntp_client`), fitting in **`50,288 B` (`49.11 KiB <= 56 KiB`)** of static RAM with zero IPv6/control RAM/Flash overhead.
@@ -61,9 +61,9 @@ Two compile-time profiles are configured via [code/include/tcpip_config.h](code/
 
 | Profile / Target | Generated `-Os` `.text` | Static `tcpip_stack_system_t` RAM |
 |---|---:|---:|
-| Standard Dual-Stack (Apple Clang arm64, 19 objects) | **`227,952 B` (`222.61 KiB <= 240 KiB`)** | **`380,608 B` (`371.69 KiB <= 384 KiB`)** |
+| Standard Dual-Stack (Apple Clang arm64, 19 objects) | **`226,368 B` (`221.06 KiB <= 240 KiB`)** | **`380,608 B` (`371.69 KiB <= 384 KiB`)** |
 | Standard Dual-Stack (Linux GCC / Clang x86_64 CI gates, 19 objects) | **`<= 240 KiB` (enforced in CI)** | **`<= 384 KiB` (enforced in CI)** |
-| Tiny MCU (Apple Clang arm64, 8 objects) | **`97,599 B` (`95.31 KiB <= 115 KiB`)** | **`50,288 B` (`49.11 KiB <= 56 KiB`)** |
+| Tiny MCU (Apple Clang arm64, 8 objects) | **`96,795 B` (`94.53 KiB <= 115 KiB`)** | **`50,288 B` (`49.11 KiB <= 56 KiB`)** |
 | Tiny MCU (Linux GCC / Clang x86_64 CI gates, 8 objects) | **`<= 115 KiB` (enforced in CI)** | **`<= 56 KiB` (enforced in CI)** |
 | ARM Cortex-M3 Bare-Metal Tiny (`arm-none-eabi-gcc -Os`, CI QEMU) | **`<= 75 KiB` Thumb-2 (enforced in CI)** | **`<= 64 KiB` SRAM (enforced in CI)** |
 
@@ -71,10 +71,10 @@ Two compile-time profiles are configured via [code/include/tcpip_config.h](code/
 
 | Workload | Measured Result |
 |---|---:|
-| Generated RFC 1071 checksum (`1460 B` x `200,000`) | **4,840.57 MiB/s** |
-| End-to-end UDP TX + RX (`1400 B` x `20,000`) | **717.03 kpps** (**8,030.69 Mbps**) |
-| End-to-end TCP `8 MiB` bulk stream | **3,660.35 Mbps** |
-| End-to-end TCP `64 B` ping-pong RTT | **4.72 µs / iter** |
+| Generated RFC 1071 checksum (`1460 B` x `200,000`) | **4,792.09 MiB/s** |
+| End-to-end UDP TX + RX (`1400 B` x `20,000`) | **720.10 kpps** (**8,065.10 Mbps**) |
+| End-to-end TCP `8 MiB` bulk stream | **3,685.48 Mbps** |
+| End-to-end TCP `64 B` ping-pong RTT | **4.55 µs / iter** |
 
 ### Embedded Hardware Reference (ESP32-C6 Wi-Fi, 3-Run Mean, `-Os`, `DIO`)
 
@@ -139,16 +139,19 @@ sudo python3 demo/tap_interop.py --out /tmp/tcpip-tap --require-tap --netns
 # Check static system composition + Lean certificate sync (148 DAG nodes, 197 edges, max rank 19, max fanout 3, 0 cycles)
 make stack-composition
 
+# Verify Target-Platform NFR Stage 1/2/3 specs & Lean bounds certificate (`code/profiles/*.nfr.json`)
+make stack-nfr FRAMEWORK=../Formal-Spec-Agent
+
 # Verify byte-identical C99 regeneration & all 18 Lean 4.35.0 timed + safety + composition proofs (zero sorry)
 make stack-regen FRAMEWORK=../Formal-Spec-Agent
 make stack-formal FRAMEWORK=../Formal-Spec-Agent LEAN=/path/to/lean OUT=/tmp/tcpip-stack-out
 ```
 
-Measured local `llvm-cov` coverage (`make stack-cov`): **`86.70%` total lines**, **`89.39%` generated C lines**, and **`92.91%` functions**.
+Measured local `llvm-cov` coverage (`make stack-cov`): **`86.73%` total lines**, **`89.41%` generated C lines**, and **`92.93%` functions**.
 
 ## Formal Verification Summary
 
-Every module under `model/arch/` and `model/stack/` passes `Formal-Spec-Agent`'s `lean-timed-check` under Lean `4.35.0` (pinned to commit `1fbbc9264f397236a82a2b65e66890c6bcc36f6f`) with **zero `sorry`** and standard Lean axioms only (`propext`, `Classical.choice`, `Quot.sound`). On top of the per-module contracts, [SafetyTheorems.lean](formal/stack/SafetyTheorems.lean) + [ModuleSafetyAudit.lean](formal/stack/ModuleSafetyAudit.lean) prove **7 universal multi-step trace-safety theorems** for every reachable snapshot (`126` instantiated audits across all `18` modules), and [SystemCompositionCert.lean](formal/stack/SystemCompositionCert.lean) proves cross-module **DAG acyclicity**, **bounded cascade depth (`<= 19`)**, and **Lyapunov termination of the FIFO event bus**:
+Every module under `model/arch/` and `model/stack/` passes `Formal-Spec-Agent`'s `lean-timed-check` under Lean `4.35.0` (pinned to commit `c6cd77fdf82938c1b61e6f48eca9433ce9c4bd71`) with **zero `sorry`** and standard Lean axioms only (`propext`, `Classical.choice`, `Quot.sound`). On top of the per-module contracts, [SafetyTheorems.lean](formal/stack/SafetyTheorems.lean) + [ModuleSafetyAudit.lean](formal/stack/ModuleSafetyAudit.lean) prove **7 universal multi-step trace-safety theorems** for every reachable snapshot (`126` instantiated audits across all `18` modules), and [SystemCompositionCert.lean](formal/stack/SystemCompositionCert.lean) proves cross-module **DAG acyclicity**, **bounded cascade depth (`<= 19`)**, and **Lyapunov termination of the FIFO event bus**:
 
 | Layer | Module | Generated Prefix | States | Raw Firings | Conflict Groups | Multi-Step Safety Theorems |
 |---|---|---|---:|---:|---:|---:|

@@ -83,11 +83,11 @@ static int fsa_stack_actor_run_action(fsa_stack_actor_machine_t *m, const fsa_va
             break;
         }
         case 2: {
-            m->v[0] = fsa_rt_add(rt, m->v[0], INT64_C(1));
+            m->v[0] = fsa_rt_add_cert(rt, m->v[0], INT64_C(1));
             break;
         }
         case 3: {
-            m->v[0] = fsa_rt_sub(rt, m->v[0], INT64_C(1));
+            m->v[0] = fsa_rt_sub_cert(rt, m->v[0], INT64_C(1));
             m->v[1] = fsa_rt_add(rt, m->v[1], INT64_C(1));
             break;
         }
@@ -188,7 +188,7 @@ static int fsa_stack_actor_advance(fsa_stack_actor_machine_t *m, int64_t at_ms, 
 
 int fsa_stack_actor_step_ws(fsa_stack_actor_machine_t *m, int64_t now_ms, int event, const fsa_val_t *args, int nargs, fsa_stack_actor_emit_fn on_emit, void *ctx, fsa_arena_t *arena, fsa_stack_actor_machine_t *saved_buf, int *last_rule_out) {
     int err = FSA_OK;
-    fsa_val_t ev_norm[1];
+    fsa_val_t ev_norm[1] = {0};
     if (!m || !arena || !arena->buf) return -FSA_ERR_INVALID_ARG;
     uint32_t entry_used = arena->used;
     fsa_rt_ctx_t rt = { arena, &err, FSA_STACK_ACTOR_BYTE_CAP, NULL };

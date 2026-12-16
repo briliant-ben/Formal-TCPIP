@@ -13,6 +13,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'code/tools'))
 sys.path.insert(0, str(ROOT / 'demo'))
 import build_stack  # noqa: E402
+import check_nfr  # noqa: E402
 import package_release  # noqa: E402
 import stack_demo  # noqa: E402
 
@@ -38,6 +39,7 @@ class GeneratedStackTests(unittest.TestCase):
             ROOT / 'formal/stack',
             ROOT / 'code/generated/stack', ROOT / 'code/include',
             ROOT / 'code/src', ROOT / 'code/ports', ROOT / 'code/tools', ROOT / 'code/cmake',
+            ROOT / 'code/profiles',
             ROOT / 'formal/stack/verify_system_composition.py',
             ROOT / 'tests/stack_suite.c', ROOT / 'tests/stack_fuzz.c',
             ROOT / 'demo/stack_live_driver.c', ROOT / 'demo/stack_demo.py', ROOT / 'demo/stack_bench.c',
@@ -65,14 +67,14 @@ class GeneratedStackTests(unittest.TestCase):
             )
             self.assertEqual(fast_build['status'], 'pass')
             self.assertLessEqual(fast_build['generated_text_bytes'], build_stack.MAX_GENERATED_TEXT_BYTES)
-            self.assertLessEqual(fast_build['system_ram_bytes'], 384 * 1024)
+            self.assertLessEqual(fast_build['system_ram_bytes'], build_stack.MAX_SYSTEM_RAM_BYTES)
 
             tiny_build = build_stack.build_stack(
                 troot / 'tiny', cc=cc, opt='-Os', run_size_check=True, check_freertos=True, tiny=True
             )
             self.assertEqual(tiny_build['status'], 'pass')
-            self.assertLessEqual(tiny_build['generated_text_bytes'], 115 * 1024)
-            self.assertLessEqual(tiny_build['system_ram_bytes'], 56 * 1024)
+            self.assertLessEqual(tiny_build['generated_text_bytes'], build_stack.MAX_TINY_TEXT_BYTES)
+            self.assertLessEqual(tiny_build['system_ram_bytes'], build_stack.MAX_TINY_RAM_BYTES)
 
             strict_build = build_stack.build_stack(
                 troot / 'strict', cc=cc, opt='-Os', extra_cflags='-DFSA_STRICT=1', check_freertos=True
@@ -181,7 +183,13 @@ class GeneratedStackTests(unittest.TestCase):
                 names = tf.getnames()
             self.assertIn('formal-tcpip-1.1.0/LICENSE', names)
             self.assertIn('formal-tcpip-1.1.0/CMakeLists.txt', names)
-            self.assertFalse(any('/spec/' in n or '/model/' in n or '/formal/' in n or '/tests/' in n or '/demo/' in n for n in names))
+            self.assertFalse(any('/spec/' in n or '/model/' in n or '/formal/' in n or '/tests/' in n or '/demo/' in n or '/profiles/' in n for n in names))
+
+    def test_nfr_profiles_and_bounds_cert_standalone(self):
+        nfr_res = check_nfr.check_nfr()
+        self.assertEqual(nfr_res['status'], 'pass')
+        self.assertGreater(nfr_res['proof_elided_ops_total'], 0)
+        self.assertEqual(sorted(nfr_res['profiles'].keys()), ['cortex-m3', 'standard', 'tiny'])
 
     def test_system_composition_dag_and_tap_compile(self):
         comp_res = subprocess.run(

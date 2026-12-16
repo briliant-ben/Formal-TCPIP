@@ -55,6 +55,13 @@ def run(framework: Path, python: Path, out: Path = None, verify: bool = False) -
             python_bin, '-S', '-m', 'formal_spec_agent', 'system-codegen',
             str(recipe), '--out', str(stage),
         ]
+        if pin.get('bounds_cert'):
+            cmd.extend([
+                '--bounds-cert', str(ROOT / pin['bounds_cert']),
+                '--formal-framework', str(ROOT / 'formal/stack/framework.json'),
+            ])
+        if pin.get('nfr_profile'):
+            cmd.extend(['--nfr', str(ROOT / pin['nfr_profile'])])
         env = dict(os.environ, PYTHONPATH=str(framework), PYTHONDONTWRITEBYTECODE='1')
         proc = subprocess.run(cmd, cwd=framework, env=env, capture_output=True, text=True)
         if proc.returncode != 0:
@@ -88,7 +95,7 @@ def run(framework: Path, python: Path, out: Path = None, verify: bool = False) -
             target.parent.mkdir(parents=True, exist_ok=True)
             shutil.copytree(stage, target)
 
-    return {
+    summary = {
         'schema': 'tcpip-stack-regen-v1',
         'status': 'pass',
         'mode': 'verify' if verify else 'write',
@@ -97,6 +104,11 @@ def run(framework: Path, python: Path, out: Path = None, verify: bool = False) -
         'output': str(target),
         'files': len(expected_files),
     }
+    if 'bounds_cert_sha256' in gen_manifest:
+        summary['bounds_cert_sha256'] = gen_manifest['bounds_cert_sha256']
+    if 'proof_elided_ops_total' in gen_manifest:
+        summary['proof_elided_ops_total'] = gen_manifest['proof_elided_ops_total']
+    return summary
 
 
 def main() -> int:

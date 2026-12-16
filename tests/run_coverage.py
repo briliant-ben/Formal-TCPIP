@@ -14,6 +14,18 @@ import sys
 ROOT = Path(__file__).resolve().parent.parent
 
 
+def _load_nfr_cov_thresholds() -> tuple[float, float, float]:
+    nfr_path = ROOT / "code/profiles/standard.nfr.json"
+    if nfr_path.is_file():
+        cov = json.loads(nfr_path.read_text(encoding="utf-8")).get("empirical_gates", {}).get("coverage", {})
+        return (
+            float(cov.get("min_line_cov", 85.0)),
+            float(cov.get("min_gen_line_cov", 88.0)),
+            float(cov.get("min_fn_cov", 90.0)),
+        )
+    return 85.0, 88.0, 90.0
+
+
 def _find_llvm_tool(name: str) -> str:
     found = shutil.which(name)
     if found:
@@ -205,12 +217,13 @@ def run_coverage(
 
 
 def main() -> int:
+    default_line_cov, default_gen_cov, default_fn_cov = _load_nfr_cov_thresholds()
     parser = argparse.ArgumentParser(description="Enforce llvm-cov code coverage thresholds on Formal-TCPIP.")
     parser.add_argument("--out", default="/tmp/tcpip-cov", help="Scratch build & profile output directory.")
     parser.add_argument("--cc", default="clang", help="Clang compiler binary.")
-    parser.add_argument("--min-line-cov", type=float, default=85.0, help="Minimum total line coverage %%.")
-    parser.add_argument("--min-gen-line-cov", type=float, default=88.0, help="Minimum generated C line coverage %%.")
-    parser.add_argument("--min-fn-cov", type=float, default=90.0, help="Minimum total function coverage %%.")
+    parser.add_argument("--min-line-cov", type=float, default=default_line_cov, help="Minimum total line coverage %%.")
+    parser.add_argument("--min-gen-line-cov", type=float, default=default_gen_cov, help="Minimum generated C line coverage %%.")
+    parser.add_argument("--min-fn-cov", type=float, default=default_fn_cov, help="Minimum total function coverage %%.")
     parser.add_argument("--fuzz-iters", type=int, default=2000, help="Standalone fuzzer iterations under profile.")
     args = parser.parse_args()
     return run_coverage(

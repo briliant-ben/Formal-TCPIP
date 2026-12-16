@@ -1,0 +1,105 @@
+{
+  "schema": "fsa-nfr-v1",
+  "profile": "cortex-m3",
+  "target": "arm-cortex-m3-thumb2-qemu",
+  "system_recipe": "model/tcpip-stack-system.json",
+  "params": {
+    "tcp_connection.cfg_rcv_wnd_max": 2048,
+    "tcp_connection.cfg_snd_buf_max": 2048,
+    "tcp_connection.cfg_delack_ms": 40,
+    "eth_ipv4_icmp.tx_ttl": 64,
+    "eth_ipv4_icmp.mtu": 1500
+  },
+  "codegen_controls": {
+    "opt_level": "-Os",
+    "fast_dispatch": true,
+    "sync_dispatch": true,
+    "concat_headroom_bytes": 64,
+    "proof_carrying_elision": true,
+    "strict_keeps_all_checks": true,
+    "profile_tiny": true,
+    "profile_macro": "TCPIP_PROFILE_TINY",
+    "config_header": "code/include/tcpip_config.h",
+    "compile_defines": [
+      "TCPIP_PROFILE_TINY=1",
+      "FSA_HOST_NO_SYS=1"
+    ],
+    "module_overrides": {
+      "ipv4_reass": {"enabled": false},
+      "dhcpv4_client": {"enabled": false},
+      "dns_resolver": {"enabled": false},
+      "igmpv2_host": {"enabled": false},
+      "ipv6_icmpv6": {"enabled": false},
+      "ndp_neighbor": {"enabled": false},
+      "ipv6_reass": {"enabled": false},
+      "mldv2_host": {"enabled": false},
+      "dhcpv6_client": {"enabled": false},
+      "autoip_client": {"enabled": false},
+      "sntp_client": {"enabled": false},
+      "arp_neighbor": {"capacity": 4},
+      "udp_endpoint": {"capacity": 4},
+      "eth_ipv4_icmp": {"arena_cap": 16384},
+      "tcp_connection": {
+        "capacity": 2,
+        "arena_cap": 16384,
+        "byte_var_caps": {
+          "snd_buf": 2048,
+          "ooo_buf": 1460,
+          "ooo2_buf": 64,
+          "ooo3_buf": 64,
+          "ooo4_buf": 64
+        }
+      }
+    },
+    "bus_overrides": {
+      "bus_queue_cap": 8,
+      "bus_pool_bytes": 6144,
+      "shared_arena_cap": 16384
+    }
+  },
+  "static_contracts": {
+    "zero_dynamic_alloc": true,
+    "max_system_ram_bytes": 57344,
+    "prove_byte_var_caps_from_lean": true,
+    "prove_arena_cap_sufficient": true,
+    "max_bus_dag_depth": 19,
+    "max_sync_call_depth": 6,
+    "max_sync_stack_bytes": 2048,
+    "assumptions": {
+      "max_wire_segment_bytes": 1500
+    },
+    "waived_bvar_caps": {
+      "tcp_connection.ooo2_buf": "Tiny SRAM tradeoff (64U vs 1460B envelope); ooo_buf=1460B handles single-hole OOO and multi-hole safely rejects via FSA_ERR_BYTE_CAP",
+      "tcp_connection.ooo3_buf": "Tiny SRAM tradeoff (64U vs 1460B envelope)",
+      "tcp_connection.ooo4_buf": "Tiny SRAM tradeoff (64U vs 1460B envelope)"
+    },
+    "hot_paths": [
+      {
+        "id": "udp_v4_tx_fast",
+        "route": [
+          "udp_endpoint.tx_ip",
+          "eth_ipv4_icmp.wire_tx"
+        ],
+        "max_full_packet_copies": 1,
+        "require_headroom_prepend": true,
+        "require_direct_output": true,
+        "require_arena_handoff": true
+      },
+      {
+        "id": "tcp_v4_tx_fast",
+        "route": [
+          "tcp_connection.tx_ip",
+          "eth_ipv4_icmp.wire_tx"
+        ],
+        "max_full_packet_copies": 1,
+        "require_headroom_prepend": true,
+        "require_direct_output": true
+      }
+    ]
+  },
+  "empirical_gates": {
+    "max_elf_text_bytes": 76800,
+    "max_elf_ram_bytes": 65536,
+    "max_system_ram_bytes": 57344
+  }
+}

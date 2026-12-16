@@ -410,7 +410,7 @@ static int fsa_ndp_run_action(fsa_ndp_machine_t *m, const fsa_val_t *ev, int aid
             break;
         }
         case 17: {
-            m->v[0] = fsa_rt_add(rt, m->v[0], INT64_C(1));
+            m->v[0] = fsa_rt_add_cert(rt, m->v[0], INT64_C(1));
             fsa_ndp_arm_tmr(m, rt, 0, INT64_C(250));
             {
                 fsa_slice_t _tep_0 = fsa_ndp_expr_18(m, rt);
@@ -428,7 +428,7 @@ static int fsa_ndp_run_action(fsa_ndp_machine_t *m, const fsa_val_t *ev, int aid
             break;
         }
         case 19: {
-            m->v[0] = fsa_rt_add(rt, m->v[0], INT64_C(1));
+            m->v[0] = fsa_rt_add_cert(rt, m->v[0], INT64_C(1));
             fsa_ndp_arm_tmr(m, rt, 0, INT64_C(250));
             {
                 fsa_slice_t _tep_0 = fsa_ndp_bvar(m, 1);
@@ -563,7 +563,7 @@ static int fsa_ndp_advance(fsa_ndp_machine_t *m, int64_t at_ms, fsa_ndp_emit_fn 
 
 int fsa_ndp_step_ws(fsa_ndp_machine_t *m, int64_t now_ms, int event, const fsa_val_t *args, int nargs, fsa_ndp_emit_fn on_emit, void *ctx, fsa_arena_t *arena, fsa_ndp_machine_t *saved_buf, int *last_rule_out) {
     int err = FSA_OK;
-    fsa_val_t ev_norm[5];
+    fsa_val_t ev_norm[5] = {0};
     if (!m || !arena || !arena->buf) return -FSA_ERR_INVALID_ARG;
     uint32_t entry_used = arena->used;
     fsa_rt_ctx_t rt = { arena, &err, FSA_NDP_BYTE_CAP, NULL };

@@ -178,7 +178,7 @@ static int fsa_frame_pool_advance(fsa_frame_pool_machine_t *m, int64_t at_ms, fs
 
 int fsa_frame_pool_step_ws(fsa_frame_pool_machine_t *m, int64_t now_ms, int event, const fsa_val_t *args, int nargs, fsa_frame_pool_emit_fn on_emit, void *ctx, fsa_arena_t *arena, fsa_frame_pool_machine_t *saved_buf, int *last_rule_out) {
     int err = FSA_OK;
-    fsa_val_t ev_norm[1];
+    fsa_val_t ev_norm[1] = {0};
     if (!m || !arena || !arena->buf) return -FSA_ERR_INVALID_ARG;
     uint32_t entry_used = arena->used;
     fsa_rt_ctx_t rt = { arena, &err, FSA_FRAME_POOL_BYTE_CAP, NULL };

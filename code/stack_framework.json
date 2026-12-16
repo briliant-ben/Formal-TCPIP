@@ -1,13 +1,18 @@
 {
   "schema": "tcpip-stack-codegen-framework-v1",
   "repository": "https://github.com/briliant-ben/Formal-Spec-Agent",
-  "commit": "1fbbc9264f397236a82a2b65e66890c6bcc36f6f",
+  "commit": "c6cd77fdf82938c1b61e6f48eca9433ce9c4bd71",
   "recipe": "model/tcpip-stack-system.json",
+  "bounds_cert": "code/profiles/bounds-cert.json",
+  "nfr_profile": "code/profiles/standard.nfr.json",
   "output_dir": "code/generated/stack",
   "source_files": {
-    "formal_spec_agent/codegen_lib.py": "8396517a3cfc073c710e5f8e05cfc0c068a7636b900d7244c3ba8b8e7a8b67f6",
-    "formal_spec_agent/codegen_lib_runtime.h": "17c6e988c61b89a334eb6bca39255f317b4477794bb7ce96aef8f1c2df5aa4c3",
-    "formal_spec_agent/system_codegen.py": "6802d6a5a4f55838c5adcf49ee3126865045f064b2d23057c5f719533bd96dd4",
-    "protocol_lab/ir.py": "9ad13f2218d3641eb7218a36a2edbf64f1710eee9548dde1897616e5e79bcfa7"
+    "formal_spec_agent/codegen_lib.py": "8d52ae0c58725c8479a4baeacbd750218ae5c767e7e61ec86f377dabf5e69ccf",
+    "formal_spec_agent/codegen_lib_runtime.h": "45b97319a3e134fe7c35266f304b1ad959098fd224e362321f0dbcf1b79ca1b2",
+    "formal_spec_agent/system_codegen.py": "f1417918b3a2680de85a01993624ccb6e2181373c3c7eb4a2c62ebb14e713345",
+    "formal_spec_agent/nfr_spec.py": "87855f1352f25fa9ce4e7cfab88c6119752e1ff3c869137deac248d0415fc79e",
+    "formal_spec_agent/nfr_static.py": "32400f0d8e6be97dcdbb22b7013e356e9cef80b994e4d0f196a30bf2b85a3064",
+    "formal_spec_agent/lean_bounds_cert.py": "6516bb8f396efdd6d21f1852235dcae39f4cd658023ef029886a7298c129458f",
+    "protocol_lab/ir.py": "710bcc067181fb8cfcfcd5268b83ff1a709f9580b46af70ff727da67a826bd38"
   }
 }

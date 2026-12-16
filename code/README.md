@@ -5,7 +5,7 @@
 [generated/stack/](generated/stack/) is generated directly from
 `model/tcpip-stack-system.json` and the 18 IR `0.6` modules via `Formal-Spec-Agent`
 `system-codegen` (`fsa-system-v1` + `c99-lib-v1`), pinned in
-[stack_framework.json](stack_framework.json) (`1fbbc9264f397236a82a2b65e66890c6bcc36f6f`):
+[stack_framework.json](stack_framework.json) (`c6cd77fdf82938c1b61e6f48eca9433ce9c4bd71`):
 
 - `include/`: public C/C++ headers (`extern "C"` guarded):
   - [include/tcpip_config.h](include/tcpip_config.h): compile-time profile header (`TCPIP_PROFILE_TINY` vs Standard Dual-Stack) overriding slot capacities, `bus_pool` size, and optional module toggles.
@@ -20,16 +20,18 @@
   - [ports/posix/tcpip_os_port_posix.c](ports/posix/tcpip_os_port_posix.c) & [ports/posix/tcpip_wire_posix.c](ports/posix/tcpip_wire_posix.c): POSIX `pthread` actor mode (`FSA_HOST_NO_SYS=0`), `127.0.0.1` UDP loopback wire bridge, and Linux `/dev/net/tun` TAP bridge.
   - [ports/freertos/tcpip_os_port_freertos.c](ports/freertos/tcpip_os_port_freertos.c): standard FreeRTOS task/semaphore/queue port (`FSA_HOST_FREERTOS=1`).
 - `generated/stack/`: generated C99 state machines (`fsa_lib_runtime.h`, `tcpip_stack.{h,c}`, and `fsa_*.{h,c}`).
-- `tools/`: [tools/build_stack.py](tools/build_stack.py), [tools/regenerate_stack.py](tools/regenerate_stack.py), [tools/package_release.py](tools/package_release.py), and [tools/author_models.py](tools/author_models.py).
+- `profiles/`: Target-Platform Non-Functional Requirements (`fsa-nfr-v1` in [profiles/standard.nfr.json](profiles/standard.nfr.json), [profiles/tiny.nfr.json](profiles/tiny.nfr.json), [profiles/cortex-m3.nfr.json](profiles/cortex-m3.nfr.json)) and Lean bounds certificate ([profiles/bounds-cert.json](profiles/bounds-cert.json)) governing Stage 1 parameter bounds, Stage 2 codegen control / proof-carrying elision / static resource contracts, and Stage 3 empirical budgets (excluded from standalone release archives).
+- `tools/`: [tools/build_stack.py](tools/build_stack.py), [tools/check_nfr.py](tools/check_nfr.py), [tools/regenerate_stack.py](tools/regenerate_stack.py), [tools/package_release.py](tools/package_release.py), and [tools/author_models.py](tools/author_models.py).
 - `cmake/`: [cmake/FormalTCPIPConfig.cmake.in](cmake/FormalTCPIPConfig.cmake.in) for `find_package(FormalTCPIP)`.
 
 CMake targets exported at the repository root: `FormalTCPIP::nosys` (`tcpip_stack_nosys`), `FormalTCPIP::posix` (`tcpip_stack_posix`), and optional `FormalTCPIP::freertos` (`-DTCPIP_ENABLE_FREERTOS=ON`), along with compatibility aliases `tcpip::nosys`, `tcpip::posix`, and `tcpip::freertos`.
 
 ```sh
+python3 code/tools/check_nfr.py --framework ../Formal-Spec-Agent
 python3 code/tools/build_stack.py --out /tmp/tcpip-stack-build --run-size-check --check-freertos
 python3 code/tools/build_stack.py --out /tmp/tcpip-stack-tiny --tiny --run-size-check --check-freertos
 python3 code/tools/regenerate_stack.py --framework ../Formal-Spec-Agent --verify
-python3 code/tools/package_release.py --version 1.0.0 --out /tmp/formal-tcpip-release
+python3 code/tools/package_release.py --version 1.1.0 --out /tmp/formal-tcpip-release
 ```
 
 Next: [tests](../tests/README.md).

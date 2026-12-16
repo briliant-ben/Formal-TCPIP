@@ -418,7 +418,7 @@ static int fsa_dns_run_action(fsa_dns_machine_t *m, const fsa_val_t *ev, int aid
             break;
         }
         case 8: {
-            m->v[2] = fsa_rt_add(rt, m->v[2], INT64_C(1));
+            m->v[2] = fsa_rt_add_cert(rt, m->v[2], INT64_C(1));
             fsa_dns_arm_tmr(m, rt, 0, INT64_C(1000));
             {
                 fsa_slice_t _tep_0 = fsa_dns_bvar(m, 0);
@@ -566,7 +566,7 @@ static int fsa_dns_advance(fsa_dns_machine_t *m, int64_t at_ms, fsa_dns_emit_fn 
 
 int fsa_dns_step_ws(fsa_dns_machine_t *m, int64_t now_ms, int event, const fsa_val_t *args, int nargs, fsa_dns_emit_fn on_emit, void *ctx, fsa_arena_t *arena, fsa_dns_machine_t *saved_buf, int *last_rule_out) {
     int err = FSA_OK;
-    fsa_val_t ev_norm[5];
+    fsa_val_t ev_norm[5] = {0};
     if (!m || !arena || !arena->buf) return -FSA_ERR_INVALID_ARG;
     uint32_t entry_used = arena->used;
     fsa_rt_ctx_t rt = { arena, &err, FSA_DNS_BYTE_CAP, NULL };

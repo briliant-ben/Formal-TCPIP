@@ -24,8 +24,17 @@ TINY_GENERATED_SOURCES = [
     "code/generated/stack/tcpip_stack.c",
 ]
 
-MAX_CM3_TEXT_BYTES = 75 * 1024
-MAX_CM3_RAM_BYTES = 64 * 1024
+def _load_cm3_budget(key: str, fallback: int) -> int:
+    nfr_path = ROOT / "code/profiles/cortex-m3.nfr.json"
+    if nfr_path.is_file():
+        gates = json.loads(nfr_path.read_text(encoding="utf-8")).get("empirical_gates", {})
+        if key in gates:
+            return int(gates[key])
+    return fallback
+
+
+MAX_CM3_TEXT_BYTES = _load_cm3_budget("max_elf_text_bytes", 75 * 1024)
+MAX_CM3_RAM_BYTES = _load_cm3_budget("max_elf_ram_bytes", 64 * 1024)
 
 
 def main() -> int:

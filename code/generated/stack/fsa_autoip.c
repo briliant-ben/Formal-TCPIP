@@ -235,7 +235,7 @@ static void fsa_autoip_act_blk_0(fsa_autoip_machine_t *m, fsa_autoip_emit_ctx_t 
     fsa_autoip_assign_bvar(rt, m, 1, fsa_rt_cat3(rt, fsa_slice_make(fsa_autoip_lit_0, 2U), fsa_autoip_expr_35(m, rt), fsa_autoip_expr_25(m, rt)));
     m->v[2] = INT64_C(1);
     m->v[3] = INT64_C(0);
-    m->v[4] = fsa_min(fsa_rt_add(rt, m->v[4], INT64_C(1)), INT64_C(10));
+    m->v[4] = fsa_min(fsa_rt_add_cert(rt, m->v[4], INT64_C(1)), INT64_C(10));
     fsa_autoip_arm_tmr(m, rt, 0, ((m->v[4] >= INT64_C(10)) ? INT64_C(1000) : INT64_C(200)));
     {
         fsa_slice_t _tep_0 = fsa_autoip_bvar(m, 0);
@@ -302,7 +302,7 @@ static int fsa_autoip_run_action(fsa_autoip_machine_t *m, const fsa_val_t *ev, i
             break;
         }
         case 3: {
-            m->v[2] = fsa_rt_add(rt, m->v[2], INT64_C(1));
+            m->v[2] = fsa_rt_add_cert(rt, m->v[2], INT64_C(1));
             fsa_autoip_arm_tmr(m, rt, 0, INT64_C(200));
             {
                 fsa_slice_t _tep_0 = fsa_autoip_bvar(m, 0);
@@ -466,7 +466,7 @@ static int fsa_autoip_advance(fsa_autoip_machine_t *m, int64_t at_ms, fsa_autoip
 
 int fsa_autoip_step_ws(fsa_autoip_machine_t *m, int64_t now_ms, int event, const fsa_val_t *args, int nargs, fsa_autoip_emit_fn on_emit, void *ctx, fsa_arena_t *arena, fsa_autoip_machine_t *saved_buf, int *last_rule_out) {
     int err = FSA_OK;
-    fsa_val_t ev_norm[4];
+    fsa_val_t ev_norm[4] = {0};
     if (!m || !arena || !arena->buf) return -FSA_ERR_INVALID_ARG;
     uint32_t entry_used = arena->used;
     fsa_rt_ctx_t rt = { arena, &err, FSA_AUTOIP_BYTE_CAP, NULL };

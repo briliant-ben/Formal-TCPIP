@@ -246,7 +246,7 @@ static int fsa_sntp_run_action(fsa_sntp_machine_t *m, const fsa_val_t *ev, int a
             break;
         }
         case 3: {
-            m->v[1] = fsa_rt_add(rt, m->v[1], INT64_C(1));
+            m->v[1] = fsa_rt_add_cert(rt, m->v[1], INT64_C(1));
             fsa_sntp_arm_tmr(m, rt, 0, INT64_C(1000));
             {
                 fsa_slice_t _tep_0 = fsa_sntp_bvar(m, 0);
@@ -375,7 +375,7 @@ static int fsa_sntp_advance(fsa_sntp_machine_t *m, int64_t at_ms, fsa_sntp_emit_
 
 int fsa_sntp_step_ws(fsa_sntp_machine_t *m, int64_t now_ms, int event, const fsa_val_t *args, int nargs, fsa_sntp_emit_fn on_emit, void *ctx, fsa_arena_t *arena, fsa_sntp_machine_t *saved_buf, int *last_rule_out) {
     int err = FSA_OK;
-    fsa_val_t ev_norm[3];
+    fsa_val_t ev_norm[3] = {0};
     if (!m || !arena || !arena->buf) return -FSA_ERR_INVALID_ARG;
     uint32_t entry_used = arena->used;
     fsa_rt_ctx_t rt = { arena, &err, FSA_SNTP_BYTE_CAP, NULL };

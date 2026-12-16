@@ -306,7 +306,7 @@ static int fsa_udp_advance(fsa_udp_machine_t *m, int64_t at_ms, fsa_udp_emit_fn 
 
 int fsa_udp_step_ws(fsa_udp_machine_t *m, int64_t now_ms, int event, const fsa_val_t *args, int nargs, fsa_udp_emit_fn on_emit, void *ctx, fsa_arena_t *arena, fsa_udp_machine_t *saved_buf, int *last_rule_out) {
     int err = FSA_OK;
-    fsa_val_t ev_norm[5];
+    fsa_val_t ev_norm[5] = {0};
     if (!m || !arena || !arena->buf) return -FSA_ERR_INVALID_ARG;
     uint32_t entry_used = arena->used;
     fsa_rt_ctx_t rt = { arena, &err, FSA_UDP_BYTE_CAP, NULL };

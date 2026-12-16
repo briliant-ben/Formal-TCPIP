@@ -1,0 +1,1767 @@
+{
+  "schema": "fsa-lean-bounds-cert-v1",
+  "recipe": "tcpip-stack-system.json",
+  "recipe_sha256": "5f6a686498da4ab5e6926e5d54f3df153f3ab8cbb5f5e4f4c58a4be9af98b1aa",
+  "formal_framework_commit": "c6cd77fdf82938c1b61e6f48eca9433ce9c4bd71",
+  "modules": {
+    "sys_port": {
+      "model": "arch/sys_port.json",
+      "model_sha256": "6c4bf5674e6504476852145be96c983c2efa51d8129c7103f3ebad336f4df717",
+      "proof_manifest_sha256": "01c2bac60cd5582a74a221f297201f85b399d0b02223b0727ec83bdf0140d35c",
+      "int_bounds": {
+        "mbox_live": {
+          "lo": 0,
+          "hi": 256,
+          "elision_safe": true,
+          "invariants": [
+            "SP.MBOX_BOUNDS"
+          ]
+        },
+        "sem_live": {
+          "lo": 0,
+          "hi": 256,
+          "elision_safe": true,
+          "invariants": [
+            "SP.SEM_BOUNDS"
+          ]
+        },
+        "threads_live": {
+          "lo": 0,
+          "hi": 64,
+          "elision_safe": true,
+          "invariants": [
+            "SP.THR_BOUNDS"
+          ]
+        }
+      },
+      "byte_len_bounds": {}
+    },
+    "frame_pool": {
+      "model": "arch/frame_pool.json",
+      "model_sha256": "5049b55cef436d8826b05176b10c46fb247b6773e0d01460db4f69097414898f",
+      "proof_manifest_sha256": "cf19411b4b4d631bf57ebdaa97c716303b360adfc44d24f4ad0ca7ab9c2f091e",
+      "int_bounds": {
+        "free_slots": {
+          "lo": 0,
+          "hi": null,
+          "elision_safe": false,
+          "invariants": [
+            "FP.BOUNDS"
+          ]
+        },
+        "used_slots": {
+          "lo": 0,
+          "hi": null,
+          "elision_safe": false,
+          "invariants": [
+            "FP.BOUNDS"
+          ]
+        }
+      },
+      "byte_len_bounds": {}
+    },
+    "stack_actor": {
+      "model": "arch/stack_actor.json",
+      "model_sha256": "449c20c193ef03526367ebfd8b52b6228760a3d64b650e625ecaffa7848bbec9",
+      "proof_manifest_sha256": "e6c4dd7cd54875d722fd531dd05921e8e3d719abe46a02a31f18b9cf625f369c",
+      "int_bounds": {
+        "dispatched_total": {
+          "lo": 0,
+          "hi": null,
+          "elision_safe": false,
+          "invariants": [
+            "SA.TOT_NONNEG"
+          ]
+        },
+        "q_depth": {
+          "lo": 0,
+          "hi": 64,
+          "elision_safe": true,
+          "invariants": [
+            "SA.Q_BOUNDS"
+          ]
+        }
+      },
+      "byte_len_bounds": {}
+    },
+    "eth_ipv4_icmp": {
+      "model": "stack/eth_ipv4_icmp.json",
+      "model_sha256": "92d003d8f8a7f12ee6af5d951e1b51dbdae5c4724b430e02da362ece7a6ec5a3",
+      "proof_manifest_sha256": "d557e0af5ce83244a6a61807c3f7a4fe03a8d33b655b2ea4b339ed43b4463a10",
+      "int_bounds": {
+        "ip_id": {
+          "lo": 1,
+          "hi": 65535,
+          "elision_safe": false,
+          "invariants": [
+            "ETH.IPID"
+          ]
+        },
+        "mtu": {
+          "lo": 256,
+          "hi": 1500,
+          "elision_safe": true,
+          "invariants": [
+            "ETH.MTU"
+          ]
+        },
+        "raw_enabled": {
+          "lo": 0,
+          "hi": 1,
+          "elision_safe": true,
+          "invariants": [
+            "ETH.VLAN_RAW"
+          ]
+        },
+        "rt0_plen": {
+          "lo": -1,
+          "hi": 32,
+          "elision_safe": true,
+          "invariants": [
+            "ETH.LEN_RT_MC"
+          ]
+        },
+        "rt1_plen": {
+          "lo": -1,
+          "hi": 32,
+          "elision_safe": true,
+          "invariants": [
+            "ETH.LEN_RT_MC"
+          ]
+        },
+        "rt2_plen": {
+          "lo": -1,
+          "hi": 32,
+          "elision_safe": true,
+          "invariants": [
+            "ETH.LEN_RT_MC"
+          ]
+        },
+        "rt3_plen": {
+          "lo": -1,
+          "hi": 32,
+          "elision_safe": true,
+          "invariants": [
+            "ETH.LEN_RT_MC"
+          ]
+        },
+        "rt_next": {
+          "lo": 0,
+          "hi": 3,
+          "elision_safe": true,
+          "invariants": [
+            "ETH.LEN_RT_MC"
+          ]
+        },
+        "rx_frames": {
+          "lo": 0,
+          "hi": null,
+          "elision_safe": false,
+          "invariants": [
+            "ETH.RXCNT"
+          ]
+        },
+        "tx_ttl": {
+          "lo": 1,
+          "hi": 255,
+          "elision_safe": true,
+          "invariants": [
+            "ETH.MTU"
+          ]
+        },
+        "vlan_id": {
+          "lo": 0,
+          "hi": 4094,
+          "elision_safe": true,
+          "invariants": [
+            "ETH.VLAN_RAW"
+          ]
+        },
+        "vlan_pcp": {
+          "lo": 0,
+          "hi": 7,
+          "elision_safe": true,
+          "invariants": [
+            "ETH.VLAN_RAW"
+          ]
+        }
+      },
+      "byte_len_bounds": {
+        "local_ip": {
+          "min": 4,
+          "max": 4,
+          "param_max": [],
+          "invariants": [
+            "ETH.LEN_IP"
+          ]
+        },
+        "netmask": {
+          "min": 4,
+          "max": 4,
+          "param_max": [],
+          "invariants": [
+            "ETH.LEN_IP"
+          ]
+        },
+        "gateway": {
+          "min": 4,
+          "max": 4,
+          "param_max": [],
+          "invariants": [
+            "ETH.LEN_IP"
+          ]
+        },
+        "local_mac": {
+          "min": 6,
+          "max": 6,
+          "param_max": [],
+          "invariants": [
+            "ETH.LEN_IP"
+          ]
+        },
+        "dns_ip": {
+          "min": 4,
+          "max": 4,
+          "param_max": [],
+          "invariants": [
+            "ETH.LEN_IP"
+          ]
+        },
+        "rt0_net": {
+          "min": 4,
+          "max": 4,
+          "param_max": [],
+          "invariants": [
+            "ETH.LEN_RT_MC"
+          ]
+        },
+        "rt0_mask": {
+          "min": 4,
+          "max": 4,
+          "param_max": [],
+          "invariants": [
+            "ETH.LEN_RT_MC"
+          ]
+        },
+        "rt0_gw": {
+          "min": 4,
+          "max": 4,
+          "param_max": [],
+          "invariants": [
+            "ETH.LEN_RT_MC"
+          ]
+        },
+        "rt1_net": {
+          "min": 4,
+          "max": 4,
+          "param_max": [],
+          "invariants": [
+            "ETH.LEN_RT_MC"
+          ]
+        },
+        "rt1_mask": {
+          "min": 4,
+          "max": 4,
+          "param_max": [],
+          "invariants": [
+            "ETH.LEN_RT_MC"
+          ]
+        },
+        "rt1_gw": {
+          "min": 4,
+          "max": 4,
+          "param_max": [],
+          "invariants": [
+            "ETH.LEN_RT_MC"
+          ]
+        },
+        "rt2_net": {
+          "min": 4,
+          "max": 4,
+          "param_max": [],
+          "invariants": [
+            "ETH.LEN_RT_MC"
+          ]
+        },
+        "rt2_mask": {
+          "min": 4,
+          "max": 4,
+          "param_max": [],
+          "invariants": [
+            "ETH.LEN_RT_MC"
+          ]
+        },
+        "rt2_gw": {
+          "min": 4,
+          "max": 4,
+          "param_max": [],
+          "invariants": [
+            "ETH.LEN_RT_MC"
+          ]
+        },
+        "rt3_net": {
+          "min": 4,
+          "max": 4,
+          "param_max": [],
+          "invariants": [
+            "ETH.LEN_RT_MC"
+          ]
+        },
+        "rt3_mask": {
+          "min": 4,
+          "max": 4,
+          "param_max": [],
+          "invariants": [
+            "ETH.LEN_RT_MC"
+          ]
+        },
+        "rt3_gw": {
+          "min": 4,
+          "max": 4,
+          "param_max": [],
+          "invariants": [
+            "ETH.LEN_RT_MC"
+          ]
+        },
+        "mc0_ip": {
+          "min": 4,
+          "max": 4,
+          "param_max": [],
+          "invariants": [
+            "ETH.LEN_RT_MC"
+          ]
+        },
+        "mc1_ip": {
+          "min": 4,
+          "max": 4,
+          "param_max": [],
+          "invariants": [
+            "ETH.LEN_RT_MC"
+          ]
+        },
+        "mc2_ip": {
+          "min": 4,
+          "max": 4,
+          "param_max": [],
+          "invariants": [
+            "ETH.LEN_RT_MC"
+          ]
+        },
+        "mc3_ip": {
+          "min": 4,
+          "max": 4,
+          "param_max": [],
+          "invariants": [
+            "ETH.LEN_RT_MC"
+          ]
+        },
+        "_nh_ip": {
+          "min": null,
+          "max": 4,
+          "param_max": [],
+          "invariants": [
+            "ETH.LEN_RT_MC"
+          ]
+        },
+        "_nh_dst": {
+          "min": null,
+          "max": 4,
+          "param_max": [],
+          "invariants": [
+            "ETH.LEN_RT_MC"
+          ]
+        }
+      }
+    },
+    "arp_neighbor": {
+      "model": "stack/arp_neighbor.json",
+      "model_sha256": "633ecc29032ab8ffe6311430c83a2c2813524e2ab2579fca547fa3a5352c0685",
+      "proof_manifest_sha256": "8bba1abb9f3f6c2e1fdda19711b1d4c8134319915c2350be08171226156e4771",
+      "int_bounds": {
+        "retries": {
+          "lo": 0,
+          "hi": 4,
+          "elision_safe": true,
+          "invariants": [
+            "ARP.RETRIES"
+          ]
+        },
+        "vlan_tci": {
+          "lo": 0,
+          "hi": 65535,
+          "elision_safe": true,
+          "invariants": [
+            "ARP.VLAN"
+          ]
+        }
+      },
+      "byte_len_bounds": {
+        "ip": {
+          "min": null,
+          "max": 4,
+          "param_max": [],
+          "invariants": [
+            "ARP.LEN_IP"
+          ]
+        },
+        "mac": {
+          "min": null,
+          "max": 6,
+          "param_max": [],
+          "invariants": [
+            "ARP.LEN_MAC"
+          ]
+        },
+        "pending_pkt": {
+          "min": null,
+          "max": 1500,
+          "param_max": [],
+          "invariants": [
+            "ARP.LEN_PKT"
+          ]
+        }
+      }
+    },
+    "ipv4_reass": {
+      "model": "stack/ipv4_reass.json",
+      "model_sha256": "89893f6436c39e5411fa323f9fc3db38136fc8fef73cc289228af9eefa9831e0",
+      "proof_manifest_sha256": "6cd7b2fa1c5540509ea65a67ecfae2071dea960cf23f110699713d4ddab7f311",
+      "int_bounds": {
+        "o0": {
+          "lo": -1,
+          "hi": null,
+          "elision_safe": false,
+          "invariants": [
+            "REASS.OFFS"
+          ]
+        },
+        "o1": {
+          "lo": -1,
+          "hi": null,
+          "elision_safe": false,
+          "invariants": [
+            "REASS.OFFS"
+          ]
+        },
+        "o2": {
+          "lo": -1,
+          "hi": null,
+          "elision_safe": false,
+          "invariants": [
+            "REASS.OFFS"
+          ]
+        },
+        "total_len": {
+          "lo": 0,
+          "hi": 6528,
+          "elision_safe": true,
+          "invariants": [
+            "REASS.OFFS"
+          ]
+        }
+      },
+      "byte_len_bounds": {
+        "src_ip": {
+          "min": null,
+          "max": 4,
+          "param_max": [],
+          "invariants": [
+            "REASS.LEN_IP"
+          ]
+        },
+        "dst_ip": {
+          "min": null,
+          "max": 4,
+          "param_max": [],
+          "invariants": [
+            "REASS.LEN_IP"
+          ]
+        },
+        "buf": {
+          "min": null,
+          "max": 6528,
+          "param_max": [],
+          "invariants": [
+            "REASS.LEN_F"
+          ]
+        },
+        "s0": {
+          "min": null,
+          "max": 1500,
+          "param_max": [],
+          "invariants": [
+            "REASS.LEN_F"
+          ]
+        },
+        "s1": {
+          "min": null,
+          "max": 1500,
+          "param_max": [],
+          "invariants": [
+            "REASS.LEN_F"
+          ]
+        },
+        "s2": {
+          "min": null,
+          "max": 1500,
+          "param_max": [],
+          "invariants": [
+            "REASS.LEN_F"
+          ]
+        },
+        "hdr": {
+          "min": null,
+          "max": 60,
+          "param_max": [],
+          "invariants": [
+            "REASS.LEN_F"
+          ]
+        }
+      }
+    },
+    "ipv6_icmpv6": {
+      "model": "stack/ipv6_icmpv6.json",
+      "model_sha256": "423c82802d7b0dfc3649971d00298ccc8966889443058d6aeb0f9a8c500f944c",
+      "proof_manifest_sha256": "bf4685fe0bdeb98696bd79864850eec524b79df1984398e4af6aabf87090d794",
+      "int_bounds": {
+        "dad_state": {
+          "lo": 0,
+          "hi": 3,
+          "elision_safe": true,
+          "invariants": [
+            "IPV6.BOUNDS"
+          ]
+        },
+        "dhcp6_xid": {
+          "lo": 1,
+          "hi": 16777215,
+          "elision_safe": true,
+          "invariants": [
+            "IPV6.BOUNDS"
+          ]
+        },
+        "gua2_plen": {
+          "lo": 0,
+          "hi": 128,
+          "elision_safe": true,
+          "invariants": [
+            "IPV6.BOUNDS"
+          ]
+        },
+        "gua2_state": {
+          "lo": 0,
+          "hi": 4,
+          "elision_safe": true,
+          "invariants": [
+            "IPV6.BOUNDS"
+          ]
+        },
+        "gua_plen": {
+          "lo": 0,
+          "hi": 128,
+          "elision_safe": true,
+          "invariants": [
+            "IPV6.BOUNDS"
+          ]
+        },
+        "gua_state": {
+          "lo": 0,
+          "hi": 4,
+          "elision_safe": true,
+          "invariants": [
+            "IPV6.BOUNDS"
+          ]
+        },
+        "mtu6": {
+          "lo": 1280,
+          "hi": 1500,
+          "elision_safe": true,
+          "invariants": [
+            "IPV6.BOUNDS"
+          ]
+        },
+        "pmtu0_val": {
+          "lo": 1280,
+          "hi": 1500,
+          "elision_safe": true,
+          "invariants": [
+            "IPV6.BOUNDS"
+          ]
+        },
+        "pmtu1_val": {
+          "lo": 1280,
+          "hi": 1500,
+          "elision_safe": true,
+          "invariants": [
+            "IPV6.BOUNDS"
+          ]
+        },
+        "pmtu2_val": {
+          "lo": 1280,
+          "hi": 1500,
+          "elision_safe": true,
+          "invariants": [
+            "IPV6.BOUNDS"
+          ]
+        },
+        "pmtu3_val": {
+          "lo": 1280,
+          "hi": 1500,
+          "elision_safe": true,
+          "invariants": [
+            "IPV6.BOUNDS"
+          ]
+        },
+        "pmtu_rr": {
+          "lo": 0,
+          "hi": 3,
+          "elision_safe": true,
+          "invariants": [
+            "IPV6.BOUNDS"
+          ]
+        },
+        "raw_enabled": {
+          "lo": 0,
+          "hi": 1,
+          "elision_safe": true,
+          "invariants": [
+            "IPV6.BOUNDS"
+          ]
+        },
+        "rs_retries": {
+          "lo": 0,
+          "hi": 3,
+          "elision_safe": true,
+          "invariants": [
+            "IPV6.BOUNDS"
+          ]
+        },
+        "rt0_plen": {
+          "lo": 0,
+          "hi": 128,
+          "elision_safe": true,
+          "invariants": [
+            "IPV6.BOUNDS"
+          ]
+        },
+        "rt1_plen": {
+          "lo": 0,
+          "hi": 128,
+          "elision_safe": true,
+          "invariants": [
+            "IPV6.BOUNDS"
+          ]
+        },
+        "tx_hlim": {
+          "lo": 1,
+          "hi": 255,
+          "elision_safe": true,
+          "invariants": [
+            "IPV6.BOUNDS"
+          ]
+        },
+        "vlan_id": {
+          "lo": 0,
+          "hi": 4094,
+          "elision_safe": true,
+          "invariants": [
+            "IPV6.BOUNDS"
+          ]
+        },
+        "vlan_pcp": {
+          "lo": 0,
+          "hi": 7,
+          "elision_safe": true,
+          "invariants": [
+            "IPV6.BOUNDS"
+          ]
+        }
+      },
+      "byte_len_bounds": {
+        "local_mac": {
+          "min": null,
+          "max": 6,
+          "param_max": [],
+          "invariants": [
+            "IPV6.LENS"
+          ]
+        },
+        "ll_ip": {
+          "min": null,
+          "max": 16,
+          "param_max": [],
+          "invariants": [
+            "IPV6.LENS"
+          ]
+        },
+        "gua_ip": {
+          "min": null,
+          "max": 16,
+          "param_max": [],
+          "invariants": [
+            "IPV6.LENS"
+          ]
+        },
+        "gua_prefix": {
+          "min": null,
+          "max": 16,
+          "param_max": [],
+          "invariants": [
+            "IPV6.LENS"
+          ]
+        },
+        "gua2_ip": {
+          "min": null,
+          "max": 16,
+          "param_max": [],
+          "invariants": [
+            "IPV6.LENS"
+          ]
+        },
+        "gua2_prefix": {
+          "min": null,
+          "max": 16,
+          "param_max": [],
+          "invariants": [
+            "IPV6.LENS"
+          ]
+        },
+        "gateway6": {
+          "min": null,
+          "max": 16,
+          "param_max": [],
+          "invariants": [
+            "IPV6.LENS"
+          ]
+        },
+        "dns_ip6": {
+          "min": null,
+          "max": 16,
+          "param_max": [],
+          "invariants": [
+            "IPV6.LENS"
+          ]
+        },
+        "mcast6_0": {
+          "min": null,
+          "max": 16,
+          "param_max": [],
+          "invariants": [
+            "IPV6.LENS"
+          ]
+        },
+        "mcast6_1": {
+          "min": null,
+          "max": 16,
+          "param_max": [],
+          "invariants": [
+            "IPV6.LENS"
+          ]
+        },
+        "rt0_net": {
+          "min": null,
+          "max": 16,
+          "param_max": [],
+          "invariants": [
+            "IPV6.LENS"
+          ]
+        },
+        "rt0_gw": {
+          "min": null,
+          "max": 16,
+          "param_max": [],
+          "invariants": [
+            "IPV6.LENS"
+          ]
+        },
+        "rt1_net": {
+          "min": null,
+          "max": 16,
+          "param_max": [],
+          "invariants": [
+            "IPV6.LENS"
+          ]
+        },
+        "rt1_gw": {
+          "min": null,
+          "max": 16,
+          "param_max": [],
+          "invariants": [
+            "IPV6.LENS"
+          ]
+        },
+        "pmtu0_dst": {
+          "min": null,
+          "max": 16,
+          "param_max": [],
+          "invariants": [
+            "IPV6.LENS"
+          ]
+        },
+        "pmtu1_dst": {
+          "min": null,
+          "max": 16,
+          "param_max": [],
+          "invariants": [
+            "IPV6.LENS"
+          ]
+        },
+        "pmtu2_dst": {
+          "min": null,
+          "max": 16,
+          "param_max": [],
+          "invariants": [
+            "IPV6.LENS"
+          ]
+        },
+        "pmtu3_dst": {
+          "min": null,
+          "max": 16,
+          "param_max": [],
+          "invariants": [
+            "IPV6.LENS"
+          ]
+        },
+        "_dad_tgt": {
+          "min": null,
+          "max": 16,
+          "param_max": [],
+          "invariants": [
+            "IPV6.LENS"
+          ]
+        },
+        "_ra_sllao": {
+          "min": null,
+          "max": 6,
+          "param_max": [],
+          "invariants": [
+            "IPV6.LENS"
+          ]
+        },
+        "_ra_pio": {
+          "min": null,
+          "max": 16,
+          "param_max": [],
+          "invariants": [
+            "IPV6.LENS"
+          ]
+        },
+        "_ra_rdnss": {
+          "min": null,
+          "max": 16,
+          "param_max": [],
+          "invariants": [
+            "IPV6.LENS"
+          ]
+        },
+        "_nh_dst": {
+          "min": null,
+          "max": 16,
+          "param_max": [],
+          "invariants": [
+            "IPV6.LENS"
+          ]
+        },
+        "_tx_src": {
+          "min": null,
+          "max": 16,
+          "param_max": [],
+          "invariants": [
+            "IPV6.LENS"
+          ]
+        }
+      }
+    },
+    "mldv2_host": {
+      "model": "stack/mldv2_host.json",
+      "model_sha256": "c664cf5e9a94fb1cfa613a8b4427a56960a4a0e2f0b60c11d38125fb0328b220",
+      "proof_manifest_sha256": "0c67aff10462cbd146a804e51ead395509108d6252a987afff0aca9292419ec2",
+      "int_bounds": {
+        "pending_retrans": {
+          "lo": 0,
+          "hi": 1,
+          "elision_safe": true,
+          "invariants": [
+            "MLD.LEN"
+          ]
+        },
+        "slot_id": {
+          "lo": 0,
+          "hi": 1,
+          "elision_safe": false,
+          "invariants": [
+            "MLD.LEN"
+          ]
+        }
+      },
+      "byte_len_bounds": {
+        "group_ip": {
+          "min": 16,
+          "max": 16,
+          "param_max": [],
+          "invariants": [
+            "MLD.LEN"
+          ]
+        },
+        "local_ip": {
+          "min": 16,
+          "max": 16,
+          "param_max": [],
+          "invariants": [
+            "MLD.LEN"
+          ]
+        }
+      }
+    },
+    "dhcpv6_client": {
+      "model": "stack/dhcpv6_client.json",
+      "model_sha256": "8923042cf224819acb9c77edcf4b6bb8f66f0e11c89c6b9b235b1414e02e4ca4",
+      "proof_manifest_sha256": "13999b19af44810da23046c0b073d2f85c547a8e7f2c9878f57de5dbc741dec8",
+      "int_bounds": {
+        "mode": {
+          "lo": 0,
+          "hi": 1,
+          "elision_safe": true,
+          "invariants": [
+            "DHCP6.BOUNDS"
+          ]
+        },
+        "pref_lt": {
+          "lo": 0,
+          "hi": 86400,
+          "elision_safe": true,
+          "invariants": [
+            "DHCP6.BOUNDS"
+          ]
+        },
+        "retries": {
+          "lo": 0,
+          "hi": 4,
+          "elision_safe": true,
+          "invariants": [
+            "DHCP6.BOUNDS"
+          ]
+        },
+        "t1_s": {
+          "lo": 1,
+          "hi": 86400,
+          "elision_safe": false,
+          "invariants": [
+            "DHCP6.BOUNDS"
+          ]
+        },
+        "t2_s": {
+          "lo": 1,
+          "hi": 86400,
+          "elision_safe": false,
+          "invariants": [
+            "DHCP6.BOUNDS"
+          ]
+        },
+        "valid_lt": {
+          "lo": 0,
+          "hi": 86400,
+          "elision_safe": true,
+          "invariants": [
+            "DHCP6.BOUNDS"
+          ]
+        },
+        "xid": {
+          "lo": 1,
+          "hi": 16777215,
+          "elision_safe": true,
+          "invariants": [
+            "DHCP6.BOUNDS"
+          ]
+        }
+      },
+      "byte_len_bounds": {
+        "client_mac": {
+          "min": 6,
+          "max": 6,
+          "param_max": [],
+          "invariants": [
+            "DHCP6.LENS"
+          ]
+        },
+        "ll_ip": {
+          "min": 16,
+          "max": 16,
+          "param_max": [],
+          "invariants": [
+            "DHCP6.LENS"
+          ]
+        },
+        "server_duid": {
+          "min": null,
+          "max": 32,
+          "param_max": [],
+          "invariants": [
+            "DHCP6.LENS"
+          ]
+        },
+        "ia_ip": {
+          "min": 16,
+          "max": 16,
+          "param_max": [],
+          "invariants": [
+            "DHCP6.LENS"
+          ]
+        },
+        "dns_ip": {
+          "min": 16,
+          "max": 16,
+          "param_max": [],
+          "invariants": [
+            "DHCP6.LENS"
+          ]
+        }
+      }
+    },
+    "ndp_neighbor": {
+      "model": "stack/ndp_neighbor.json",
+      "model_sha256": "172e8efcd3cbef2a6ce259eb1106548e09ebbc5cc9f6cd80eb3ec0351cabbab7",
+      "proof_manifest_sha256": "baf6475c901b3ad297ed0e80e10948da80fda635813998cd8843757b38106a2e",
+      "int_bounds": {
+        "retries": {
+          "lo": 0,
+          "hi": 3,
+          "elision_safe": true,
+          "invariants": [
+            "NDP.LEN"
+          ]
+        },
+        "vlan_tci": {
+          "lo": 0,
+          "hi": 65535,
+          "elision_safe": true,
+          "invariants": [
+            "NDP.LEN"
+          ]
+        }
+      },
+      "byte_len_bounds": {
+        "ip": {
+          "min": null,
+          "max": 16,
+          "param_max": [],
+          "invariants": [
+            "NDP.LEN"
+          ]
+        },
+        "mac": {
+          "min": null,
+          "max": 6,
+          "param_max": [],
+          "invariants": [
+            "NDP.LEN"
+          ]
+        },
+        "src_ip": {
+          "min": null,
+          "max": 16,
+          "param_max": [],
+          "invariants": [
+            "NDP.LEN"
+          ]
+        },
+        "src_mac": {
+          "min": null,
+          "max": 6,
+          "param_max": [],
+          "invariants": [
+            "NDP.LEN"
+          ]
+        },
+        "pending_pkt": {
+          "min": null,
+          "max": 1500,
+          "param_max": [],
+          "invariants": [
+            "NDP.LEN"
+          ]
+        }
+      }
+    },
+    "ipv6_reass": {
+      "model": "stack/ipv6_reass.json",
+      "model_sha256": "5f678683ca8336383905d1d2c419844f2df15d61ad9f763d6e7641656424b7d4",
+      "proof_manifest_sha256": "f344761fe284591b0092c9e0f99a8021dc8805f1534283fe69d62dea8669ecfa",
+      "int_bounds": {
+        "o0": {
+          "lo": -1,
+          "hi": null,
+          "elision_safe": false,
+          "invariants": [
+            "REASS6.OFFS"
+          ]
+        },
+        "o1": {
+          "lo": -1,
+          "hi": null,
+          "elision_safe": false,
+          "invariants": [
+            "REASS6.OFFS"
+          ]
+        },
+        "o2": {
+          "lo": -1,
+          "hi": null,
+          "elision_safe": false,
+          "invariants": [
+            "REASS6.OFFS"
+          ]
+        },
+        "total_len": {
+          "lo": 0,
+          "hi": 6528,
+          "elision_safe": true,
+          "invariants": [
+            "REASS6.OFFS"
+          ]
+        }
+      },
+      "byte_len_bounds": {
+        "src_ip": {
+          "min": null,
+          "max": 16,
+          "param_max": [],
+          "invariants": [
+            "REASS6.LEN"
+          ]
+        },
+        "dst_ip": {
+          "min": null,
+          "max": 16,
+          "param_max": [],
+          "invariants": [
+            "REASS6.LEN"
+          ]
+        },
+        "hdr": {
+          "min": null,
+          "max": 40,
+          "param_max": [],
+          "invariants": [
+            "REASS6.LEN"
+          ]
+        },
+        "buf": {
+          "min": null,
+          "max": 6528,
+          "param_max": [],
+          "invariants": [
+            "REASS6.LEN"
+          ]
+        },
+        "s0": {
+          "min": null,
+          "max": 1500,
+          "param_max": [],
+          "invariants": [
+            "REASS6.LEN"
+          ]
+        },
+        "s1": {
+          "min": null,
+          "max": 1500,
+          "param_max": [],
+          "invariants": [
+            "REASS6.LEN"
+          ]
+        },
+        "s2": {
+          "min": null,
+          "max": 1500,
+          "param_max": [],
+          "invariants": [
+            "REASS6.LEN"
+          ]
+        }
+      }
+    },
+    "udp_endpoint": {
+      "model": "stack/udp_endpoint.json",
+      "model_sha256": "2ea08d29c5f1de5fe7ce7b49f1c2f3ccef37b80911baa2445220977c5527c44b",
+      "proof_manifest_sha256": "27d27b9dde43f19955b42c8c2dbcd59b30db6d1b3888fb77c2e547ce6223a6f9",
+      "int_bounds": {
+        "local_port": {
+          "lo": 0,
+          "hi": 65535,
+          "elision_safe": true,
+          "invariants": [
+            "UDP.PORTS"
+          ]
+        },
+        "remote_port": {
+          "lo": 0,
+          "hi": 65535,
+          "elision_safe": true,
+          "invariants": [
+            "UDP.PORTS"
+          ]
+        },
+        "v6only": {
+          "lo": 0,
+          "hi": 1,
+          "elision_safe": true,
+          "invariants": [
+            "UDP.PORTS"
+          ]
+        }
+      },
+      "byte_len_bounds": {
+        "local_ip": {
+          "min": null,
+          "max": 16,
+          "param_max": [],
+          "invariants": [
+            "UDP.IPS"
+          ]
+        },
+        "remote_ip": {
+          "min": null,
+          "max": 16,
+          "param_max": [],
+          "invariants": [
+            "UDP.IPS"
+          ]
+        }
+      }
+    },
+    "tcp_connection": {
+      "model": "stack/tcp_connection.json",
+      "model_sha256": "442f3b868b76bce52b231e9aece48b0afa017f7be9be85333493c1f81066b50b",
+      "proof_manifest_sha256": "4207d52e0fe0843f9a9ed19cb2bad351857b0e23fac4f5217c0b66591be3f57a",
+      "int_bounds": {
+        "_rtx_off": {
+          "lo": 0,
+          "hi": 32768,
+          "elision_safe": true,
+          "invariants": [
+            "TCP.OPTS"
+          ]
+        },
+        "cfg_delack_ms": {
+          "lo": 0,
+          "hi": 500,
+          "elision_safe": true,
+          "invariants": [
+            "TCP.WND"
+          ]
+        },
+        "cfg_rcv_wnd_max": {
+          "lo": 1460,
+          "hi": 32768,
+          "elision_safe": true,
+          "invariants": [
+            "TCP.WND"
+          ]
+        },
+        "cfg_snd_buf_max": {
+          "lo": 1460,
+          "hi": 32768,
+          "elision_safe": true,
+          "invariants": [
+            "TCP.WND"
+          ]
+        },
+        "challenge_acks": {
+          "lo": 0,
+          "hi": 1000000000,
+          "elision_safe": true,
+          "invariants": [
+            "TCP.OPTS"
+          ]
+        },
+        "ka_idle_ms": {
+          "lo": 100,
+          "hi": 86400000,
+          "elision_safe": false,
+          "invariants": [
+            "TCP.OPTS"
+          ]
+        },
+        "ka_intvl_ms": {
+          "lo": 50,
+          "hi": 3600000,
+          "elision_safe": true,
+          "invariants": [
+            "TCP.OPTS"
+          ]
+        },
+        "ka_probes": {
+          "lo": 1,
+          "hi": 20,
+          "elision_safe": true,
+          "invariants": [
+            "TCP.OPTS"
+          ]
+        },
+        "ka_sent": {
+          "lo": 0,
+          "hi": 20,
+          "elision_safe": true,
+          "invariants": [
+            "TCP.OPTS"
+          ]
+        },
+        "listen_backlog": {
+          "lo": 1,
+          "hi": 16,
+          "elision_safe": true,
+          "invariants": [
+            "TCP.OPTS"
+          ]
+        },
+        "mss": {
+          "lo": 256,
+          "hi": 1460,
+          "elision_safe": false,
+          "invariants": [
+            "TCP.WND"
+          ]
+        },
+        "peer_sack_cnt": {
+          "lo": 0,
+          "hi": 3,
+          "elision_safe": false,
+          "invariants": [
+            "TCP.OPTS"
+          ]
+        },
+        "rcv_wnd": {
+          "lo": 0,
+          "hi": 32768,
+          "elision_safe": false,
+          "invariants": [
+            "TCP.WND"
+          ]
+        },
+        "rcv_wscale": {
+          "lo": 0,
+          "hi": 2,
+          "elision_safe": true,
+          "invariants": [
+            "TCP.CC"
+          ]
+        },
+        "retries": {
+          "lo": 0,
+          "hi": 8,
+          "elision_safe": true,
+          "invariants": [
+            "TCP.RTO"
+          ]
+        },
+        "rto_ms": {
+          "lo": 100,
+          "hi": 60000,
+          "elision_safe": false,
+          "invariants": [
+            "TCP.RTO"
+          ]
+        },
+        "rttvar_ms": {
+          "lo": 0,
+          "hi": 12000,
+          "elision_safe": true,
+          "invariants": [
+            "TCP.CC"
+          ]
+        },
+        "snd_wscale": {
+          "lo": 0,
+          "hi": 9,
+          "elision_safe": true,
+          "invariants": [
+            "TCP.CC"
+          ]
+        },
+        "srtt_ms": {
+          "lo": 0,
+          "hi": 12000,
+          "elision_safe": true,
+          "invariants": [
+            "TCP.CC"
+          ]
+        },
+        "v6only": {
+          "lo": 0,
+          "hi": 1,
+          "elision_safe": true,
+          "invariants": [
+            "TCP.OPTS"
+          ]
+        }
+      },
+      "byte_len_bounds": {
+        "local_ip": {
+          "min": null,
+          "max": 16,
+          "param_max": [],
+          "invariants": [
+            "TCP.IPS"
+          ]
+        },
+        "remote_ip": {
+          "min": null,
+          "max": 16,
+          "param_max": [],
+          "invariants": [
+            "TCP.IPS"
+          ]
+        },
+        "snd_buf": {
+          "min": null,
+          "max": 32768,
+          "param_max": [],
+          "invariants": [
+            "TCP.BUFS"
+          ]
+        },
+        "ooo_buf": {
+          "min": null,
+          "max": 1460,
+          "param_max": [],
+          "invariants": [
+            "TCP.BUFS"
+          ]
+        },
+        "ooo2_buf": {
+          "min": null,
+          "max": 1460,
+          "param_max": [],
+          "invariants": [
+            "TCP.BUFS"
+          ]
+        },
+        "ooo3_buf": {
+          "min": null,
+          "max": 1460,
+          "param_max": [],
+          "invariants": [
+            "TCP.BUFS"
+          ]
+        },
+        "ooo4_buf": {
+          "min": null,
+          "max": 1460,
+          "param_max": [],
+          "invariants": [
+            "TCP.BUFS"
+          ]
+        }
+      }
+    },
+    "dhcpv4_client": {
+      "model": "stack/dhcpv4_client.json",
+      "model_sha256": "c97c327a14af455f8fb7266422d05cf43fc254fc55ea12675e77c1e1c906bb2b",
+      "proof_manifest_sha256": "62c478c0858293f5d09dc31078f2887a4878fc6bb55f0a5a93602d0f02ad5fe5",
+      "int_bounds": {
+        "lease_s": {
+          "lo": 10,
+          "hi": 86400,
+          "elision_safe": false,
+          "invariants": [
+            "DHCP.LEASE"
+          ]
+        },
+        "retries": {
+          "lo": 0,
+          "hi": 4,
+          "elision_safe": true,
+          "invariants": [
+            "DHCP.RETRIES"
+          ]
+        }
+      },
+      "byte_len_bounds": {
+        "client_mac": {
+          "min": 6,
+          "max": 6,
+          "param_max": [],
+          "invariants": [
+            "DHCP.MAC"
+          ]
+        },
+        "offered_ip": {
+          "min": 4,
+          "max": 4,
+          "param_max": [],
+          "invariants": [
+            "DHCP.IPS"
+          ]
+        },
+        "server_ip": {
+          "min": 4,
+          "max": 4,
+          "param_max": [],
+          "invariants": [
+            "DHCP.IPS"
+          ]
+        },
+        "netmask": {
+          "min": 4,
+          "max": 4,
+          "param_max": [],
+          "invariants": [
+            "DHCP.IPS"
+          ]
+        },
+        "gateway": {
+          "min": 4,
+          "max": 4,
+          "param_max": [],
+          "invariants": [
+            "DHCP.IPS"
+          ]
+        },
+        "dns_ip": {
+          "min": 4,
+          "max": 4,
+          "param_max": [],
+          "invariants": [
+            "DHCP.IPS"
+          ]
+        }
+      }
+    },
+    "dns_resolver": {
+      "model": "stack/dns_resolver.json",
+      "model_sha256": "bc14c5ce6eb79caa18bf767571f3b8553eda21dc345ab7915624d344147d0273",
+      "proof_manifest_sha256": "7d2cccb11052335ca07a236423343994fcfea1f0b2abce8e29d221640de32355",
+      "int_bounds": {
+        "qtype": {
+          "lo": 1,
+          "hi": 33,
+          "elision_safe": true,
+          "invariants": [
+            "DNS.QTYPE"
+          ]
+        },
+        "retries": {
+          "lo": 0,
+          "hi": 3,
+          "elision_safe": true,
+          "invariants": [
+            "DNS.RETRIES"
+          ]
+        }
+      },
+      "byte_len_bounds": {
+        "src_ip": {
+          "min": null,
+          "max": 16,
+          "param_max": [],
+          "invariants": [
+            "DNS.IPS"
+          ]
+        },
+        "server_ip": {
+          "min": null,
+          "max": 16,
+          "param_max": [],
+          "invariants": [
+            "DNS.IPS"
+          ]
+        },
+        "resolved_ip": {
+          "min": null,
+          "max": 256,
+          "param_max": [],
+          "invariants": [
+            "DNS.IPS"
+          ]
+        },
+        "_rr_ip": {
+          "min": null,
+          "max": 256,
+          "param_max": [],
+          "invariants": [
+            "DNS.IPS"
+          ]
+        },
+        "qname_wire": {
+          "min": null,
+          "max": 255,
+          "param_max": [],
+          "invariants": [
+            "DNS.IPS"
+          ]
+        }
+      }
+    },
+    "igmpv2_host": {
+      "model": "stack/igmpv2_host.json",
+      "model_sha256": "bfac48ee8657da9e7252224ee8687b5855eb1c5207a53f5b9172c94074e2ed72",
+      "proof_manifest_sha256": "42ef244850a9301bb623ddd3d2ddb17153e3e372b5de4969394a754d35e220e8",
+      "int_bounds": {
+        "slot_id": {
+          "lo": 0,
+          "hi": 3,
+          "elision_safe": false,
+          "invariants": [
+            "IGMP.LEN"
+          ]
+        }
+      },
+      "byte_len_bounds": {
+        "group_ip": {
+          "min": 4,
+          "max": 4,
+          "param_max": [],
+          "invariants": [
+            "IGMP.LEN"
+          ]
+        },
+        "local_ip": {
+          "min": 4,
+          "max": 4,
+          "param_max": [],
+          "invariants": [
+            "IGMP.LEN"
+          ]
+        }
+      }
+    },
+    "autoip_client": {
+      "model": "stack/autoip_client.json",
+      "model_sha256": "e989750464d8dd5b36cbc3da2b2193fdaac8cab3757ba7c427631b30c73f2c50",
+      "proof_manifest_sha256": "c53c1fda9b502adc4cff8192c1a17a3f6aa91a52da0dee61bf7d20e48971a067",
+      "int_bounds": {
+        "announce_num": {
+          "lo": 0,
+          "hi": 2,
+          "elision_safe": true,
+          "invariants": [
+            "AUTOIP.BOUNDS"
+          ]
+        },
+        "cand_hi": {
+          "lo": 1,
+          "hi": 254,
+          "elision_safe": false,
+          "invariants": [
+            "AUTOIP.BOUNDS"
+          ]
+        },
+        "cand_lo": {
+          "lo": 0,
+          "hi": 255,
+          "elision_safe": false,
+          "invariants": [
+            "AUTOIP.BOUNDS"
+          ]
+        },
+        "conflicts": {
+          "lo": 0,
+          "hi": 10,
+          "elision_safe": true,
+          "invariants": [
+            "AUTOIP.BOUNDS"
+          ]
+        },
+        "probe_num": {
+          "lo": 0,
+          "hi": 3,
+          "elision_safe": true,
+          "invariants": [
+            "AUTOIP.BOUNDS"
+          ]
+        },
+        "vlan_tci": {
+          "lo": 0,
+          "hi": 65535,
+          "elision_safe": true,
+          "invariants": [
+            "AUTOIP.BOUNDS"
+          ]
+        }
+      },
+      "byte_len_bounds": {
+        "local_mac": {
+          "min": 6,
+          "max": 6,
+          "param_max": [],
+          "invariants": [
+            "AUTOIP.LENS"
+          ]
+        },
+        "cand_ip": {
+          "min": 4,
+          "max": 4,
+          "param_max": [],
+          "invariants": [
+            "AUTOIP.LENS"
+          ]
+        }
+      }
+    },
+    "sntp_client": {
+      "model": "stack/sntp_client.json",
+      "model_sha256": "192ef1db42f11f61eb4935896d5c34120f76f8d24102b85368cd8aad853383ea",
+      "proof_manifest_sha256": "103dc914c11c68c9c91bf0f8210bd93cc1adf117295020822cea2fb3a4258973",
+      "int_bounds": {
+        "ntp_frac": {
+          "lo": 0,
+          "hi": null,
+          "elision_safe": false,
+          "invariants": [
+            "SNTP.BOUNDS"
+          ]
+        },
+        "orig_sec": {
+          "lo": 0,
+          "hi": 4294967295,
+          "elision_safe": true,
+          "invariants": [
+            "SNTP.BOUNDS"
+          ]
+        },
+        "retries": {
+          "lo": 0,
+          "hi": 3,
+          "elision_safe": true,
+          "invariants": [
+            "SNTP.BOUNDS"
+          ]
+        },
+        "stratum": {
+          "lo": 0,
+          "hi": 15,
+          "elision_safe": true,
+          "invariants": [
+            "SNTP.BOUNDS"
+          ]
+        },
+        "unix_sec": {
+          "lo": 0,
+          "hi": null,
+          "elision_safe": false,
+          "invariants": [
+            "SNTP.BOUNDS"
+          ]
+        }
+      },
+      "byte_len_bounds": {
+        "src_ip": {
+          "min": 4,
+          "max": 16,
+          "param_max": [],
+          "invariants": [
+            "SNTP.LENS"
+          ]
+        },
+        "server_ip": {
+          "min": 4,
+          "max": 16,
+          "param_max": [],
+          "invariants": [
+            "SNTP.LENS"
+          ]
+        }
+      }
+    }
+  }
+}

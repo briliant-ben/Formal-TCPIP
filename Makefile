@@ -1,5 +1,5 @@
 .DEFAULT_GOAL := help
-.PHONY: help test stack-build stack-tiny stack-cortex-m stack-test stack-asan stack-tsan stack-fuzz stack-libfuzzer stack-cov stack-demo stack-bench stack-tap stack-http-tls stack-composition stack-regen stack-formal stack-release clean
+.PHONY: help test stack-build stack-tiny stack-cortex-m stack-test stack-asan stack-tsan stack-fuzz stack-libfuzzer stack-cov stack-demo stack-bench stack-tap stack-http-tls stack-composition stack-nfr stack-regen stack-formal stack-release clean
 
 PYTHON ?= python3
 LEAN ?= lean
@@ -35,6 +35,7 @@ help:
 	@echo "  make stack-tap      OUT=/tmp/tcpip-stack-out"
 	@echo "  make stack-http-tls OUT=/tmp/tcpip-stack-out"
 	@echo "  make stack-composition"
+	@echo "  make stack-nfr    [FRAMEWORK=../Formal-Spec-Agent]"
 	@echo "  make stack-regen  FRAMEWORK=../Formal-Spec-Agent"
 	@echo "  make stack-formal FRAMEWORK=../Formal-Spec-Agent LEAN=$(LEAN) OUT=/tmp/tcpip-stack-out"
 	@echo "  make stack-release VERSION=$(VERSION) OUT=/tmp/tcpip-stack-out"
@@ -91,7 +92,7 @@ stack-libfuzzer:
 
 stack-cov:
 	rm -rf "$(OUT)/cov"
-	$(PYTHON) tests/run_coverage.py --out "$(OUT)/cov" --cc clang --min-line-cov 85.0 --min-gen-line-cov 88.0 --min-fn-cov 90.0
+	$(PYTHON) tests/run_coverage.py --out "$(OUT)/cov" --cc clang
 
 stack-tap:
 	$(PYTHON) demo/tap_interop.py --out "$(OUT)/tap"
@@ -101,6 +102,13 @@ stack-http-tls:
 
 stack-composition:
 	$(PYTHON) formal/stack/verify_system_composition.py
+
+stack-nfr:
+	@if [ -n "$(FRAMEWORK)" ]; then \
+	  $(PYTHON) code/tools/check_nfr.py --framework "$(FRAMEWORK)" --python "$(PYTHON)"; \
+	else \
+	  $(PYTHON) code/tools/check_nfr.py; \
+	fi
 
 stack-demo:
 	rm -rf "$(OUT)/demo"

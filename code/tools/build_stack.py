@@ -11,10 +11,21 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[2]
 GEN_DIR = ROOT / 'code/generated/stack'
-MAX_GENERATED_TEXT_BYTES = 240 * 1024  # 245,760 B (host 64-bit 16-module Standard Dual-Stack profile)
-MAX_SYSTEM_RAM_BYTES = 384 * 1024      # 393,216 B (384 KiB Standard Dual-Stack profile)
-MAX_TINY_TEXT_BYTES = 115 * 1024       # 117,760 B (host 64-bit -Os; Cortex-M3 Thumb-2 <= 75 KiB)
-MAX_TINY_RAM_BYTES = 56 * 1024         # 57,344 B (56 KiB Tiny profile)
+
+
+def _load_nfr_budget(profile_name: str, key: str, fallback: int) -> int:
+    nfr_path = ROOT / f'code/profiles/{profile_name}.nfr.json'
+    if nfr_path.is_file():
+        gates = json.loads(nfr_path.read_text(encoding='utf-8')).get('empirical_gates', {})
+        if key in gates:
+            return int(gates[key])
+    return fallback
+
+
+MAX_GENERATED_TEXT_BYTES = _load_nfr_budget('standard', 'max_generated_text_bytes', 240 * 1024)
+MAX_SYSTEM_RAM_BYTES = _load_nfr_budget('standard', 'max_system_ram_bytes', 384 * 1024)
+MAX_TINY_TEXT_BYTES = _load_nfr_budget('tiny', 'max_generated_text_bytes', 115 * 1024)
+MAX_TINY_RAM_BYTES = _load_nfr_budget('tiny', 'max_system_ram_bytes', 56 * 1024)
 TINY_DISABLED_OPTIONAL_SOURCES = {
     'fsa_reass.c', 'fsa_dhcp.c', 'fsa_dns.c', 'fsa_igmp.c',
     'fsa_ip6.c', 'fsa_ndp.c', 'fsa_reass6.c', 'fsa_mldv2.c', 'fsa_dhcp6.c',

@@ -1,0 +1,88 @@
+{
+  "schema": "fsa-nfr-v1",
+  "profile": "standard",
+  "target": "host-64bit-dualstack",
+  "system_recipe": "model/tcpip-stack-system.json",
+  "params": {
+    "tcp_connection.cfg_rcv_wnd_max": 8192,
+    "tcp_connection.cfg_snd_buf_max": 8192,
+    "tcp_connection.cfg_delack_ms": 40,
+    "eth_ipv4_icmp.tx_ttl": 64,
+    "eth_ipv4_icmp.mtu": 1500
+  },
+  "codegen_controls": {
+    "opt_level": "-Os",
+    "fast_dispatch": true,
+    "sync_dispatch": true,
+    "concat_headroom_bytes": 64,
+    "proof_carrying_elision": true,
+    "strict_keeps_all_checks": true,
+    "compile_defines": [
+      "FSA_HOST_NO_SYS=1"
+    ]
+  },
+  "static_contracts": {
+    "zero_dynamic_alloc": true,
+    "max_system_ram_bytes": 393216,
+    "prove_byte_var_caps_from_lean": true,
+    "prove_arena_cap_sufficient": true,
+    "max_bus_dag_depth": 19,
+    "max_sync_call_depth": 6,
+    "max_sync_stack_bytes": 4096,
+    "hot_paths": [
+      {
+        "id": "udp_v4_tx_fast",
+        "route": [
+          "udp_endpoint.tx_ip",
+          "eth_ipv4_icmp.wire_tx"
+        ],
+        "max_full_packet_copies": 1,
+        "require_headroom_prepend": true,
+        "require_direct_output": true,
+        "require_arena_handoff": true
+      },
+      {
+        "id": "tcp_v4_tx_fast",
+        "route": [
+          "tcp_connection.tx_ip",
+          "eth_ipv4_icmp.wire_tx"
+        ],
+        "max_full_packet_copies": 1,
+        "require_headroom_prepend": true,
+        "require_direct_output": true
+      },
+      {
+        "id": "udp_v4_rx_fast",
+        "route": [
+          "eth_ipv4_icmp.udp_rx",
+          "udp_endpoint.app_rx"
+        ],
+        "max_full_packet_copies": 1,
+        "require_direct_output": true
+      },
+      {
+        "id": "tcp_v4_rx_fast",
+        "route": [
+          "eth_ipv4_icmp.tcp_rx",
+          "tcp_connection.tcp_rx_data"
+        ],
+        "max_full_packet_copies": 1,
+        "require_direct_output": true
+      }
+    ]
+  },
+  "empirical_gates": {
+    "max_generated_text_bytes": 245760,
+    "max_system_ram_bytes": 393216,
+    "require_freertos_stubs": true,
+    "coverage": {
+      "min_line_cov": 85.0,
+      "min_gen_line_cov": 88.0,
+      "min_fn_cov": 90.0
+    },
+    "fuzz": {
+      "min_wire_fuzz_iters": 20000,
+      "min_libfuzzer_runs": 50000
+    }
+  }
+}
