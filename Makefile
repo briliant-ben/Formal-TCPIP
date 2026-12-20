@@ -1,5 +1,5 @@
 .DEFAULT_GOAL := help
-.PHONY: help test stack-build stack-tiny stack-cortex-m stack-test stack-asan stack-tsan stack-fuzz stack-libfuzzer stack-cov stack-demo stack-bench stack-tap stack-http-tls stack-composition stack-nfr stack-regen stack-formal stack-release clean
+.PHONY: help test stack-build stack-tiny stack-cortex-m stack-test stack-asan stack-tsan stack-fuzz stack-libfuzzer stack-cov stack-demo stack-bench stack-tap stack-http-tls stack-composition stack-nfr stack-tv-inventory stack-regen stack-formal stack-release clean
 
 PYTHON ?= python3
 LEAN ?= lean
@@ -102,6 +102,10 @@ stack-http-tls:
 
 stack-composition:
 	$(PYTHON) formal/stack/verify_system_composition.py
+
+stack-tv-inventory:
+	@test -n "$(FRAMEWORK)" || (echo "Set FRAMEWORK to Formal-Spec-Agent path"; exit 2)
+	PYTHONPATH="$(FRAMEWORK)" $(PYTHON) -S -m formal_spec_agent tv-inventory model/tcpip-stack-system.json --gen-dir code/generated/stack --out code/tv/coverage-inventory.json --summary-md code/tv/coverage-summary.md
 
 stack-nfr:
 	@if [ -n "$(FRAMEWORK)" ]; then \

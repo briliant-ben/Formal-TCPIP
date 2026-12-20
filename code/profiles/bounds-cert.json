@@ -2,7 +2,7 @@
   "schema": "fsa-lean-bounds-cert-v1",
   "recipe": "tcpip-stack-system.json",
   "recipe_sha256": "5f6a686498da4ab5e6926e5d54f3df153f3ab8cbb5f5e4f4c58a4be9af98b1aa",
-  "formal_framework_commit": "c6cd77fdf82938c1b61e6f48eca9433ce9c4bd71",
+  "formal_framework_commit": "d9a1a986f61a76bdb32dc80faa11f4261995d3da",
   "modules": {
     "sys_port": {
       "model": "arch/sys_port.json",
