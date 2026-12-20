@@ -10,13 +10,13 @@
   "cert_calls_actual_c_total": 40,
   "cert_calls_manifest_total": 93,
   "bucket_counts": {
-    "lean_proved": 1,
+    "lean_proved": 2,
     "external_tool_proved": 0,
     "bounded": 0,
     "contract_dependent": 0,
     "unsupported": 0,
     "failed": 0,
-    "not_run": 17
+    "not_run": 16
   },
   "modules": {
     "sys_port": {
@@ -60,8 +60,24 @@
           "callee": "fsa_sys_port_init"
         }
       ],
-      "status": "not_run",
-      "tv_details": null
+      "status": "lean_proved",
+      "tv_details": {
+        "theorems": 27,
+        "modes": [
+          "system-fast",
+          "system-strict"
+        ],
+        "cert_sites_proved": 6,
+        "cert_call_lines": [
+          89,
+          93,
+          97,
+          101,
+          105,
+          109
+        ],
+        "fsa_commit": "7bd045c9edbde1dbcae49de0d8088f68aed19977"
+      }
     },
     "frame_pool": {
       "prefix": "fsa_frame_pool",
@@ -105,7 +121,7 @@
           "system-strict"
         ],
         "cert_sites_proved": 0,
-        "fsa_commit": "83e4b37aeb64f462cb7ba9f3e24ddd176728b74f"
+        "fsa_commit": "7bd045c9edbde1dbcae49de0d8088f68aed19977"
       }
     },
     "stack_actor": {
@@ -922,5 +938,5 @@
       "tv_details": null
     }
   },
-  "cert_calls_proved_actual_c": 0
+  "cert_calls_proved_actual_c": 6
 }

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run IR-to-C99 Translation Validation (M1: `frame_pool`) against delivered Formal-TCPIP artifacts."""
+"""Run IR-to-C99 Translation Validation (M1: `frame_pool`, M2: `sys_port`) against Formal-TCPIP artifacts."""
 from __future__ import annotations
 
 import argparse
@@ -15,7 +15,10 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[2]
 MANIFEST_PATH = ROOT / 'code/generated/stack/manifest.json'
+BOUNDS_CERT_PATH = ROOT / 'code/profiles/bounds-cert.json'
+FORMAL_FW_PATH = ROOT / 'formal/stack/framework.json'
 INCLUDE_DIRS = [ROOT / 'code/generated/stack', ROOT / 'code/include']
+SUPPORTED_MODULES = ('frame_pool', 'sys_port')
 
 
 def _sha256(path: Path) -> str:
@@ -55,6 +58,8 @@ def _invoke_tv_check(
     lean_bin: str,
     clang_bin: str,
     out_dir: Path,
+    bounds_cert: Path | None = None,
+    formal_framework: Path | None = None,
     base_oleans: Path | None = None,
     extra_include_dirs: list[Path] | None = None,
 ) -> subprocess.CompletedProcess[str]:
@@ -72,30 +77,30 @@ def _invoke_tv_check(
     ]
     for d in [*(extra_include_dirs or []), *INCLUDE_DIRS]:
         cmd.extend(['--include-dir', str(d)])
+    if bounds_cert is not None:
+        cmd.extend(['--bounds-cert', str(bounds_cert)])
+    if formal_framework is not None:
+        cmd.extend(['--formal-framework', str(formal_framework)])
     if base_oleans is not None:
         cmd.extend(['--base-oleans', str(base_oleans)])
     env = dict(__import__('os').environ, PYTHONPATH=str(framework))
     return subprocess.run(cmd, cwd=framework, env=env, capture_output=True, text=True, check=False)
 
 
-def _alpha_rename_fp(src: str) -> str:
+def _alpha_rename_module(src: str, prefix: str) -> str:
     def _ren(m: re.Match[str]) -> str:
         return re.sub(r'\brt\b', 'rt_alpha', m.group(0))
 
-    out = re.sub(
-        r'static\s+int\s+fsa_frame_pool_(?:eval_guard|run_action)\s*\([^)]*\)\s*\{.*?\n\}',
-        _ren,
-        src,
-        flags=re.DOTALL,
-    )
+    pat = rf'static\s+int\s+{re.escape(prefix)}_(?:eval_guard|run_action)\s*\([^)]*\)\s*\{{.*?\n\}}'
+    out = re.sub(pat, _ren, src, flags=re.DOTALL)
     if out == src:
-        raise RuntimeError('Alpha-rename did not modify fsa_frame_pool.c')
+        raise RuntimeError(f'Alpha-rename did not modify {prefix}.c')
     return out
 
 
 def _run_module(module: str, framework: Path, lean_bin: str, clang_bin: str, out_dir: Path) -> int:
-    if module != 'frame_pool':
-        raise SystemExit(f'Unsupported M1 TV module: {module} (supported: frame_pool)')
+    if module not in SUPPORTED_MODULES:
+        raise SystemExit(f'Unsupported TV module: {module} (supported: {", ".join(SUPPORTED_MODULES)})')
     manifest = json.loads(MANIFEST_PATH.read_text(encoding='utf-8'))
     entry = manifest['modules'][module]
     model = ROOT / 'model' / entry['model']
@@ -103,6 +108,8 @@ def _run_module(module: str, framework: Path, lean_bin: str, clang_bin: str, out
     c_path = ROOT / 'code/generated/stack' / c_name
     exp_m = entry['model_sha256']
     exp_c = manifest['outputs'][c_name]
+    bounds_cert = BOUNDS_CERT_PATH if module == 'sys_port' else None
+    formal_fw = FORMAL_FW_PATH if module == 'sys_port' else None
     if out_dir.exists():
         shutil.rmtree(out_dir)
     proc = _invoke_tv_check(
@@ -115,6 +122,8 @@ def _run_module(module: str, framework: Path, lean_bin: str, clang_bin: str, out
         lean_bin=lean_bin,
         clang_bin=clang_bin,
         out_dir=out_dir,
+        bounds_cert=bounds_cert,
+        formal_framework=formal_fw,
     )
     sys.stdout.write(proc.stdout)
     sys.stderr.write(proc.stderr)
@@ -129,9 +138,17 @@ def _run_negative(framework: Path, lean_bin: str, clang_bin: str, out_dir: Path)
     fp = manifest['modules']['frame_pool']
     fp_model = ROOT / 'model' / fp['model']
     fp_c = ROOT / 'code/generated/stack' / f'{fp["prefix"]}.c'
+    fp_h = ROOT / 'code/generated/stack' / f'{fp["prefix"]}.h'
     fp_m_sha = fp['model_sha256']
-    fp_c_sha = manifest['outputs'][f'{fp["prefix"]}.c']
     fp_orig = fp_c.read_text(encoding='utf-8')
+
+    sp = manifest['modules']['sys_port']
+    sp_model = ROOT / 'model' / sp['model']
+    sp_c = ROOT / 'code/generated/stack' / f'{sp["prefix"]}.c'
+    sp_h = ROOT / 'code/generated/stack' / f'{sp["prefix"]}.h'
+    sp_m_sha = sp['model_sha256']
+    sp_c_sha = manifest['outputs'][f'{sp["prefix"]}.c']
+    sp_orig = sp_c.read_text(encoding='utf-8')
 
     results: list[dict[str, object]] = []
     with tempfile.TemporaryDirectory(prefix='tcpip-tv-neg-') as td:
@@ -152,16 +169,22 @@ def _run_negative(framework: Path, lean_bin: str, clang_bin: str, out_dir: Path)
                 'snippet': combined[:280],
             })
 
-        # 1. Integrity hash mismatch (must fail before Lean)
+        def _stage_c(case_dir: Path, header_src: Path, c_name: str, content: str) -> Path:
+            case_dir.mkdir(parents=True)
+            shutil.copy2(header_src, case_dir / header_src.name)
+            p = case_dir / c_name
+            p.write_text(content, encoding='utf-8')
+            return p
+
+        # --- M1: frame_pool ---
         p_hash = _invoke_tv_check(
             framework=framework, model=fp_model, c_source=fp_c,
             expected_model_sha=fp_m_sha, expected_c_sha='0' * 64,
             module_id='arch/frame_pool', lean_bin=lean_bin, clang_bin=clang_bin,
-            out_dir=out_dir / 'neg_integrity_sha', base_oleans=base_oleans,
+            out_dir=out_dir / 'neg_fp_integrity_sha', base_oleans=base_oleans,
         )
         _record('fp_integrity_sha_mismatch', True, p_hash, 'SHA-256 mismatch')
 
-        # 2. Four semantic mutations (frozen IR/goals, refreshed mutated C hash)
         fp_mutations = {
             'fp_guard_gt_to_ge': lambda s: s.replace('!(m->v[0] <= INT64_C(0))', '!(m->v[0] < INT64_C(0))', 1),
             'fp_swapped_slots': lambda s: s.replace(
@@ -181,34 +204,107 @@ def _run_negative(framework: Path, lean_bin: str, clang_bin: str, out_dir: Path)
             mut = fn(fp_orig)
             if mut == fp_orig:
                 raise RuntimeError(f'Mutation {name} did not alter fsa_frame_pool.c')
-            mut_dir = tmp / name
-            mut_dir.mkdir(parents=True)
-            shutil.copy2(ROOT / 'code/generated/stack/fsa_frame_pool.h', mut_dir / 'fsa_frame_pool.h')
-            mut_c = mut_dir / 'fsa_frame_pool.c'
-            mut_c.write_text(mut, encoding='utf-8')
+            mut_c = _stage_c(tmp / name, fp_h, 'fsa_frame_pool.c', mut)
             p_mut = _invoke_tv_check(
                 framework=framework, model=fp_model, c_source=mut_c,
                 expected_model_sha=fp_m_sha, expected_c_sha=_sha256(mut_c),
                 module_id=f'arch/frame_pool_{name}', lean_bin=lean_bin, clang_bin=clang_bin,
                 out_dir=out_dir / f'neg_{name}', base_oleans=base_oleans,
-                extra_include_dirs=[mut_dir],
+                extra_include_dirs=[mut_c.parent],
             )
             _record(name, True, p_mut, 'Lean check failed')
 
-        # 3. Alpha-rename positive equivalence
-        alpha_dir = tmp / 'fp_alpha'
-        alpha_dir.mkdir(parents=True)
-        shutil.copy2(ROOT / 'code/generated/stack/fsa_frame_pool.h', alpha_dir / 'fsa_frame_pool.h')
-        ren_c = alpha_dir / 'fsa_frame_pool.c'
-        ren_c.write_text(_alpha_rename_fp(fp_orig), encoding='utf-8')
-        p_alpha = _invoke_tv_check(
-            framework=framework, model=fp_model, c_source=ren_c,
-            expected_model_sha=fp_m_sha, expected_c_sha=_sha256(ren_c),
+        fp_alpha_c = _stage_c(tmp / 'fp_alpha', fp_h, 'fsa_frame_pool.c', _alpha_rename_module(fp_orig, 'fsa_frame_pool'))
+        p_fp_alpha = _invoke_tv_check(
+            framework=framework, model=fp_model, c_source=fp_alpha_c,
+            expected_model_sha=fp_m_sha, expected_c_sha=_sha256(fp_alpha_c),
             module_id='arch/frame_pool_alpha', lean_bin=lean_bin, clang_bin=clang_bin,
             out_dir=out_dir / 'pos_fp_alpha', base_oleans=base_oleans,
-            extra_include_dirs=[alpha_dir],
+            extra_include_dirs=[fp_alpha_c.parent],
         )
-        _record('fp_alpha_rename_equiv', False, p_alpha, 'lean_proved')
+        _record('fp_alpha_rename_equiv', False, p_fp_alpha, 'lean_proved')
+
+        # --- M2: sys_port ---
+        # (a) Stale bounds-cert commit pin (rejected before Lean)
+        stale_cert = json.loads(BOUNDS_CERT_PATH.read_text(encoding='utf-8'))
+        stale_cert['formal_framework_commit'] = '0' * 40
+        stale_cert_p = tmp / 'bounds-cert-stale.json'
+        stale_cert_p.write_text(json.dumps(stale_cert, indent=2) + '\n', encoding='utf-8')
+        p_stale = _invoke_tv_check(
+            framework=framework, model=sp_model, c_source=sp_c,
+            expected_model_sha=sp_m_sha, expected_c_sha=sp_c_sha,
+            module_id='arch/sys_port', lean_bin=lean_bin, clang_bin=clang_bin,
+            out_dir=out_dir / 'neg_sp_stale_cert',
+            bounds_cert=stale_cert_p, formal_framework=FORMAL_FW_PATH,
+            base_oleans=base_oleans,
+        )
+        _record('sp_stale_bounds_cert_commit', True, p_stale, 'commit')
+
+        # (b) Forged tighter bounds-cert range (`sem_live` [0, 255] instead of [0, 256]) -> rejected by Lean
+        tight_cert = json.loads(BOUNDS_CERT_PATH.read_text(encoding='utf-8'))
+        tight_cert['modules']['sys_port']['int_bounds']['sem_live']['hi'] = 255
+        tight_cert_p = tmp / 'bounds-cert-tight.json'
+        tight_cert_p.write_text(json.dumps(tight_cert, indent=2) + '\n', encoding='utf-8')
+        p_tight = _invoke_tv_check(
+            framework=framework, model=sp_model, c_source=sp_c,
+            expected_model_sha=sp_m_sha, expected_c_sha=sp_c_sha,
+            module_id='arch/sys_port', lean_bin=lean_bin, clang_bin=clang_bin,
+            out_dir=out_dir / 'neg_sp_forged_tight_range',
+            bounds_cert=tight_cert_p, formal_framework=FORMAL_FW_PATH,
+            base_oleans=base_oleans,
+        )
+        _record('sp_forged_tighter_range', True, p_tight, 'Lean check failed')
+
+        # (c) Swapped fsa_rt_add_cert -> fsa_rt_sub_cert (refreshed C hash, frozen IR/cert)
+        sp_swap = sp_orig.replace(
+            'fsa_rt_add_cert(rt, m->v[0], INT64_C(1))',
+            'fsa_rt_sub_cert(rt, m->v[0], INT64_C(1))',
+            1,
+        )
+        if sp_swap == sp_orig:
+            raise RuntimeError('Mutation sp_swapped_cert_op did not alter fsa_sys_port.c')
+        sp_swap_c = _stage_c(tmp / 'sp_swap', sp_h, 'fsa_sys_port.c', sp_swap)
+        p_swap = _invoke_tv_check(
+            framework=framework, model=sp_model, c_source=sp_swap_c,
+            expected_model_sha=sp_m_sha, expected_c_sha=_sha256(sp_swap_c),
+            module_id='arch/sys_port_swap', lean_bin=lean_bin, clang_bin=clang_bin,
+            out_dir=out_dir / 'neg_sp_swapped_cert_op',
+            bounds_cert=BOUNDS_CERT_PATH, formal_framework=FORMAL_FW_PATH,
+            base_oleans=base_oleans, extra_include_dirs=[sp_swap_c.parent],
+        )
+        _record('sp_swapped_cert_op', True, p_swap, 'Lean check failed')
+
+        # (d) Corrupted rule_to_state (`1U` -> `2U` on START rule)
+        sp_rts = re.sub(
+            r'(fsa_sys_port_rule_to_state\[\]\s*=\s*\{\s*)1U',
+            r'\g<1>2U',
+            sp_orig,
+            count=1,
+        )
+        if sp_rts == sp_orig:
+            raise RuntimeError('Mutation sp_corrupted_rule_to_state did not alter fsa_sys_port.c')
+        sp_rts_c = _stage_c(tmp / 'sp_rts', sp_h, 'fsa_sys_port.c', sp_rts)
+        p_rts = _invoke_tv_check(
+            framework=framework, model=sp_model, c_source=sp_rts_c,
+            expected_model_sha=sp_m_sha, expected_c_sha=_sha256(sp_rts_c),
+            module_id='arch/sys_port_rts', lean_bin=lean_bin, clang_bin=clang_bin,
+            out_dir=out_dir / 'neg_sp_corrupted_rule_to_state',
+            bounds_cert=BOUNDS_CERT_PATH, formal_framework=FORMAL_FW_PATH,
+            base_oleans=base_oleans, extra_include_dirs=[sp_rts_c.parent],
+        )
+        _record('sp_corrupted_rule_to_state', True, p_rts, 'Lean check failed')
+
+        # (e) Alpha-rename positive equivalence for sys_port (all 27 theorems & 6 cert sites)
+        sp_alpha_c = _stage_c(tmp / 'sp_alpha', sp_h, 'fsa_sys_port.c', _alpha_rename_module(sp_orig, 'fsa_sys_port'))
+        p_sp_alpha = _invoke_tv_check(
+            framework=framework, model=sp_model, c_source=sp_alpha_c,
+            expected_model_sha=sp_m_sha, expected_c_sha=_sha256(sp_alpha_c),
+            module_id='arch/sys_port_alpha', lean_bin=lean_bin, clang_bin=clang_bin,
+            out_dir=out_dir / 'pos_sp_alpha',
+            bounds_cert=BOUNDS_CERT_PATH, formal_framework=FORMAL_FW_PATH,
+            base_oleans=base_oleans, extra_include_dirs=[sp_alpha_c.parent],
+        )
+        _record('sp_alpha_rename_equiv', False, p_sp_alpha, 'lean_proved')
 
     all_ok = all(r['ok'] for r in results)
     summary = {'schema': 'tcpip-tv-negative-v1', 'status': 'pass' if all_ok else 'fail', 'cases': results}

@@ -2,12 +2,12 @@
 
 - Overall status: `partial`
 - Modules (frozen IR denominator): **18** (664 rules)
-- `fsa_rt_*_cert` call sites: **0/40** proved in actual `.c` (**93** recorded in `manifest.json`)
-- Buckets: `{"lean_proved": 1, "external_tool_proved": 0, "bounded": 0, "contract_dependent": 0, "unsupported": 0, "failed": 0, "not_run": 17}`
+- `fsa_rt_*_cert` call sites: **6/40** proved in actual `.c` (**93** recorded in `manifest.json`)
+- Buckets: `{"lean_proved": 2, "external_tool_proved": 0, "bounded": 0, "contract_dependent": 0, "unsupported": 0, "failed": 0, "not_run": 16}`
 
 | Module | Prefix | Subset | States | Vars (S/B) | Timers | Rules | `*_cert` (C/M) | Status |
 |---|---|---|---:|---:|---:|---:|---:|---|
-| `sys_port` | `fsa_sys_port` | `scalar_efsm` | 3 | 3/0 | 0 | 9 | 6/6 | `not_run` |
+| `sys_port` | `fsa_sys_port` | `scalar_efsm` | 3 | 3/0 | 0 | 9 | 6/6 | `lean_proved` |
 | `frame_pool` | `fsa_frame_pool` | `scalar_efsm` | 1 | 2/0 | 0 | 3 | 0/0 | `lean_proved` |
 | `stack_actor` | `fsa_stack_actor` | `scalar_efsm` | 3 | 2/0 | 0 | 9 | 2/5 | `not_run` |
 | `eth_ipv4_icmp` | `fsa_eth_ip` | `extended_efsm` | 1 | 59/23 | 0 | 47 | 4/17 | `not_run` |

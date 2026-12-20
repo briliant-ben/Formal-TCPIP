@@ -39,7 +39,7 @@ class GeneratedStackTests(unittest.TestCase):
             ROOT / 'formal/stack',
             ROOT / 'code/generated/stack', ROOT / 'code/include',
             ROOT / 'code/src', ROOT / 'code/ports', ROOT / 'code/tools', ROOT / 'code/cmake',
-            ROOT / 'code/profiles',
+            ROOT / 'code/profiles', ROOT / 'code/tv',
             ROOT / 'formal/stack/verify_system_composition.py',
             ROOT / 'tests/stack_suite.c', ROOT / 'tests/stack_fuzz.c',
             ROOT / 'demo/stack_live_driver.c', ROOT / 'demo/stack_demo.py', ROOT / 'demo/stack_bench.c',
@@ -183,7 +183,7 @@ class GeneratedStackTests(unittest.TestCase):
                 names = tf.getnames()
             self.assertIn('formal-tcpip-1.1.0/LICENSE', names)
             self.assertIn('formal-tcpip-1.1.0/CMakeLists.txt', names)
-            self.assertFalse(any('/spec/' in n or '/model/' in n or '/formal/' in n or '/tests/' in n or '/demo/' in n or '/profiles/' in n for n in names))
+            self.assertFalse(any('/spec/' in n or '/model/' in n or '/formal/' in n or '/tests/' in n or '/demo/' in n or '/profiles/' in n or '/tv/' in n for n in names))
 
     def test_nfr_profiles_and_bounds_cert_standalone(self):
         nfr_res = check_nfr.check_nfr()

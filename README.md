@@ -145,13 +145,19 @@ make stack-nfr FRAMEWORK=../Formal-Spec-Agent
 # Verify byte-identical C99 regeneration & all 18 Lean 4.35.0 timed + safety + composition proofs (zero sorry)
 make stack-regen FRAMEWORK=../Formal-Spec-Agent
 make stack-formal FRAMEWORK=../Formal-Spec-Agent LEAN=/path/to/lean OUT=/tmp/tcpip-stack-out
+
+# IR-to-C99 Translation Validation (M0 inventory, M1 frame_pool, M2 sys_port, negative/mutation suite)
+make stack-tv-inventory FRAMEWORK=../Formal-Spec-Agent
+make stack-tv MODULE=frame_pool FRAMEWORK=../Formal-Spec-Agent LEAN=/path/to/lean OUT=/tmp/tcpip-tv-out
+make stack-tv MODULE=sys_port FRAMEWORK=../Formal-Spec-Agent LEAN=/path/to/lean OUT=/tmp/tcpip-tv-out
+make stack-tv-negative FRAMEWORK=../Formal-Spec-Agent LEAN=/path/to/lean OUT=/tmp/tcpip-tv-out
 ```
 
 Measured local `llvm-cov` coverage (`make stack-cov`): **`86.73%` total lines**, **`89.41%` generated C lines**, and **`92.93%` functions**.
 
 ## Formal Verification Summary
 
-Every module under `model/arch/` and `model/stack/` passes `Formal-Spec-Agent`'s `lean-timed-check` under Lean `4.35.0` (pinned to commit `c6cd77fdf82938c1b61e6f48eca9433ce9c4bd71`) with **zero `sorry`** and standard Lean axioms only (`propext`, `Classical.choice`, `Quot.sound`). On top of the per-module contracts, [SafetyTheorems.lean](formal/stack/SafetyTheorems.lean) + [ModuleSafetyAudit.lean](formal/stack/ModuleSafetyAudit.lean) prove **7 universal multi-step trace-safety theorems** for every reachable snapshot (`126` instantiated audits across all `18` modules), and [SystemCompositionCert.lean](formal/stack/SystemCompositionCert.lean) proves cross-module **DAG acyclicity**, **bounded cascade depth (`<= 19`)**, and **Lyapunov termination of the FIFO event bus**:
+Every module under `model/arch/` and `model/stack/` passes `Formal-Spec-Agent`'s `lean-timed-check` under Lean `4.35.0` (pinned to commit `7bd045c9edbde1dbcae49de0d8088f68aed19977`) with **zero `sorry`** and standard Lean axioms only (`propext`, `Classical.choice`, `Quot.sound`). On top of the per-module contracts, [SafetyTheorems.lean](formal/stack/SafetyTheorems.lean) + [ModuleSafetyAudit.lean](formal/stack/ModuleSafetyAudit.lean) prove **7 universal multi-step trace-safety theorems** for every reachable snapshot (`126` instantiated audits across all `18` modules), and [SystemCompositionCert.lean](formal/stack/SystemCompositionCert.lean) proves cross-module **DAG acyclicity**, **bounded cascade depth (`<= 19`)**, and **Lyapunov termination of the FIFO event bus**:
 
 | Layer | Module | Generated Prefix | States | Raw Firings | Conflict Groups | Multi-Step Safety Theorems |
 |---|---|---|---:|---:|---:|---:|
@@ -174,6 +180,14 @@ Every module under `model/arch/` and `model/stack/` passes `Formal-Spec-Agent`'s
 | Control | `stack/autoip_client` | `fsa_autoip` | 4 | 25 | 16 | 7/7 |
 | Control | `stack/sntp_client` | `fsa_sntp` | 3 | 17 | 9 | 7/7 |
 | **Total** | **18 modules** | **`tcpip_stack`** | **65** | **664** | **364** | **126/126 + 3 sys certs** |
+
+### IR-to-C99 Translation Validation Status (M0–M2)
+
+See [code/tv/coverage-summary.md](code/tv/coverage-summary.md) for the frozen 18-module / 664-rule inventory.
+
+- **Covered (`lean_proved`, both `system-fast` & `system-strict`, zero `sorry`, standard axioms only)**: `2/18` modules (`arch/frame_pool`: 15 theorems; `arch/sys_port`: 27 theorems including `bounds_cert_claim_*`, `cert_site_0..5_safe`, and `strict_fast_obs_equiv`), `6/40` actual C `fsa_rt_*_cert` call sites (`93` lowering records in `manifest.json`).
+- **Not yet covered**: `16/18` modules (bytes/timers/emit/TCP in M3; `tcpip_stack.c` bus composition in M4).
+- **TCB / Remaining assumptions**: Clang preprocessor & JSON AST dump, Python AST-to-Lean reifier, target C compiler codegen (GCC/Clang -> machine code), caller pointer validity & non-aliasing, and `10` runtime helper functions in `fsa_lib_runtime.h` currently tracked as `contract_dependent` (CBMC/Frama-C not yet executed).
 
 ## License
 

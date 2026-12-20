@@ -147,6 +147,19 @@ jobs:
           set -o pipefail
           make stack-formal FRAMEWORK=/tmp/Formal-Spec-Agent-Stack \
             LEAN=/tmp/lean-4.35.0-linux/bin/lean OUT=/tmp/tcpip-ci-stack-formal 2>&1 | tee -a stack-formal.log
+      - name: Install Clang for IR-to-C99 translation validation
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends clang
+      - name: Verify IR-to-C99 translation validation (M1 frame_pool, M2 sys_port, negative suite)
+        run: |
+          set -o pipefail
+          make stack-tv MODULE=frame_pool FRAMEWORK=/tmp/Formal-Spec-Agent-Stack \
+            LEAN=/tmp/lean-4.35.0-linux/bin/lean OUT=/tmp/tcpip-ci-stack-tv 2>&1 | tee -a stack-formal.log
+          make stack-tv MODULE=sys_port FRAMEWORK=/tmp/Formal-Spec-Agent-Stack \
+            LEAN=/tmp/lean-4.35.0-linux/bin/lean OUT=/tmp/tcpip-ci-stack-tv 2>&1 | tee -a stack-formal.log
+          make stack-tv-negative FRAMEWORK=/tmp/Formal-Spec-Agent-Stack \
+            LEAN=/tmp/lean-4.35.0-linux/bin/lean OUT=/tmp/tcpip-ci-stack-tv 2>&1 | tee -a stack-formal.log
       - name: Annotate tcpip-stack-formal failure tail
         if: failure()
         run: tail -n 25 stack-formal.log 2>/dev/null | sed 's/^/::error::/' || true
@@ -158,6 +171,11 @@ jobs:
           path: |
             stack-formal.log
             /tmp/tcpip-ci-stack-formal/stack-formal-summary.json
+            /tmp/tcpip-ci-stack-tv/tv-frame_pool/tv-report.json
+            /tmp/tcpip-ci-stack-tv/tv-frame_pool/tv-summary.md
+            /tmp/tcpip-ci-stack-tv/tv-sys_port/tv-report.json
+            /tmp/tcpip-ci-stack-tv/tv-sys_port/tv-summary.md
+            /tmp/tcpip-ci-stack-tv/tv-negative/tv-negative-report.json
           if-no-files-found: warn
 
   tcpip-stack-cortex-m:
