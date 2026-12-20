@@ -1,9 +1,11 @@
 .DEFAULT_GOAL := help
-.PHONY: help test stack-build stack-tiny stack-cortex-m stack-test stack-asan stack-tsan stack-fuzz stack-libfuzzer stack-cov stack-demo stack-bench stack-tap stack-http-tls stack-composition stack-nfr stack-tv-inventory stack-regen stack-formal stack-release clean
+.PHONY: help test stack-build stack-tiny stack-cortex-m stack-test stack-asan stack-tsan stack-fuzz stack-libfuzzer stack-cov stack-demo stack-bench stack-tap stack-http-tls stack-composition stack-nfr stack-tv-inventory stack-tv stack-tv-negative stack-regen stack-formal stack-release clean
 
 PYTHON ?= python3
 LEAN ?= lean
 CC ?= cc
+CLANG ?= clang
+MODULE ?= frame_pool
 VERSION ?= 1.1.0
 OUT ?= /tmp/tcpip-stack-out
 
@@ -37,6 +39,8 @@ help:
 	@echo "  make stack-composition"
 	@echo "  make stack-nfr    [FRAMEWORK=../Formal-Spec-Agent]"
 	@echo "  make stack-regen  FRAMEWORK=../Formal-Spec-Agent"
+	@echo "  make stack-tv       MODULE=frame_pool FRAMEWORK=../Formal-Spec-Agent LEAN=$(LEAN) OUT=/tmp/tcpip-stack-out"
+	@echo "  make stack-tv-negative FRAMEWORK=../Formal-Spec-Agent LEAN=$(LEAN) OUT=/tmp/tcpip-stack-out"
 	@echo "  make stack-formal FRAMEWORK=../Formal-Spec-Agent LEAN=$(LEAN) OUT=/tmp/tcpip-stack-out"
 	@echo "  make stack-release VERSION=$(VERSION) OUT=/tmp/tcpip-stack-out"
 
@@ -106,6 +110,14 @@ stack-composition:
 stack-tv-inventory:
 	@test -n "$(FRAMEWORK)" || (echo "Set FRAMEWORK to Formal-Spec-Agent path"; exit 2)
 	PYTHONPATH="$(FRAMEWORK)" $(PYTHON) -S -m formal_spec_agent tv-inventory model/tcpip-stack-system.json --gen-dir code/generated/stack --out code/tv/coverage-inventory.json --summary-md code/tv/coverage-summary.md
+
+stack-tv:
+	@test -n "$(FRAMEWORK)" || (echo "Set FRAMEWORK to Formal-Spec-Agent path"; exit 2)
+	$(PYTHON) code/tools/run_tv.py --module "$(MODULE)" --framework "$(FRAMEWORK)" --lean "$(LEAN)" --clang "$(CLANG)" --out "$(OUT)/tv-$(MODULE)"
+
+stack-tv-negative:
+	@test -n "$(FRAMEWORK)" || (echo "Set FRAMEWORK to Formal-Spec-Agent path"; exit 2)
+	$(PYTHON) code/tools/run_tv.py --negative --framework "$(FRAMEWORK)" --lean "$(LEAN)" --clang "$(CLANG)" --out "$(OUT)/tv-negative"
 
 stack-nfr:
 	@if [ -n "$(FRAMEWORK)" ]; then \
