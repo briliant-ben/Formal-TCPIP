@@ -10,13 +10,13 @@
   "cert_calls_actual_c_total": 40,
   "cert_calls_manifest_total": 93,
   "bucket_counts": {
-    "lean_proved": 2,
+    "lean_proved": 3,
     "external_tool_proved": 0,
     "bounded": 0,
     "contract_dependent": 0,
     "unsupported": 0,
     "failed": 0,
-    "not_run": 16
+    "not_run": 15
   },
   "modules": {
     "sys_port": {
@@ -76,7 +76,7 @@
           105,
           109
         ],
-        "fsa_commit": "7bd045c9edbde1dbcae49de0d8088f68aed19977"
+        "fsa_commit": "1539cffcb17adf9d9c6280244124537d15ffe43d"
       }
     },
     "frame_pool": {
@@ -121,7 +121,7 @@
           "system-strict"
         ],
         "cert_sites_proved": 0,
-        "fsa_commit": "7bd045c9edbde1dbcae49de0d8088f68aed19977"
+        "fsa_commit": "1539cffcb17adf9d9c6280244124537d15ffe43d"
       }
     },
     "stack_actor": {
@@ -161,8 +161,23 @@
           "callee": "fsa_stack_actor_init"
         }
       ],
-      "status": "not_run",
-      "tv_details": null
+      "status": "lean_proved",
+      "tv_details": {
+        "theorems": 22,
+        "modes": [
+          "system-fast",
+          "system-strict"
+        ],
+        "cert_sites_proved": 2,
+        "cert_call_lines": [
+          86,
+          90
+        ],
+        "fsa_commit": "1539cffcb17adf9d9c6280244124537d15ffe43d",
+        "resource_bounds_notes": [
+          "SA.DISP_QUEUED (r6) and SA.DISP_TMR (r7) increment unbounded dispatched_total; system-fast returns -FSA_ERR_OVERFLOW without rollback, system-strict rolls back atomically; strict_fast_obs_equiv holds on the non-overflow domain."
+        ]
+      }
     },
     "eth_ipv4_icmp": {
       "prefix": "fsa_eth_ip",
@@ -938,5 +953,5 @@
       "tv_details": null
     }
   },
-  "cert_calls_proved_actual_c": 6
+  "cert_calls_proved_actual_c": 8
 }

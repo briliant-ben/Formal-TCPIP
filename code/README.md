@@ -35,6 +35,7 @@ python3 code/tools/regenerate_stack.py --framework ../Formal-Spec-Agent --verify
 make stack-tv-inventory FRAMEWORK=../Formal-Spec-Agent
 make stack-tv MODULE=frame_pool FRAMEWORK=../Formal-Spec-Agent LEAN=/path/to/lean OUT=/tmp/tcpip-tv-out
 make stack-tv MODULE=sys_port FRAMEWORK=../Formal-Spec-Agent LEAN=/path/to/lean OUT=/tmp/tcpip-tv-out
+make stack-tv MODULE=stack_actor FRAMEWORK=../Formal-Spec-Agent LEAN=/path/to/lean OUT=/tmp/tcpip-tv-out
 make stack-tv-negative FRAMEWORK=../Formal-Spec-Agent LEAN=/path/to/lean OUT=/tmp/tcpip-tv-out
 python3 code/tools/package_release.py --version 1.1.0 --out /tmp/formal-tcpip-release
 ```

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run IR-to-C99 Translation Validation (M1: `frame_pool`, M2: `sys_port`) against Formal-TCPIP artifacts."""
+"""Run IR-to-C99 Translation Validation (M1: `frame_pool`, M2: `sys_port`, M3a: `stack_actor`) against Formal-TCPIP artifacts."""
 from __future__ import annotations
 
 import argparse
@@ -18,7 +18,7 @@ MANIFEST_PATH = ROOT / 'code/generated/stack/manifest.json'
 BOUNDS_CERT_PATH = ROOT / 'code/profiles/bounds-cert.json'
 FORMAL_FW_PATH = ROOT / 'formal/stack/framework.json'
 INCLUDE_DIRS = [ROOT / 'code/generated/stack', ROOT / 'code/include']
-SUPPORTED_MODULES = ('frame_pool', 'sys_port')
+SUPPORTED_MODULES = ('frame_pool', 'sys_port', 'stack_actor')
 
 
 def _sha256(path: Path) -> str:
@@ -108,8 +108,8 @@ def _run_module(module: str, framework: Path, lean_bin: str, clang_bin: str, out
     c_path = ROOT / 'code/generated/stack' / c_name
     exp_m = entry['model_sha256']
     exp_c = manifest['outputs'][c_name]
-    bounds_cert = BOUNDS_CERT_PATH if module == 'sys_port' else None
-    formal_fw = FORMAL_FW_PATH if module == 'sys_port' else None
+    bounds_cert = BOUNDS_CERT_PATH if module in ('sys_port', 'stack_actor') else None
+    formal_fw = FORMAL_FW_PATH if module in ('sys_port', 'stack_actor') else None
     if out_dir.exists():
         shutil.rmtree(out_dir)
     proc = _invoke_tv_check(
@@ -305,6 +305,64 @@ def _run_negative(framework: Path, lean_bin: str, clang_bin: str, out_dir: Path)
             base_oleans=base_oleans, extra_include_dirs=[sp_alpha_c.parent],
         )
         _record('sp_alpha_rename_equiv', False, p_sp_alpha, 'lean_proved')
+
+        # --- M3a: stack_actor ---
+        sa_entry = manifest['modules']['stack_actor']
+        sa_model = ROOT / 'model' / sa_entry['model']
+        sa_c = ROOT / 'code/generated/stack/fsa_stack_actor.c'
+        sa_h = ROOT / 'code/generated/stack/fsa_stack_actor.h'
+        sa_m_sha = sa_entry['model_sha256']
+        sa_orig = sa_c.read_text(encoding='utf-8')
+
+        # (a) Overlapping bucket guard in {r6, r7} (q_depth == 0 -> q_depth >= 0)
+        sa_ovlp = sa_orig.replace(
+            'case 3: return ((m->v[0] == INT64_C(0))) != 0;',
+            'case 3: return ((m->v[0] >= INT64_C(0))) != 0;',
+            1,
+        )
+        if sa_ovlp == sa_orig:
+            raise RuntimeError('Mutation sa_overlap_bucket_guard did not alter fsa_stack_actor.c')
+        sa_ovlp_c = _stage_c(tmp / 'sa_ovlp', sa_h, 'fsa_stack_actor.c', sa_ovlp)
+        p_sa_ovlp = _invoke_tv_check(
+            framework=framework, model=sa_model, c_source=sa_ovlp_c,
+            expected_model_sha=sa_m_sha, expected_c_sha=_sha256(sa_ovlp_c),
+            module_id='arch/stack_actor_ovlp', lean_bin=lean_bin, clang_bin=clang_bin,
+            out_dir=out_dir / 'neg_sa_overlap_bucket_guard',
+            bounds_cert=BOUNDS_CERT_PATH, formal_framework=FORMAL_FW_PATH,
+            base_oleans=base_oleans, extra_include_dirs=[sa_ovlp_c.parent],
+        )
+        _record('sa_overlap_bucket_guard', True, p_sa_ovlp, 'Lean check failed')
+
+        # (b) Swapped fsa_rt_add_cert -> fsa_rt_sub_cert (refreshed C hash, frozen IR/cert)
+        sa_swap = sa_orig.replace(
+            'fsa_rt_add_cert(rt, m->v[0], INT64_C(1))',
+            'fsa_rt_sub_cert(rt, m->v[0], INT64_C(1))',
+            1,
+        )
+        if sa_swap == sa_orig:
+            raise RuntimeError('Mutation sa_swapped_cert_op did not alter fsa_stack_actor.c')
+        sa_swap_c = _stage_c(tmp / 'sa_swap', sa_h, 'fsa_stack_actor.c', sa_swap)
+        p_sa_swap = _invoke_tv_check(
+            framework=framework, model=sa_model, c_source=sa_swap_c,
+            expected_model_sha=sa_m_sha, expected_c_sha=_sha256(sa_swap_c),
+            module_id='arch/stack_actor_swap', lean_bin=lean_bin, clang_bin=clang_bin,
+            out_dir=out_dir / 'neg_sa_swapped_cert_op',
+            bounds_cert=BOUNDS_CERT_PATH, formal_framework=FORMAL_FW_PATH,
+            base_oleans=base_oleans, extra_include_dirs=[sa_swap_c.parent],
+        )
+        _record('sa_swapped_cert_op', True, p_sa_swap, 'Lean check failed')
+
+        # (c) Alpha-rename positive equivalence for stack_actor
+        sa_alpha_c = _stage_c(tmp / 'sa_alpha', sa_h, 'fsa_stack_actor.c', _alpha_rename_module(sa_orig, 'fsa_stack_actor'))
+        p_sa_alpha = _invoke_tv_check(
+            framework=framework, model=sa_model, c_source=sa_alpha_c,
+            expected_model_sha=sa_m_sha, expected_c_sha=_sha256(sa_alpha_c),
+            module_id='arch/stack_actor_alpha', lean_bin=lean_bin, clang_bin=clang_bin,
+            out_dir=out_dir / 'pos_sa_alpha',
+            bounds_cert=BOUNDS_CERT_PATH, formal_framework=FORMAL_FW_PATH,
+            base_oleans=base_oleans, extra_include_dirs=[sa_alpha_c.parent],
+        )
+        _record('sa_alpha_rename_equiv', False, p_sa_alpha, 'lean_proved')
 
     all_ok = all(r['ok'] for r in results)
     summary = {'schema': 'tcpip-tv-negative-v1', 'status': 'pass' if all_ok else 'fail', 'cases': results}
