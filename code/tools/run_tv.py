@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run IR-to-C99 Translation Validation (M1: `frame_pool`, M2: `sys_port`, M3a: `stack_actor`) against Formal-TCPIP artifacts."""
+"""Run IR-to-C99 Translation Validation (M1: `frame_pool`, M2: `sys_port`, M3a: `stack_actor`, M3b: `udp_endpoint`) against Formal-TCPIP artifacts."""
 from __future__ import annotations
 
 import argparse
@@ -18,7 +18,7 @@ MANIFEST_PATH = ROOT / 'code/generated/stack/manifest.json'
 BOUNDS_CERT_PATH = ROOT / 'code/profiles/bounds-cert.json'
 FORMAL_FW_PATH = ROOT / 'formal/stack/framework.json'
 INCLUDE_DIRS = [ROOT / 'code/generated/stack', ROOT / 'code/include']
-SUPPORTED_MODULES = ('frame_pool', 'sys_port', 'stack_actor')
+SUPPORTED_MODULES = ('frame_pool', 'sys_port', 'stack_actor', 'udp_endpoint')
 
 
 def _sha256(path: Path) -> str:
@@ -89,7 +89,7 @@ def _invoke_tv_check(
 
 def _alpha_rename_module(src: str, prefix: str) -> str:
     def _ren(m: re.Match[str]) -> str:
-        return re.sub(r'\brt\b', 'rt_alpha', m.group(0))
+        return re.sub(r'(?<!->)(?<!\.)\brt\b', 'rt_alpha', m.group(0))
 
     pat = rf'static\s+int\s+{re.escape(prefix)}_(?:eval_guard|run_action)\s*\([^)]*\)\s*\{{.*?\n\}}'
     out = re.sub(pat, _ren, src, flags=re.DOTALL)
@@ -118,7 +118,7 @@ def _run_module(module: str, framework: Path, lean_bin: str, clang_bin: str, out
         c_source=c_path,
         expected_model_sha=exp_m,
         expected_c_sha=exp_c,
-        module_id=f'arch/{module}',
+        module_id=f'stack/{module}' if module == 'udp_endpoint' else f'arch/{module}',
         lean_bin=lean_bin,
         clang_bin=clang_bin,
         out_dir=out_dir,
@@ -363,6 +363,129 @@ def _run_negative(framework: Path, lean_bin: str, clang_bin: str, out_dir: Path)
             base_oleans=base_oleans, extra_include_dirs=[sa_alpha_c.parent],
         )
         _record('sa_alpha_rename_equiv', False, p_sa_alpha, 'lean_proved')
+
+        # --- M3b: udp_endpoint (bytes, emits, commit-before-emit) ---
+        udp_entry = manifest['modules']['udp_endpoint']
+        udp_model = ROOT / 'model' / udp_entry['model']
+        udp_c = ROOT / 'code/generated/stack/fsa_udp.c'
+        udp_h = ROOT / 'code/generated/stack/fsa_udp.h'
+        udp_m_sha = udp_entry['model_sha256']
+        udp_orig = udp_c.read_text(encoding='utf-8')
+        udp_h_orig = udp_h.read_text(encoding='utf-8')
+
+        def _stage_udp(case_dir: Path, c_content: str, h_content: str | None = None) -> Path:
+            case_dir.mkdir(parents=True)
+            (case_dir / 'fsa_udp.h').write_text(udp_h_orig if h_content is None else h_content, encoding='utf-8')
+            cp = case_dir / 'fsa_udp.c'
+            cp.write_text(c_content, encoding='utf-8')
+            return cp
+
+        # (a) Slice offset off-by-one
+        u_slice = udp_orig.replace(
+            'fsa_rt_slice(rt, ev[1].bytes, INT64_C(0), INT64_C(16))',
+            'fsa_rt_slice(rt, ev[1].bytes, INT64_C(1), INT64_C(16))',
+            1,
+        )
+        if u_slice == udp_orig:
+            raise RuntimeError('Mutation udp_slice_offset_plus1 did not alter fsa_udp.c')
+        u_slice_c = _stage_udp(tmp / 'udp_slice', u_slice)
+        p_u_slice = _invoke_tv_check(
+            framework=framework, model=udp_model, c_source=u_slice_c,
+            expected_model_sha=udp_m_sha, expected_c_sha=_sha256(u_slice_c),
+            module_id='stack/udp_endpoint_slice', lean_bin=lean_bin, clang_bin=clang_bin,
+            out_dir=out_dir / 'neg_udp_slice_offset_plus1',
+            base_oleans=base_oleans, extra_include_dirs=[u_slice_c.parent],
+        )
+        _record('udp_slice_offset_plus1', True, p_u_slice, 'Lean check failed')
+
+        # (b) pack16 endian swap inside fsa_udp_etmpl_0
+        u_end, n_end = re.subn(
+            r'(\(\(\(uint64_t\)\(m->v\[0\]\)\)\s*>>\s*)8(\)\s*&\s*UINT64_C\(0xFF\))',
+            r'\g<1>0\2',
+            udp_orig,
+            count=1,
+        )
+        if n_end != 1:
+            raise RuntimeError('Mutation udp_pack16_endian_swap did not alter fsa_udp.c')
+        u_end_c = _stage_udp(tmp / 'udp_endian', u_end)
+        p_u_end = _invoke_tv_check(
+            framework=framework, model=udp_model, c_source=u_end_c,
+            expected_model_sha=udp_m_sha, expected_c_sha=_sha256(u_end_c),
+            module_id='stack/udp_endpoint_endian', lean_bin=lean_bin, clang_bin=clang_bin,
+            out_dir=out_dir / 'neg_udp_pack16_endian_swap',
+            base_oleans=base_oleans, extra_include_dirs=[u_end_c.parent],
+        )
+        _record('udp_pack16_endian_swap', True, p_u_end, 'Lean check failed')
+
+        # (c) Byte-var capacity off-by-one (16 -> 15)
+        u_cap_h = udp_h_orig.replace('#define FSA_UDP_BVAR_LOCAL_IP_CAP 16U', '#define FSA_UDP_BVAR_LOCAL_IP_CAP 15U', 1)
+        if u_cap_h == udp_h_orig:
+            raise RuntimeError('Mutation udp_bvar_cap_16_to_15 did not alter fsa_udp.h')
+        u_cap_c = _stage_udp(tmp / 'udp_cap', udp_orig, u_cap_h)
+        p_u_cap = _invoke_tv_check(
+            framework=framework, model=udp_model, c_source=u_cap_c,
+            expected_model_sha=udp_m_sha, expected_c_sha=_sha256(u_cap_c),
+            module_id='stack/udp_endpoint_cap', lean_bin=lean_bin, clang_bin=clang_bin,
+            out_dir=out_dir / 'neg_udp_bvar_cap_16_to_15',
+            base_oleans=base_oleans, extra_include_dirs=[u_cap_c.parent],
+        )
+        _record('udp_bvar_cap_16_to_15', True, p_u_cap, 'Lean check failed')
+
+        # (d) Commit-before-emit violation: move flush_emits before error check inside run_action
+        ra_m = re.search(r'(static\s+int\s+fsa_udp_run_action\s*\([^)]*\)\s*\{.*?\n\})', udp_orig, flags=re.DOTALL)
+        if ra_m is None:
+            raise RuntimeError('Could not locate fsa_udp_run_action')
+        ra_body = ra_m.group(1)
+        fl_m = re.search(r'(if\s*\(\*rt->err\)\s*return\s*0;.*?)(fsa_udp_flush_emits\([^;]+;\s*)', ra_body, flags=re.DOTALL)
+        if fl_m is None:
+            raise RuntimeError('Mutation udp_premature_flush_emits did not match run_action')
+        u_cbe_body = ra_body[:fl_m.start(1)] + fl_m.group(2) + fl_m.group(1) + ra_body[fl_m.end(2):]
+        u_cbe = udp_orig[:ra_m.start(1)] + u_cbe_body + udp_orig[ra_m.end(1):]
+        u_cbe_c = _stage_udp(tmp / 'udp_cbe', u_cbe)
+        p_u_cbe = _invoke_tv_check(
+            framework=framework, model=udp_model, c_source=u_cbe_c,
+            expected_model_sha=udp_m_sha, expected_c_sha=_sha256(u_cbe_c),
+            module_id='stack/udp_endpoint_cbe', lean_bin=lean_bin, clang_bin=clang_bin,
+            out_dir=out_dir / 'neg_udp_premature_flush_emits',
+            base_oleans=base_oleans, extra_include_dirs=[u_cbe_c.parent],
+        )
+        _record('udp_premature_flush_emits', True, p_u_cbe)
+
+        # (e) Dropped emit call (push_msg_1)
+        u_drop = udp_orig.replace('fsa_udp_push_msg_1(ec, _ef0, _ef1, _ef2, _ef3);', '/* dropped emit */', 1)
+        if u_drop == udp_orig:
+            raise RuntimeError('Mutation udp_dropped_push_msg did not alter fsa_udp.c')
+        u_drop_c = _stage_udp(tmp / 'udp_drop', u_drop)
+        p_u_drop = _invoke_tv_check(
+            framework=framework, model=udp_model, c_source=u_drop_c,
+            expected_model_sha=udp_m_sha, expected_c_sha=_sha256(u_drop_c),
+            module_id='stack/udp_endpoint_drop', lean_bin=lean_bin, clang_bin=clang_bin,
+            out_dir=out_dir / 'neg_udp_dropped_push_msg',
+            base_oleans=base_oleans, extra_include_dirs=[u_drop_c.parent],
+        )
+        _record('udp_dropped_push_msg', True, p_u_drop)
+
+        # (f) Alpha-rename positive equivalence for udp_endpoint (including etmpl_0)
+        def _ren_rt(m: re.Match[str]) -> str:
+            return re.sub(r'(?<!->)(?<!\.)\brt\b', 'rt_alpha', m.group(0))
+
+        u_alpha = re.sub(
+            r'static\s+int\s+fsa_udp_(?:eval_guard|run_action)\s*\([^)]*\)\s*\{.*?\n\}',
+            _ren_rt,
+            udp_orig,
+            flags=re.DOTALL,
+        )
+        if u_alpha == udp_orig:
+            raise RuntimeError('Alpha-rename did not alter fsa_udp.c')
+        u_alpha_c = _stage_udp(tmp / 'udp_alpha', u_alpha)
+        p_u_alpha = _invoke_tv_check(
+            framework=framework, model=udp_model, c_source=u_alpha_c,
+            expected_model_sha=udp_m_sha, expected_c_sha=_sha256(u_alpha_c),
+            module_id='stack/udp_endpoint_alpha', lean_bin=lean_bin, clang_bin=clang_bin,
+            out_dir=out_dir / 'pos_udp_alpha',
+            base_oleans=base_oleans, extra_include_dirs=[u_alpha_c.parent],
+        )
+        _record('udp_alpha_rename_equiv', False, p_u_alpha, 'lean_proved')
 
     all_ok = all(r['ok'] for r in results)
     summary = {'schema': 'tcpip-tv-negative-v1', 'status': 'pass' if all_ok else 'fail', 'cases': results}

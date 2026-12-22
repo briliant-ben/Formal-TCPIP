@@ -10,13 +10,13 @@
   "cert_calls_actual_c_total": 40,
   "cert_calls_manifest_total": 93,
   "bucket_counts": {
-    "lean_proved": 3,
+    "lean_proved": 4,
     "external_tool_proved": 0,
     "bounded": 0,
     "contract_dependent": 0,
     "unsupported": 0,
     "failed": 0,
-    "not_run": 15
+    "not_run": 14
   },
   "modules": {
     "sys_port": {
@@ -628,8 +628,23 @@
           "callee": "fsa_udp_init"
         }
       ],
-      "status": "not_run",
-      "tv_details": null
+      "status": "lean_proved",
+      "tv_details": {
+        "theorems": 43,
+        "modes": [
+          "system-fast",
+          "system-strict"
+        ],
+        "subset": "ext_bytes",
+        "commit_before_emit_verified": true,
+        "cert_sites_proved": 0,
+        "cert_call_lines": [],
+        "runtime_contracts_dependent": 15,
+        "fsa_commit": "b80c43c8fbeca6fae71eeaa63d865fd83f7a0b47",
+        "resource_bounds_notes": [
+          "UDP.SENDTO_BOUND (r3), UDP.SENDTO_CONN (r4), and UDP.SEND_CONN (r5) check byte_cap (6600) on pseudo-header/payload length and checksum; over-cap calls return -FSA_ERR_BYTE_CAP with zero emits (atomic rollback in system-strict)."
+        ]
+      }
     },
     "tcp_connection": {
       "prefix": "fsa_tcp",

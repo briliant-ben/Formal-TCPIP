@@ -146,11 +146,12 @@ make stack-nfr FRAMEWORK=../Formal-Spec-Agent
 make stack-regen FRAMEWORK=../Formal-Spec-Agent
 make stack-formal FRAMEWORK=../Formal-Spec-Agent LEAN=/path/to/lean OUT=/tmp/tcpip-stack-out
 
-# IR-to-C99 Translation Validation (M0 inventory, M1 frame_pool, M2 sys_port, M3a stack_actor, negative/mutation suite)
+# IR-to-C99 Translation Validation (M0 inventory, M1 frame_pool, M2 sys_port, M3a stack_actor, M3b udp_endpoint, negative/mutation suite)
 make stack-tv-inventory FRAMEWORK=../Formal-Spec-Agent
 make stack-tv MODULE=frame_pool FRAMEWORK=../Formal-Spec-Agent LEAN=/path/to/lean OUT=/tmp/tcpip-tv-out
 make stack-tv MODULE=sys_port FRAMEWORK=../Formal-Spec-Agent LEAN=/path/to/lean OUT=/tmp/tcpip-tv-out
 make stack-tv MODULE=stack_actor FRAMEWORK=../Formal-Spec-Agent LEAN=/path/to/lean OUT=/tmp/tcpip-tv-out
+make stack-tv MODULE=udp_endpoint FRAMEWORK=../Formal-Spec-Agent LEAN=/path/to/lean OUT=/tmp/tcpip-tv-out
 make stack-tv-negative FRAMEWORK=../Formal-Spec-Agent LEAN=/path/to/lean OUT=/tmp/tcpip-tv-out
 ```
 
@@ -182,7 +183,7 @@ Every module under `model/arch/` and `model/stack/` passes `Formal-Spec-Agent`'s
 | Control | `stack/sntp_client` | `fsa_sntp` | 3 | 17 | 9 | 7/7 |
 | **Total** | **18 modules** | **`tcpip_stack`** | **65** | **664** | **364** | **126/126 + 3 sys certs** |
 
-### IR-to-C99 Translation Validation Status (M0–M3a)
+### IR-to-C99 Translation Validation Status (M0–M3b)
 
 See [code/tv/coverage-summary.md](code/tv/coverage-summary.md) for the frozen 18-module / 664-rule inventory.
 
