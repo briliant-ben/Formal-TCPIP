@@ -2,8 +2,8 @@
 
 - Overall status: `partial`
 - Modules (frozen IR denominator): **18** (664 rules)
-- `fsa_rt_*_cert` call sites: **8/40** proved in actual `.c` (**93** recorded in `manifest.json`)
-- Buckets: `{"lean_proved": 4, "external_tool_proved": 0, "bounded": 0, "contract_dependent": 0, "unsupported": 0, "failed": 0, "not_run": 14}`
+- `fsa_rt_*_cert` call sites: **9/40** proved in actual `.c` (**93** recorded in `manifest.json`)
+- Buckets: `{"lean_proved": 5, "external_tool_proved": 0, "bounded": 0, "contract_dependent": 0, "unsupported": 0, "failed": 0, "not_run": 13}`
 
 | Module | Prefix | Subset | States | Vars (S/B) | Timers | Rules | `*_cert` (C/M) | Status |
 |---|---|---|---:|---:|---:|---:|---:|---|
@@ -11,7 +11,7 @@
 | `frame_pool` | `fsa_frame_pool` | `scalar_efsm` | 1 | 2/0 | 0 | 3 | 0/0 | `lean_proved` |
 | `stack_actor` | `fsa_stack_actor` | `scalar_efsm` | 3 | 2/0 | 0 | 9 | 2/5 | `lean_proved` |
 | `eth_ipv4_icmp` | `fsa_eth_ip` | `extended_efsm` | 1 | 59/23 | 0 | 47 | 4/17 | `not_run` |
-| `arp_neighbor` | `fsa_arp` | `extended_efsm` | 3 | 2/5 | 2 | 25 | 1/1 | `not_run` |
+| `arp_neighbor` | `fsa_arp` | `extended_efsm` | 3 | 2/5 | 2 | 25 | 1/1 | `lean_proved` |
 | `ipv4_reass` | `fsa_reass` | `extended_efsm` | 2 | 8/7 | 1 | 11 | 0/0 | `not_run` |
 | `ipv6_icmpv6` | `fsa_ip6` | `extended_efsm` | 1 | 68/24 | 7 | 84 | 5/25 | `not_run` |
 | `mldv2_host` | `fsa_mldv2` | `extended_efsm` | 3 | 2/2 | 1 | 15 | 0/0 | `not_run` |

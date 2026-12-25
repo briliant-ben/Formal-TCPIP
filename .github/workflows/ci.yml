@@ -151,7 +151,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends clang
-      - name: Verify IR-to-C99 translation validation (M1 frame_pool, M2 sys_port, M3a stack_actor, M3b udp_endpoint, negative suite)
+      - name: Verify IR-to-C99 translation validation (M1 frame_pool, M2 sys_port, M3a stack_actor, M3b udp_endpoint, M3c arp_neighbor, negative suite)
         run: |
           set -o pipefail
           make stack-tv MODULE=frame_pool FRAMEWORK=/tmp/Formal-Spec-Agent-Stack \
@@ -161,6 +161,8 @@ jobs:
           make stack-tv MODULE=stack_actor FRAMEWORK=/tmp/Formal-Spec-Agent-Stack \
             LEAN=/tmp/lean-4.35.0-linux/bin/lean OUT=/tmp/tcpip-ci-stack-tv 2>&1 | tee -a stack-formal.log
           make stack-tv MODULE=udp_endpoint FRAMEWORK=/tmp/Formal-Spec-Agent-Stack \
+            LEAN=/tmp/lean-4.35.0-linux/bin/lean OUT=/tmp/tcpip-ci-stack-tv 2>&1 | tee -a stack-formal.log
+          make stack-tv MODULE=arp_neighbor FRAMEWORK=/tmp/Formal-Spec-Agent-Stack \
             LEAN=/tmp/lean-4.35.0-linux/bin/lean OUT=/tmp/tcpip-ci-stack-tv 2>&1 | tee -a stack-formal.log
           make stack-tv-negative FRAMEWORK=/tmp/Formal-Spec-Agent-Stack \
             LEAN=/tmp/lean-4.35.0-linux/bin/lean OUT=/tmp/tcpip-ci-stack-tv 2>&1 | tee -a stack-formal.log
@@ -183,6 +185,8 @@ jobs:
             /tmp/tcpip-ci-stack-tv/tv-stack_actor/tv-summary.md
             /tmp/tcpip-ci-stack-tv/tv-udp_endpoint/tv-report.json
             /tmp/tcpip-ci-stack-tv/tv-udp_endpoint/tv-summary.md
+            /tmp/tcpip-ci-stack-tv/tv-arp_neighbor/tv-report.json
+            /tmp/tcpip-ci-stack-tv/tv-arp_neighbor/tv-summary.md
             /tmp/tcpip-ci-stack-tv/tv-negative/tv-negative-report.json
           if-no-files-found: warn
 

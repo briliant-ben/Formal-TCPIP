@@ -5,7 +5,7 @@
 [generated/stack/](generated/stack/) is generated directly from
 `model/tcpip-stack-system.json` and the 18 IR `0.6` modules via `Formal-Spec-Agent`
 `system-codegen` (`fsa-system-v1` + `c99-lib-v1`), pinned in
-[stack_framework.json](stack_framework.json) (`7bd045c9edbde1dbcae49de0d8088f68aed19977`):
+[stack_framework.json](stack_framework.json) (`098ec2750b8a4fb023ac1facc401860821e2455d`):
 
 - `include/`: public C/C++ headers (`extern "C"` guarded):
   - [include/tcpip_config.h](include/tcpip_config.h): compile-time profile header (`TCPIP_PROFILE_TINY` vs Standard Dual-Stack) overriding slot capacities, `bus_pool` size, and optional module toggles.
@@ -37,6 +37,7 @@ make stack-tv MODULE=frame_pool FRAMEWORK=../Formal-Spec-Agent LEAN=/path/to/lea
 make stack-tv MODULE=sys_port FRAMEWORK=../Formal-Spec-Agent LEAN=/path/to/lean OUT=/tmp/tcpip-tv-out
 make stack-tv MODULE=stack_actor FRAMEWORK=../Formal-Spec-Agent LEAN=/path/to/lean OUT=/tmp/tcpip-tv-out
 make stack-tv MODULE=udp_endpoint FRAMEWORK=../Formal-Spec-Agent LEAN=/path/to/lean OUT=/tmp/tcpip-tv-out
+make stack-tv MODULE=arp_neighbor FRAMEWORK=../Formal-Spec-Agent LEAN=/path/to/lean OUT=/tmp/tcpip-tv-out
 make stack-tv-negative FRAMEWORK=../Formal-Spec-Agent LEAN=/path/to/lean OUT=/tmp/tcpip-tv-out
 python3 code/tools/package_release.py --version 1.1.0 --out /tmp/formal-tcpip-release
 ```

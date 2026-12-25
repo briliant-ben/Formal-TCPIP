@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run IR-to-C99 Translation Validation (M1: `frame_pool`, M2: `sys_port`, M3a: `stack_actor`, M3b: `udp_endpoint`) against Formal-TCPIP artifacts."""
+"""Run IR-to-C99 Translation Validation (M1: `frame_pool`, M2: `sys_port`, M3a: `stack_actor`, M3b: `udp_endpoint`, M3c: `arp_neighbor`) against Formal-TCPIP artifacts."""
 from __future__ import annotations
 
 import argparse
@@ -18,7 +18,7 @@ MANIFEST_PATH = ROOT / 'code/generated/stack/manifest.json'
 BOUNDS_CERT_PATH = ROOT / 'code/profiles/bounds-cert.json'
 FORMAL_FW_PATH = ROOT / 'formal/stack/framework.json'
 INCLUDE_DIRS = [ROOT / 'code/generated/stack', ROOT / 'code/include']
-SUPPORTED_MODULES = ('frame_pool', 'sys_port', 'stack_actor', 'udp_endpoint')
+SUPPORTED_MODULES = ('frame_pool', 'sys_port', 'stack_actor', 'udp_endpoint', 'arp_neighbor')
 
 
 def _sha256(path: Path) -> str:
@@ -108,8 +108,8 @@ def _run_module(module: str, framework: Path, lean_bin: str, clang_bin: str, out
     c_path = ROOT / 'code/generated/stack' / c_name
     exp_m = entry['model_sha256']
     exp_c = manifest['outputs'][c_name]
-    bounds_cert = BOUNDS_CERT_PATH if module in ('sys_port', 'stack_actor') else None
-    formal_fw = FORMAL_FW_PATH if module in ('sys_port', 'stack_actor') else None
+    bounds_cert = BOUNDS_CERT_PATH if module in ('sys_port', 'stack_actor', 'arp_neighbor') else None
+    formal_fw = FORMAL_FW_PATH if module in ('sys_port', 'stack_actor', 'arp_neighbor') else None
     if out_dir.exists():
         shutil.rmtree(out_dir)
     proc = _invoke_tv_check(
@@ -118,7 +118,7 @@ def _run_module(module: str, framework: Path, lean_bin: str, clang_bin: str, out
         c_source=c_path,
         expected_model_sha=exp_m,
         expected_c_sha=exp_c,
-        module_id=f'stack/{module}' if module == 'udp_endpoint' else f'arch/{module}',
+        module_id=f'stack/{module}' if module in ('udp_endpoint', 'arp_neighbor') else f'arch/{module}',
         lean_bin=lean_bin,
         clang_bin=clang_bin,
         out_dir=out_dir,
@@ -486,6 +486,75 @@ def _run_negative(framework: Path, lean_bin: str, clang_bin: str, out_dir: Path)
             base_oleans=base_oleans, extra_include_dirs=[u_alpha_c.parent],
         )
         _record('udp_alpha_rename_equiv', False, p_u_alpha, 'lean_proved')
+
+
+        # --- M3c: arp_neighbor (timers, tie-break, cancel, cert op) ---
+        arp_entry = manifest['modules']['arp_neighbor']
+        arp_model = ROOT / 'model' / arp_entry['model']
+        arp_c = ROOT / 'code/generated/stack/fsa_arp.c'
+        arp_h = ROOT / 'code/generated/stack/fsa_arp.h'
+        arp_m_sha = arp_entry['model_sha256']
+        arp_orig = arp_c.read_text(encoding='utf-8')
+        arp_h_orig = arp_h.read_text(encoding='utf-8')
+
+        def _stage_arp(case_dir: Path, c_content: str) -> Path:
+            case_dir.mkdir(parents=True)
+            (case_dir / 'fsa_arp.h').write_text(arp_h_orig, encoding='utf-8')
+            cp = case_dir / 'fsa_arp.c'
+            cp.write_text(c_content, encoding='utf-8')
+            return cp
+
+        arp_mutations = {
+            'arp_due_gt_to_ge': (
+                'if (next < 0 || m->due[next] > at_ms)',
+                'if (next < 0 || m->due[next] >= at_ms)',
+            ),
+            'arp_tiebreak_lt_to_gt': (
+                'strcmp(fsa_arp_timer_names[i], fsa_arp_timer_names[next]) < 0',
+                'strcmp(fsa_arp_timer_names[i], fsa_arp_timer_names[next]) > 0',
+            ),
+            'arp_drop_expiring_cancel': (
+                'if (expiring >= 0) m->active[expiring] = 0U;',
+                '/* dropped expiring cancel */',
+            ),
+            'arp_add_cert_to_sub_cert': (
+                'm->v[0] = fsa_rt_add_cert(rt, m->v[0], INT64_C(1));',
+                'm->v[0] = fsa_rt_sub_cert(rt, m->v[0], INT64_C(1));',
+            ),
+        }
+        for name, (old_s, new_s) in arp_mutations.items():
+            mut = arp_orig.replace(old_s, new_s, 1)
+            if mut == arp_orig:
+                raise RuntimeError(f'Mutation {name} did not alter fsa_arp.c')
+            mut_c = _stage_arp(tmp / name, mut)
+            p_mut = _invoke_tv_check(
+                framework=framework, model=arp_model, c_source=mut_c,
+                expected_model_sha=arp_m_sha, expected_c_sha=_sha256(mut_c),
+                module_id=f'stack/arp_neighbor_{name}', lean_bin=lean_bin, clang_bin=clang_bin,
+                out_dir=out_dir / f'neg_{name}',
+                bounds_cert=BOUNDS_CERT_PATH, formal_framework=FORMAL_FW_PATH,
+                base_oleans=base_oleans, extra_include_dirs=[mut_c.parent],
+            )
+            _record(name, True, p_mut)
+
+        arp_alpha = re.sub(
+            r'static\s+int\s+fsa_arp_(?:eval_guard|run_action)\s*\([^)]*\)\s*\{.*?\n\}',
+            _ren_rt,
+            arp_orig,
+            flags=re.DOTALL,
+        )
+        if arp_alpha == arp_orig:
+            raise RuntimeError('Alpha-rename did not alter fsa_arp.c')
+        arp_alpha_c = _stage_arp(tmp / 'arp_alpha', arp_alpha)
+        p_arp_alpha = _invoke_tv_check(
+            framework=framework, model=arp_model, c_source=arp_alpha_c,
+            expected_model_sha=arp_m_sha, expected_c_sha=_sha256(arp_alpha_c),
+            module_id='stack/arp_neighbor_alpha', lean_bin=lean_bin, clang_bin=clang_bin,
+            out_dir=out_dir / 'pos_arp_alpha',
+            bounds_cert=BOUNDS_CERT_PATH, formal_framework=FORMAL_FW_PATH,
+            base_oleans=base_oleans, extra_include_dirs=[arp_alpha_c.parent],
+        )
+        _record('arp_alpha_rename_equiv', False, p_arp_alpha, 'lean_proved')
 
     all_ok = all(r['ok'] for r in results)
     summary = {'schema': 'tcpip-tv-negative-v1', 'status': 'pass' if all_ok else 'fail', 'cases': results}

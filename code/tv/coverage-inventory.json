@@ -10,13 +10,13 @@
   "cert_calls_actual_c_total": 40,
   "cert_calls_manifest_total": 93,
   "bucket_counts": {
-    "lean_proved": 4,
+    "lean_proved": 5,
     "external_tool_proved": 0,
     "bounded": 0,
     "contract_dependent": 0,
     "unsupported": 0,
     "failed": 0,
-    "not_run": 14
+    "not_run": 13
   },
   "modules": {
     "sys_port": {
@@ -273,8 +273,21 @@
           "callee": "fsa_arp_tick_one_ws"
         }
       ],
-      "status": "not_run",
-      "tv_details": null
+      "status": "lean_proved",
+      "tv_details": {
+        "theorems": 93,
+        "modes": [
+          "system-fast",
+          "system-strict"
+        ],
+        "timers_verified": 2,
+        "cert_sites_proved": 1,
+        "cert_call_lines": [
+          301
+        ],
+        "commit_before_emit_verified": true,
+        "fsa_commit": "098ec2750b8a4fb023ac1facc401860821e2455d"
+      }
     },
     "ipv4_reass": {
       "prefix": "fsa_reass",
