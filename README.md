@@ -154,6 +154,7 @@ make stack-tv MODULE=stack_actor FRAMEWORK=../Formal-Spec-Agent LEAN=/path/to/le
 make stack-tv MODULE=udp_endpoint FRAMEWORK=../Formal-Spec-Agent LEAN=/path/to/lean OUT=/tmp/tcpip-tv-out
 make stack-tv MODULE=arp_neighbor FRAMEWORK=../Formal-Spec-Agent LEAN=/path/to/lean OUT=/tmp/tcpip-tv-out
 make stack-tv-negative FRAMEWORK=../Formal-Spec-Agent LEAN=/path/to/lean OUT=/tmp/tcpip-tv-out
+make stack-tv-system FRAMEWORK=../Formal-Spec-Agent LEAN=/path/to/lean OUT=/tmp/tcpip-tv-out
 ```
 
 Measured local `llvm-cov` coverage (`make stack-cov`): **`86.73%` total lines**, **`89.41%` generated C lines**, and **`92.93%` functions**.

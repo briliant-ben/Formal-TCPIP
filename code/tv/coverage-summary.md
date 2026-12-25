@@ -1,6 +1,7 @@
 # Translation Validation Coverage Inventory
 
 - Overall status: `partial`
+- System composition TV (`tcpip_stack.c`): **`lean_proved`** (62/62 routes, 20 complex cases, 59 C delivery edges in `SystemCompositionCert.edges`, 10 theorems, 7/7 suite cases)
 - Modules (frozen IR denominator): **18** (664 rules)
 - `fsa_rt_*_cert` call sites: **9/40** proved in actual `.c` (**93** recorded in `manifest.json`)
 - Buckets: `{"lean_proved": 5, "external_tool_proved": 0, "bounded": 0, "contract_dependent": 0, "unsupported": 0, "failed": 0, "not_run": 13}`

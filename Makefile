@@ -1,5 +1,5 @@
 .DEFAULT_GOAL := help
-.PHONY: help test stack-build stack-tiny stack-cortex-m stack-test stack-asan stack-tsan stack-fuzz stack-libfuzzer stack-cov stack-demo stack-bench stack-tap stack-http-tls stack-composition stack-nfr stack-tv-inventory stack-tv stack-tv-negative stack-regen stack-formal stack-release clean
+.PHONY: help test stack-build stack-tiny stack-cortex-m stack-test stack-asan stack-tsan stack-fuzz stack-libfuzzer stack-cov stack-demo stack-bench stack-tap stack-http-tls stack-composition stack-nfr stack-tv-inventory stack-tv stack-tv-negative stack-tv-system stack-regen stack-formal stack-release clean
 
 PYTHON ?= python3
 LEAN ?= lean
@@ -118,6 +118,10 @@ stack-tv:
 stack-tv-negative:
 	@test -n "$(FRAMEWORK)" || (echo "Set FRAMEWORK to Formal-Spec-Agent path"; exit 2)
 	$(PYTHON) code/tools/run_tv.py --negative --framework "$(FRAMEWORK)" --lean "$(LEAN)" --clang "$(CLANG)" --out "$(OUT)/tv-negative"
+
+stack-tv-system:
+	@test -n "$(FRAMEWORK)" || (echo "Set FRAMEWORK to Formal-Spec-Agent path"; exit 2)
+	$(PYTHON) code/tools/run_tv.py --system --framework "$(FRAMEWORK)" --lean "$(LEAN)" --clang "$(CLANG)" --out "$(OUT)/tv-system"
 
 stack-nfr:
 	@if [ -n "$(FRAMEWORK)" ]; then \

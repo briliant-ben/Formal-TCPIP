@@ -563,6 +563,112 @@ def _run_negative(framework: Path, lean_bin: str, clang_bin: str, out_dir: Path)
     return 0 if all_ok else 1
 
 
+
+def _run_system(framework: Path, lean_bin: str, clang_bin: str, out_dir: Path) -> int:
+    if out_dir.exists():
+        shutil.rmtree(out_dir)
+    out_dir.mkdir(parents=True)
+    manifest = json.loads(MANIFEST_PATH.read_text(encoding='utf-8'))
+    recipe_p = ROOT / 'model/tcpip-stack-system.json'
+    sys_c = ROOT / 'code/generated/stack/tcpip_stack.c'
+    sys_h = ROOT / 'code/generated/stack/tcpip_stack.h'
+    cert_lean = ROOT / 'formal/stack/SystemCompositionCert.lean'
+    inv_json = ROOT / 'code/tv/coverage-inventory.json'
+    exp_r = manifest['recipe_sha256']
+    exp_c = manifest['outputs']['tcpip_stack.c']
+    sys_orig = sys_c.read_text(encoding='utf-8')
+
+    def _inv(c_path: Path, exp_c_sha: str, od: Path, extra_inc: list[Path] | None = None) -> subprocess.CompletedProcess[str]:
+        cmd = [
+            sys.executable, '-m', 'formal_spec_agent', 'tv-system-check',
+            '--recipe', str(recipe_p),
+            '--c-source', str(c_path),
+            '--composition-cert', str(cert_lean),
+            '--coverage-inventory', str(inv_json),
+            '--expected-recipe-sha256', exp_r,
+            '--expected-c-sha256', exp_c_sha,
+            '--lean', lean_bin,
+            '--clang', clang_bin,
+            '--out', str(od),
+        ]
+        for d in [*(extra_inc or []), *INCLUDE_DIRS]:
+            cmd.extend(['--include-dir', str(d)])
+        env = dict(__import__('os').environ, PYTHONPATH=str(framework))
+        return subprocess.run(cmd, cwd=framework, env=env, capture_output=True, text=True, check=False)
+
+    p_pos = _inv(sys_c, exp_c, out_dir / 'positive')
+    if p_pos.returncode != 0:
+        sys.stdout.write(p_pos.stdout)
+        sys.stderr.write(p_pos.stderr)
+        return p_pos.returncode
+
+    cases: list[dict[str, object]] = [{
+        'case': 'tcpip_stack_positive',
+        'ok': True,
+        'returncode': p_pos.returncode,
+        'expected_reject': False,
+    }]
+    with tempfile.TemporaryDirectory(prefix='tcpip-tv-sys-mut-') as td:
+        tmp = Path(td)
+        def _stage(name: str, txt: str) -> Path:
+            d = tmp / name
+            d.mkdir(parents=True)
+            shutil.copy2(sys_h, d / sys_h.name)
+            p = d / sys_c.name
+            p.write_text(txt, encoding='utf-8')
+            return p
+
+        # 5 negative mutations
+        muts = {
+            'sys_delete_route_edge': (
+                '{ 1U, (uint16_t)TCPIP_STACK_MOD_IPV6_ICMPV6, (uint16_t)FSA_IP6_EV_NET_RX_V6, 1U },',
+                '{ 255U, 0U, 0U, 0U },',
+            ),
+            'sys_swap_dest_event': (
+                '{ 0U, (uint16_t)TCPIP_STACK_OUT_UDP_RX, 0U, 0U },',
+                '{ 0U, (uint16_t)TCPIP_STACK_OUT_WIRE_TX, 0U, 0U },',
+            ),
+            'sys_mutate_rargs_proj': (
+                'fsa_val_t rargs[2] = { it->fields[0], it->fields[4] };',
+                'fsa_val_t rargs[2] = { it->fields[4], it->fields[0] };',
+            ),
+            'sys_corrupt_fifo_wrap': (
+                'sys->bus_tail = (uint16_t)((sys->bus_tail + 1U) % (uint16_t)TCPIP_STACK_BUS_QUEUE_CAP);',
+                'sys->bus_tail = (uint16_t)(sys->bus_tail + 1U);',
+            ),
+            'sys_bypass_direct_out_guard': (
+                'if (sys->bus_count == 0U && tcpip_stack_try_direct_output(',
+                'if (1 && tcpip_stack_try_direct_output(',
+            ),
+        }
+        for name, (old_s, new_s) in muts.items():
+            mtxt = sys_orig.replace(old_s, new_s, 1)
+            if mtxt == sys_orig:
+                raise RuntimeError(f'Mutation {name} did not alter tcpip_stack.c')
+            mp = _stage(name, mtxt)
+            pm = _inv(mp, _sha256(mp), out_dir / f'neg_{name}', [mp.parent])
+            cases.append({'case': name, 'ok': pm.returncode != 0, 'returncode': pm.returncode, 'expected_reject': True})
+
+        # Alpha rename in drain_bus
+        atxt = re.sub(
+            r'static\s+void\s+tcpip_stack_drain_bus\s*\([^)]*\)\s*\{.*?\n\}',
+            lambda m: re.sub(r'\bit\b', 'it_alpha', m.group(0)),
+            sys_orig,
+            flags=re.DOTALL,
+        )
+        if atxt == sys_orig:
+            raise RuntimeError('Alpha rename did not alter tcpip_stack.c')
+        ap = _stage('alpha', atxt)
+        pa = _inv(ap, _sha256(ap), out_dir / 'pos_alpha', [ap.parent])
+        cases.append({'case': 'sys_alpha_rename_equiv', 'ok': pa.returncode == 0, 'returncode': pa.returncode, 'expected_reject': False})
+
+    all_ok = all(c['ok'] for c in cases)
+    summary = {'schema': 'tcpip-tv-system-suite-v1', 'status': 'pass' if all_ok else 'fail', 'cases': cases}
+    (out_dir / 'tv-system-suite-report.json').write_text(json.dumps(summary, indent=2) + '\n', encoding='utf-8')
+    print(json.dumps(summary, indent=2))
+    return 0 if all_ok else 1
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--framework', type=Path, required=True)
@@ -572,11 +678,14 @@ def main() -> int:
     group = parser.add_mutually_exclusive_group(required=True)
     group.add_argument('--module', default=None)
     group.add_argument('--negative', action='store_true')
+    group.add_argument('--system', action='store_true')
     args = parser.parse_args()
     fw = args.framework.resolve()
     out = args.out.resolve()
     if args.negative:
         return _run_negative(fw, args.lean, args.clang, out)
+    if args.system:
+        return _run_system(fw, args.lean, args.clang, out)
     return _run_module(args.module, fw, args.lean, args.clang, out)
 
 

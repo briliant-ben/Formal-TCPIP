@@ -981,5 +981,15 @@
       "tv_details": null
     }
   },
-  "cert_calls_proved_actual_c": 8
+  "cert_calls_proved_actual_c": 8,
+  "system_tv": {
+    "status": "lean_proved",
+    "system": "tcpip_stack",
+    "routes_checked": 62,
+    "complex_cases_checked": 20,
+    "c_delivery_edges": 59,
+    "theorems": 10,
+    "fsa_commit": "955769b4db1685b2c54858e33d760e2d38d75db2",
+    "suite_cases": 7
+  }
 }
