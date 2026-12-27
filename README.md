@@ -146,7 +146,7 @@ make stack-nfr FRAMEWORK=../Formal-Spec-Agent
 make stack-regen FRAMEWORK=../Formal-Spec-Agent
 make stack-formal FRAMEWORK=../Formal-Spec-Agent LEAN=/path/to/lean OUT=/tmp/tcpip-stack-out
 
-# IR-to-C99 Translation Validation (M0 inventory, M1 frame_pool, M2 sys_port, M3a stack_actor, M3b udp_endpoint, M3c arp_neighbor, negative/mutation suite)
+# IR-to-C99 Translation Validation (M0 inventory, M1–M3d 13/18 modules, M4 tcpip_stack system, negative/mutation suite)
 make stack-tv-inventory FRAMEWORK=../Formal-Spec-Agent
 make stack-tv MODULE=frame_pool FRAMEWORK=../Formal-Spec-Agent LEAN=/path/to/lean OUT=/tmp/tcpip-tv-out
 make stack-tv MODULE=sys_port FRAMEWORK=../Formal-Spec-Agent LEAN=/path/to/lean OUT=/tmp/tcpip-tv-out
@@ -185,12 +185,12 @@ Every module under `model/arch/` and `model/stack/` passes `Formal-Spec-Agent`'s
 | Control | `stack/sntp_client` | `fsa_sntp` | 3 | 17 | 9 | 7/7 |
 | **Total** | **18 modules** | **`tcpip_stack`** | **65** | **664** | **364** | **126/126 + 3 sys certs** |
 
-### IR-to-C99 Translation Validation Status (M0–M3c)
+### IR-to-C99 Translation Validation Status (M0–M3d, M4)
 
 See [code/tv/coverage-summary.md](code/tv/coverage-summary.md) for the frozen 18-module / 664-rule inventory.
 
-- **Covered (`lean_proved`, both `system-fast` & `system-strict`, zero `sorry`, standard axioms only)**: `5/18` modules / `59/664` rules (`arch/frame_pool`: 15 theorems; `arch/sys_port`: 27 theorems / 6 `*_cert` sites; `arch/stack_actor`: 22 theorems / 2 `*_cert` sites covering multi-rule buckets and unbounded `dispatched_total` overflow bounds; `stack/udp_endpoint`: 43 theorems covering bytes, emits, and commit-before-emit; `stack/arp_neighbor`: 93 theorems / 2 timers / 1 `*_cert` site covering timer scheduling, tie-break, expiring cancel, and certified retry increment), `9/40` actual C `fsa_rt_*_cert` call sites (`93` lowering records in `manifest.json`), and `25/25` negative/alpha-rename mutation checks.
-- **Not yet covered**: `13/18` modules (remaining bytes/timers/TCP modules in M3; `tcpip_stack.c` bus composition in M4).
+- **Covered (`lean_proved`, both `system-fast` & `system-strict`, zero `sorry`, standard axioms only)**: `13/18` modules / `210/664` rules / `844` theorems (`arch/frame_pool`: 15; `arch/sys_port`: 27 / 6 `*_cert`; `arch/stack_actor`: 22 / 2 `*_cert`; `stack/udp_endpoint`: 43; `stack/arp_neighbor`: 93 / 2 timers / 1 `*_cert`; `stack/sntp_client`: 77 / 1 timer / 1 `*_cert`; `stack/igmpv2_host`: 70 / 1 timer; `stack/mldv2_host`: 72 / 1 timer; `stack/ndp_neighbor`: 122 / 2 timers / 2 `*_cert`; `stack/autoip_client`: 94 / 1 timer / 2 `*_cert`; `stack/dns_resolver`: 79 / 2 timers / 1 `*_cert`; `stack/ipv4_reass`: 64 / 1 timer, fail-stop `guard_overflow_possible=[0..4]`, `runtime_byte_cap_rules=[3]`; `stack/ipv6_reass`: 66 / 1 timer, fail-stop `guard_overflow_possible=[0..4]`, `runtime_byte_cap_rules=[4]`), `15/40` actual C `fsa_rt_*_cert` call sites (`93` lowering records in `manifest.json`), `25/25` negative/alpha-rename mutation checks, and M4 `tcpip_stack.c` system composition TV (`62/62` routes, `10` theorems, `7/7` suite cases).
+- **Not yet covered**: `5/18` modules (`eth_ipv4_icmp`, `dhcpv6_client`, `dhcpv4_client`, `ipv6_icmpv6`, `tcp_connection` — M3ef, including `seq32` wraparound).
 - **TCB / Remaining assumptions**: Clang preprocessor & JSON AST dump, Python AST-to-Lean reifier, target C compiler codegen (GCC/Clang -> machine code), caller pointer validity & non-aliasing, and `10` runtime helper functions in `fsa_lib_runtime.h` currently tracked as `contract_dependent` (CBMC/Frama-C not yet executed).
 
 ## License

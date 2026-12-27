@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run IR-to-C99 Translation Validation (M1: `frame_pool`, M2: `sys_port`, M3a: `stack_actor`, M3b: `udp_endpoint`, M3c: `arp_neighbor`) against Formal-TCPIP artifacts."""
+"""Run IR-to-C99 Translation Validation (M1-M3d: 13/18 modules + M4 system composition) against Formal-TCPIP artifacts."""
 from __future__ import annotations
 
 import argparse
@@ -18,7 +18,11 @@ MANIFEST_PATH = ROOT / 'code/generated/stack/manifest.json'
 BOUNDS_CERT_PATH = ROOT / 'code/profiles/bounds-cert.json'
 FORMAL_FW_PATH = ROOT / 'formal/stack/framework.json'
 INCLUDE_DIRS = [ROOT / 'code/generated/stack', ROOT / 'code/include']
-SUPPORTED_MODULES = ('frame_pool', 'sys_port', 'stack_actor', 'udp_endpoint', 'arp_neighbor')
+SUPPORTED_MODULES = (
+    'frame_pool', 'sys_port', 'stack_actor', 'udp_endpoint', 'arp_neighbor',
+    'sntp_client', 'igmpv2_host', 'mldv2_host', 'ndp_neighbor', 'autoip_client',
+    'dns_resolver', 'ipv4_reass', 'ipv6_reass',
+)
 
 
 def _sha256(path: Path) -> str:
@@ -98,7 +102,7 @@ def _alpha_rename_module(src: str, prefix: str) -> str:
     return out
 
 
-def _run_module(module: str, framework: Path, lean_bin: str, clang_bin: str, out_dir: Path) -> int:
+def _run_module(module: str, framework: Path, lean_bin: str, clang_bin: str, out_dir: Path, base_oleans: Path | None = None) -> int:
     if module not in SUPPORTED_MODULES:
         raise SystemExit(f'Unsupported TV module: {module} (supported: {", ".join(SUPPORTED_MODULES)})')
     manifest = json.loads(MANIFEST_PATH.read_text(encoding='utf-8'))
@@ -108,8 +112,8 @@ def _run_module(module: str, framework: Path, lean_bin: str, clang_bin: str, out
     c_path = ROOT / 'code/generated/stack' / c_name
     exp_m = entry['model_sha256']
     exp_c = manifest['outputs'][c_name]
-    bounds_cert = BOUNDS_CERT_PATH if module in ('sys_port', 'stack_actor', 'arp_neighbor') else None
-    formal_fw = FORMAL_FW_PATH if module in ('sys_port', 'stack_actor', 'arp_neighbor') else None
+    bounds_cert = None if module in ('frame_pool', 'udp_endpoint') else BOUNDS_CERT_PATH
+    formal_fw = None if module in ('frame_pool', 'udp_endpoint') else FORMAL_FW_PATH
     if out_dir.exists():
         shutil.rmtree(out_dir)
     proc = _invoke_tv_check(
@@ -118,12 +122,13 @@ def _run_module(module: str, framework: Path, lean_bin: str, clang_bin: str, out
         c_source=c_path,
         expected_model_sha=exp_m,
         expected_c_sha=exp_c,
-        module_id=f'stack/{module}' if module in ('udp_endpoint', 'arp_neighbor') else f'arch/{module}',
+        module_id=entry['model'].removesuffix('.json'),
         lean_bin=lean_bin,
         clang_bin=clang_bin,
         out_dir=out_dir,
         bounds_cert=bounds_cert,
         formal_framework=formal_fw,
+        base_oleans=base_oleans,
     )
     sys.stdout.write(proc.stdout)
     sys.stderr.write(proc.stderr)
@@ -675,18 +680,25 @@ def main() -> int:
     parser.add_argument('--lean', default='lean')
     parser.add_argument('--clang', default='clang')
     parser.add_argument('--out', type=Path, required=True)
+    parser.add_argument('--base-oleans', type=Path, default=None)
     group = parser.add_mutually_exclusive_group(required=True)
     group.add_argument('--module', default=None)
     group.add_argument('--negative', action='store_true')
     group.add_argument('--system', action='store_true')
+    group.add_argument('--precompile-base', action='store_true')
     args = parser.parse_args()
     fw = args.framework.resolve()
     out = args.out.resolve()
+    if args.precompile_base:
+        _precompile_base(fw, args.lean, out)
+        print(f'Precompiled base Lean oleans into {out}')
+        return 0
     if args.negative:
         return _run_negative(fw, args.lean, args.clang, out)
     if args.system:
         return _run_system(fw, args.lean, args.clang, out)
-    return _run_module(args.module, fw, args.lean, args.clang, out)
+    base_oleans = args.base_oleans.resolve() if args.base_oleans is not None else None
+    return _run_module(args.module, fw, args.lean, args.clang, out, base_oleans=base_oleans)
 
 
 if __name__ == '__main__':

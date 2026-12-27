@@ -5,7 +5,7 @@
 [generated/stack/](generated/stack/) is generated directly from
 `model/tcpip-stack-system.json` and the 18 IR `0.6` modules via `Formal-Spec-Agent`
 `system-codegen` (`fsa-system-v1` + `c99-lib-v1`), pinned in
-[stack_framework.json](stack_framework.json) (`955769b4db1685b2c54858e33d760e2d38d75db2`):
+[stack_framework.json](stack_framework.json) (`49c078cf6222947096e50eb2e7dd11a3346a461c`):
 
 - `include/`: public C/C++ headers (`extern "C"` guarded):
   - [include/tcpip_config.h](include/tcpip_config.h): compile-time profile header (`TCPIP_PROFILE_TINY` vs Standard Dual-Stack) overriding slot capacities, `bus_pool` size, and optional module toggles.
@@ -38,6 +38,14 @@ make stack-tv MODULE=sys_port FRAMEWORK=../Formal-Spec-Agent LEAN=/path/to/lean 
 make stack-tv MODULE=stack_actor FRAMEWORK=../Formal-Spec-Agent LEAN=/path/to/lean OUT=/tmp/tcpip-tv-out
 make stack-tv MODULE=udp_endpoint FRAMEWORK=../Formal-Spec-Agent LEAN=/path/to/lean OUT=/tmp/tcpip-tv-out
 make stack-tv MODULE=arp_neighbor FRAMEWORK=../Formal-Spec-Agent LEAN=/path/to/lean OUT=/tmp/tcpip-tv-out
+make stack-tv MODULE=sntp_client FRAMEWORK=../Formal-Spec-Agent LEAN=/path/to/lean OUT=/tmp/tcpip-tv-out
+make stack-tv MODULE=igmpv2_host FRAMEWORK=../Formal-Spec-Agent LEAN=/path/to/lean OUT=/tmp/tcpip-tv-out
+make stack-tv MODULE=mldv2_host FRAMEWORK=../Formal-Spec-Agent LEAN=/path/to/lean OUT=/tmp/tcpip-tv-out
+make stack-tv MODULE=ndp_neighbor FRAMEWORK=../Formal-Spec-Agent LEAN=/path/to/lean OUT=/tmp/tcpip-tv-out
+make stack-tv MODULE=autoip_client FRAMEWORK=../Formal-Spec-Agent LEAN=/path/to/lean OUT=/tmp/tcpip-tv-out
+make stack-tv MODULE=dns_resolver FRAMEWORK=../Formal-Spec-Agent LEAN=/path/to/lean OUT=/tmp/tcpip-tv-out
+make stack-tv MODULE=ipv4_reass FRAMEWORK=../Formal-Spec-Agent LEAN=/path/to/lean OUT=/tmp/tcpip-tv-out
+make stack-tv MODULE=ipv6_reass FRAMEWORK=../Formal-Spec-Agent LEAN=/path/to/lean OUT=/tmp/tcpip-tv-out
 make stack-tv-negative FRAMEWORK=../Formal-Spec-Agent LEAN=/path/to/lean OUT=/tmp/tcpip-tv-out
 make stack-tv-system FRAMEWORK=../Formal-Spec-Agent LEAN=/path/to/lean OUT=/tmp/tcpip-tv-out
 python3 code/tools/package_release.py --version 1.1.0 --out /tmp/formal-tcpip-release

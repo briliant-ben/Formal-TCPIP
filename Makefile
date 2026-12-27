@@ -113,7 +113,7 @@ stack-tv-inventory:
 
 stack-tv:
 	@test -n "$(FRAMEWORK)" || (echo "Set FRAMEWORK to Formal-Spec-Agent path"; exit 2)
-	$(PYTHON) code/tools/run_tv.py --module "$(MODULE)" --framework "$(FRAMEWORK)" --lean "$(LEAN)" --clang "$(CLANG)" --out "$(OUT)/tv-$(MODULE)"
+	$(PYTHON) code/tools/run_tv.py --module "$(MODULE)" --framework "$(FRAMEWORK)" --lean "$(LEAN)" --clang "$(CLANG)" $(if $(BASE_OLEANS),--base-oleans "$(BASE_OLEANS)",) --out "$(OUT)/tv-$(MODULE)"
 
 stack-tv-negative:
 	@test -n "$(FRAMEWORK)" || (echo "Set FRAMEWORK to Formal-Spec-Agent path"; exit 2)

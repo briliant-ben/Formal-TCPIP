@@ -10,13 +10,13 @@
   "cert_calls_actual_c_total": 40,
   "cert_calls_manifest_total": 93,
   "bucket_counts": {
-    "lean_proved": 5,
+    "lean_proved": 13,
     "external_tool_proved": 0,
     "bounded": 0,
     "contract_dependent": 0,
     "unsupported": 0,
     "failed": 0,
-    "not_run": 13
+    "not_run": 5
   },
   "modules": {
     "sys_port": {
@@ -76,7 +76,7 @@
           105,
           109
         ],
-        "fsa_commit": "1539cffcb17adf9d9c6280244124537d15ffe43d"
+        "fsa_commit": "49c078cf6222947096e50eb2e7dd11a3346a461c"
       }
     },
     "frame_pool": {
@@ -121,7 +121,8 @@
           "system-strict"
         ],
         "cert_sites_proved": 0,
-        "fsa_commit": "1539cffcb17adf9d9c6280244124537d15ffe43d"
+        "cert_call_lines": [],
+        "fsa_commit": "49c078cf6222947096e50eb2e7dd11a3346a461c"
       }
     },
     "stack_actor": {
@@ -173,10 +174,7 @@
           86,
           90
         ],
-        "fsa_commit": "1539cffcb17adf9d9c6280244124537d15ffe43d",
-        "resource_bounds_notes": [
-          "SA.DISP_QUEUED (r6) and SA.DISP_TMR (r7) increment unbounded dispatched_total; system-fast returns -FSA_ERR_OVERFLOW without rollback, system-strict rolls back atomically; strict_fast_obs_equiv holds on the non-overflow domain."
-        ]
+        "fsa_commit": "49c078cf6222947096e50eb2e7dd11a3346a461c"
       }
     },
     "eth_ipv4_icmp": {
@@ -280,13 +278,13 @@
           "system-fast",
           "system-strict"
         ],
-        "timers_verified": 2,
         "cert_sites_proved": 1,
         "cert_call_lines": [
           301
         ],
-        "commit_before_emit_verified": true,
-        "fsa_commit": "098ec2750b8a4fb023ac1facc401860821e2455d"
+        "fsa_commit": "49c078cf6222947096e50eb2e7dd11a3346a461c",
+        "timers_verified": 2,
+        "commit_before_emit_verified": true
       }
     },
     "ipv4_reass": {
@@ -339,8 +337,30 @@
           "callee": "fsa_reass_tick_one_ws"
         }
       ],
-      "status": "not_run",
-      "tv_details": null
+      "status": "lean_proved",
+      "tv_details": {
+        "theorems": 64,
+        "modes": [
+          "system-fast",
+          "system-strict"
+        ],
+        "cert_sites_proved": 0,
+        "cert_call_lines": [],
+        "fsa_commit": "49c078cf6222947096e50eb2e7dd11a3346a461c",
+        "timers_verified": 1,
+        "commit_before_emit_verified": true,
+        "guard_overflow_possible": [
+          0,
+          1,
+          2,
+          3,
+          4
+        ],
+        "runtime_byte_cap_possible": true,
+        "runtime_byte_cap_rules": [
+          3
+        ]
+      }
     },
     "ipv6_icmpv6": {
       "prefix": "fsa_ip6",
@@ -443,8 +463,19 @@
           "callee": "fsa_mldv2_tick_one_ws"
         }
       ],
-      "status": "not_run",
-      "tv_details": null
+      "status": "lean_proved",
+      "tv_details": {
+        "theorems": 72,
+        "modes": [
+          "system-fast",
+          "system-strict"
+        ],
+        "cert_sites_proved": 0,
+        "cert_call_lines": [],
+        "fsa_commit": "49c078cf6222947096e50eb2e7dd11a3346a461c",
+        "timers_verified": 1,
+        "commit_before_emit_verified": true
+      }
     },
     "dhcpv6_client": {
       "prefix": "fsa_dhcp6",
@@ -551,8 +582,22 @@
           "callee": "fsa_ndp_tick_one_ws"
         }
       ],
-      "status": "not_run",
-      "tv_details": null
+      "status": "lean_proved",
+      "tv_details": {
+        "theorems": 122,
+        "modes": [
+          "system-fast",
+          "system-strict"
+        ],
+        "cert_sites_proved": 2,
+        "cert_call_lines": [
+          413,
+          431
+        ],
+        "fsa_commit": "49c078cf6222947096e50eb2e7dd11a3346a461c",
+        "timers_verified": 2,
+        "commit_before_emit_verified": true
+      }
     },
     "ipv6_reass": {
       "prefix": "fsa_reass6",
@@ -604,8 +649,30 @@
           "callee": "fsa_reass6_tick_one_ws"
         }
       ],
-      "status": "not_run",
-      "tv_details": null
+      "status": "lean_proved",
+      "tv_details": {
+        "theorems": 66,
+        "modes": [
+          "system-fast",
+          "system-strict"
+        ],
+        "cert_sites_proved": 0,
+        "cert_call_lines": [],
+        "fsa_commit": "49c078cf6222947096e50eb2e7dd11a3346a461c",
+        "timers_verified": 1,
+        "commit_before_emit_verified": true,
+        "guard_overflow_possible": [
+          0,
+          1,
+          2,
+          3,
+          4
+        ],
+        "runtime_byte_cap_possible": true,
+        "runtime_byte_cap_rules": [
+          4
+        ]
+      }
     },
     "udp_endpoint": {
       "prefix": "fsa_udp",
@@ -648,15 +715,10 @@
           "system-fast",
           "system-strict"
         ],
-        "subset": "ext_bytes",
-        "commit_before_emit_verified": true,
         "cert_sites_proved": 0,
         "cert_call_lines": [],
-        "runtime_contracts_dependent": 15,
-        "fsa_commit": "b80c43c8fbeca6fae71eeaa63d865fd83f7a0b47",
-        "resource_bounds_notes": [
-          "UDP.SENDTO_BOUND (r3), UDP.SENDTO_CONN (r4), and UDP.SEND_CONN (r5) check byte_cap (6600) on pseudo-header/payload length and checksum; over-cap calls return -FSA_ERR_BYTE_CAP with zero emits (atomic rollback in system-strict)."
-        ]
+        "fsa_commit": "49c078cf6222947096e50eb2e7dd11a3346a461c",
+        "commit_before_emit_verified": true
       }
     },
     "tcp_connection": {
@@ -825,8 +887,21 @@
           "callee": "fsa_dns_tick_one_ws"
         }
       ],
-      "status": "not_run",
-      "tv_details": null
+      "status": "lean_proved",
+      "tv_details": {
+        "theorems": 79,
+        "modes": [
+          "system-fast",
+          "system-strict"
+        ],
+        "cert_sites_proved": 1,
+        "cert_call_lines": [
+          421
+        ],
+        "fsa_commit": "49c078cf6222947096e50eb2e7dd11a3346a461c",
+        "timers_verified": 2,
+        "commit_before_emit_verified": true
+      }
     },
     "igmpv2_host": {
       "prefix": "fsa_igmp",
@@ -874,8 +949,19 @@
           "callee": "fsa_igmp_tick_one_ws"
         }
       ],
-      "status": "not_run",
-      "tv_details": null
+      "status": "lean_proved",
+      "tv_details": {
+        "theorems": 70,
+        "modes": [
+          "system-fast",
+          "system-strict"
+        ],
+        "cert_sites_proved": 0,
+        "cert_call_lines": [],
+        "fsa_commit": "49c078cf6222947096e50eb2e7dd11a3346a461c",
+        "timers_verified": 1,
+        "commit_before_emit_verified": true
+      }
     },
     "autoip_client": {
       "prefix": "fsa_autoip",
@@ -926,8 +1012,22 @@
           "callee": "fsa_autoip_tick_one_ws"
         }
       ],
-      "status": "not_run",
-      "tv_details": null
+      "status": "lean_proved",
+      "tv_details": {
+        "theorems": 94,
+        "modes": [
+          "system-fast",
+          "system-strict"
+        ],
+        "cert_sites_proved": 2,
+        "cert_call_lines": [
+          238,
+          305
+        ],
+        "fsa_commit": "49c078cf6222947096e50eb2e7dd11a3346a461c",
+        "timers_verified": 1,
+        "commit_before_emit_verified": true
+      }
     },
     "sntp_client": {
       "prefix": "fsa_sntp",
@@ -977,11 +1077,24 @@
           "callee": "fsa_sntp_tick_one_ws"
         }
       ],
-      "status": "not_run",
-      "tv_details": null
+      "status": "lean_proved",
+      "tv_details": {
+        "theorems": 77,
+        "modes": [
+          "system-fast",
+          "system-strict"
+        ],
+        "cert_sites_proved": 1,
+        "cert_call_lines": [
+          249
+        ],
+        "fsa_commit": "49c078cf6222947096e50eb2e7dd11a3346a461c",
+        "timers_verified": 1,
+        "commit_before_emit_verified": true
+      }
     }
   },
-  "cert_calls_proved_actual_c": 8,
+  "cert_calls_proved_actual_c": 15,
   "system_tv": {
     "status": "lean_proved",
     "system": "tcpip_stack",
@@ -989,7 +1102,9 @@
     "complex_cases_checked": 20,
     "c_delivery_edges": 59,
     "theorems": 10,
-    "fsa_commit": "955769b4db1685b2c54858e33d760e2d38d75db2",
+    "fsa_commit": "49c078cf6222947096e50eb2e7dd11a3346a461c",
     "suite_cases": 7
-  }
+  },
+  "rules_proved": 210,
+  "theorems_proved_total": 844
 }

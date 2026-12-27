@@ -112,7 +112,7 @@ jobs:
           if-no-files-found: warn
   tcpip-stack-formal:
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
@@ -151,19 +151,37 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends clang
-      - name: Verify IR-to-C99 translation validation (M1 frame_pool, M2 sys_port, M3a stack_actor, M3b udp_endpoint, M3c arp_neighbor, M4 tcpip_stack system, negative suite)
+      - name: Verify IR-to-C99 translation validation (M1-M3d 13/18 modules, M4 tcpip_stack system, negative suite)
         run: |
           set -o pipefail
+          python3 code/tools/run_tv.py --precompile-base --framework /tmp/Formal-Spec-Agent-Stack \
+            --lean /tmp/lean-4.35.0-linux/bin/lean --out /tmp/tcpip-ci-stack-tv/base-oleans 2>&1 | tee -a stack-formal.log
           make stack-tv MODULE=frame_pool FRAMEWORK=/tmp/Formal-Spec-Agent-Stack \
-            LEAN=/tmp/lean-4.35.0-linux/bin/lean OUT=/tmp/tcpip-ci-stack-tv 2>&1 | tee -a stack-formal.log
+            LEAN=/tmp/lean-4.35.0-linux/bin/lean BASE_OLEANS=/tmp/tcpip-ci-stack-tv/base-oleans OUT=/tmp/tcpip-ci-stack-tv 2>&1 | tee -a stack-formal.log
           make stack-tv MODULE=sys_port FRAMEWORK=/tmp/Formal-Spec-Agent-Stack \
-            LEAN=/tmp/lean-4.35.0-linux/bin/lean OUT=/tmp/tcpip-ci-stack-tv 2>&1 | tee -a stack-formal.log
+            LEAN=/tmp/lean-4.35.0-linux/bin/lean BASE_OLEANS=/tmp/tcpip-ci-stack-tv/base-oleans OUT=/tmp/tcpip-ci-stack-tv 2>&1 | tee -a stack-formal.log
           make stack-tv MODULE=stack_actor FRAMEWORK=/tmp/Formal-Spec-Agent-Stack \
-            LEAN=/tmp/lean-4.35.0-linux/bin/lean OUT=/tmp/tcpip-ci-stack-tv 2>&1 | tee -a stack-formal.log
+            LEAN=/tmp/lean-4.35.0-linux/bin/lean BASE_OLEANS=/tmp/tcpip-ci-stack-tv/base-oleans OUT=/tmp/tcpip-ci-stack-tv 2>&1 | tee -a stack-formal.log
           make stack-tv MODULE=udp_endpoint FRAMEWORK=/tmp/Formal-Spec-Agent-Stack \
-            LEAN=/tmp/lean-4.35.0-linux/bin/lean OUT=/tmp/tcpip-ci-stack-tv 2>&1 | tee -a stack-formal.log
+            LEAN=/tmp/lean-4.35.0-linux/bin/lean BASE_OLEANS=/tmp/tcpip-ci-stack-tv/base-oleans OUT=/tmp/tcpip-ci-stack-tv 2>&1 | tee -a stack-formal.log
           make stack-tv MODULE=arp_neighbor FRAMEWORK=/tmp/Formal-Spec-Agent-Stack \
-            LEAN=/tmp/lean-4.35.0-linux/bin/lean OUT=/tmp/tcpip-ci-stack-tv 2>&1 | tee -a stack-formal.log
+            LEAN=/tmp/lean-4.35.0-linux/bin/lean BASE_OLEANS=/tmp/tcpip-ci-stack-tv/base-oleans OUT=/tmp/tcpip-ci-stack-tv 2>&1 | tee -a stack-formal.log
+          make stack-tv MODULE=sntp_client FRAMEWORK=/tmp/Formal-Spec-Agent-Stack \
+            LEAN=/tmp/lean-4.35.0-linux/bin/lean BASE_OLEANS=/tmp/tcpip-ci-stack-tv/base-oleans OUT=/tmp/tcpip-ci-stack-tv 2>&1 | tee -a stack-formal.log
+          make stack-tv MODULE=igmpv2_host FRAMEWORK=/tmp/Formal-Spec-Agent-Stack \
+            LEAN=/tmp/lean-4.35.0-linux/bin/lean BASE_OLEANS=/tmp/tcpip-ci-stack-tv/base-oleans OUT=/tmp/tcpip-ci-stack-tv 2>&1 | tee -a stack-formal.log
+          make stack-tv MODULE=mldv2_host FRAMEWORK=/tmp/Formal-Spec-Agent-Stack \
+            LEAN=/tmp/lean-4.35.0-linux/bin/lean BASE_OLEANS=/tmp/tcpip-ci-stack-tv/base-oleans OUT=/tmp/tcpip-ci-stack-tv 2>&1 | tee -a stack-formal.log
+          make stack-tv MODULE=ndp_neighbor FRAMEWORK=/tmp/Formal-Spec-Agent-Stack \
+            LEAN=/tmp/lean-4.35.0-linux/bin/lean BASE_OLEANS=/tmp/tcpip-ci-stack-tv/base-oleans OUT=/tmp/tcpip-ci-stack-tv 2>&1 | tee -a stack-formal.log
+          make stack-tv MODULE=autoip_client FRAMEWORK=/tmp/Formal-Spec-Agent-Stack \
+            LEAN=/tmp/lean-4.35.0-linux/bin/lean BASE_OLEANS=/tmp/tcpip-ci-stack-tv/base-oleans OUT=/tmp/tcpip-ci-stack-tv 2>&1 | tee -a stack-formal.log
+          make stack-tv MODULE=dns_resolver FRAMEWORK=/tmp/Formal-Spec-Agent-Stack \
+            LEAN=/tmp/lean-4.35.0-linux/bin/lean BASE_OLEANS=/tmp/tcpip-ci-stack-tv/base-oleans OUT=/tmp/tcpip-ci-stack-tv 2>&1 | tee -a stack-formal.log
+          make stack-tv MODULE=ipv4_reass FRAMEWORK=/tmp/Formal-Spec-Agent-Stack \
+            LEAN=/tmp/lean-4.35.0-linux/bin/lean BASE_OLEANS=/tmp/tcpip-ci-stack-tv/base-oleans OUT=/tmp/tcpip-ci-stack-tv 2>&1 | tee -a stack-formal.log
+          make stack-tv MODULE=ipv6_reass FRAMEWORK=/tmp/Formal-Spec-Agent-Stack \
+            LEAN=/tmp/lean-4.35.0-linux/bin/lean BASE_OLEANS=/tmp/tcpip-ci-stack-tv/base-oleans OUT=/tmp/tcpip-ci-stack-tv 2>&1 | tee -a stack-formal.log
           make stack-tv-negative FRAMEWORK=/tmp/Formal-Spec-Agent-Stack \
             LEAN=/tmp/lean-4.35.0-linux/bin/lean OUT=/tmp/tcpip-ci-stack-tv 2>&1 | tee -a stack-formal.log
           make stack-tv-system FRAMEWORK=/tmp/Formal-Spec-Agent-Stack \
@@ -189,6 +207,22 @@ jobs:
             /tmp/tcpip-ci-stack-tv/tv-udp_endpoint/tv-summary.md
             /tmp/tcpip-ci-stack-tv/tv-arp_neighbor/tv-report.json
             /tmp/tcpip-ci-stack-tv/tv-arp_neighbor/tv-summary.md
+            /tmp/tcpip-ci-stack-tv/tv-sntp_client/tv-report.json
+            /tmp/tcpip-ci-stack-tv/tv-sntp_client/tv-summary.md
+            /tmp/tcpip-ci-stack-tv/tv-igmpv2_host/tv-report.json
+            /tmp/tcpip-ci-stack-tv/tv-igmpv2_host/tv-summary.md
+            /tmp/tcpip-ci-stack-tv/tv-mldv2_host/tv-report.json
+            /tmp/tcpip-ci-stack-tv/tv-mldv2_host/tv-summary.md
+            /tmp/tcpip-ci-stack-tv/tv-ndp_neighbor/tv-report.json
+            /tmp/tcpip-ci-stack-tv/tv-ndp_neighbor/tv-summary.md
+            /tmp/tcpip-ci-stack-tv/tv-autoip_client/tv-report.json
+            /tmp/tcpip-ci-stack-tv/tv-autoip_client/tv-summary.md
+            /tmp/tcpip-ci-stack-tv/tv-dns_resolver/tv-report.json
+            /tmp/tcpip-ci-stack-tv/tv-dns_resolver/tv-summary.md
+            /tmp/tcpip-ci-stack-tv/tv-ipv4_reass/tv-report.json
+            /tmp/tcpip-ci-stack-tv/tv-ipv4_reass/tv-summary.md
+            /tmp/tcpip-ci-stack-tv/tv-ipv6_reass/tv-report.json
+            /tmp/tcpip-ci-stack-tv/tv-ipv6_reass/tv-summary.md
             /tmp/tcpip-ci-stack-tv/tv-negative/tv-negative-report.json
             /tmp/tcpip-ci-stack-tv/tv-system/tv-system-suite-report.json
             /tmp/tcpip-ci-stack-tv/tv-system/positive/tv-system-report.json
