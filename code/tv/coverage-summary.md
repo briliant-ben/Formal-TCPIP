@@ -30,3 +30,12 @@
 ### Fail-stop Notes
 - `ipv4_reass`: `guard_overflow_possible = [0, 1, 2, 3, 4]`, `runtime_byte_cap_rules = [3]` (fail-stop `FSA_ERR_OVERFLOW` / `FSA_ERR_BYTE_CAP` explicitly modeled in Lean refinement theorem).
 - `ipv6_reass`: `guard_overflow_possible = [0, 1, 2, 3, 4]`, `runtime_byte_cap_rules = [4]` (fail-stop `FSA_ERR_OVERFLOW` / `FSA_ERR_BYTE_CAP` explicitly modeled in Lean refinement theorem).
+
+- Pinned `Formal-Spec-Agent` commit: `52167a7dbcb5b8b0c7a23a978d6f650748411098`
+- Runtime CBMC harnesses (`tv-runtime-cbmc`): `18/18` harnesses syntax-checked via Clang (`-fsyntax-only`); CBMC itself `not_run` / `contract_dependent` (verified by FSA `tests/test_tv_m3_seq32.py`).
+
+### Deferred Modules (Known Generator Blockers — Next Phase)
+- `dhcpv4_client` (64 rules, 1 `*_cert`): `emitsMatchIR` `rfl` unfolds ~300-byte computed-checksum packet literals (~124s / heartbeat exhaustion); needs checksum local-variable abstraction/rewriting instead of `rfl`.
+- `dhcpv6_client` (52 rules, 2 `*_cert`): exact-length `bvar` invariant preservation lost across conditional `assign_bvar` in multi-chunk lockstep proofs (`bvars 2`/`4`).
+- `ipv6_icmpv6` (84 rules, 5 `*_cert`): generated `TVShared.lean` (~7.5 MB) exceeds the 300s per-file Lean compile timeout; needs splitting/shrinking `TVShared.lean`.
+- `eth_ipv4_icmp` (47 rules, 4 `*_cert`) & `tcp_connection` (207 rules, 13 `*_cert`): deferred to the same next-phase generator abstraction/scalability pass (`seq32` wraparound TV semantics are unit-tested in FSA `tests/test_tv_m3_seq32.py`).

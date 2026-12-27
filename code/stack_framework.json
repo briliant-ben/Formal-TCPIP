@@ -1,7 +1,7 @@
 {
   "schema": "tcpip-stack-codegen-framework-v1",
   "repository": "https://github.com/briliant-ben/Formal-Spec-Agent",
-  "commit": "49c078cf6222947096e50eb2e7dd11a3346a461c",
+  "commit": "52167a7dbcb5b8b0c7a23a978d6f650748411098",
   "recipe": "model/tcpip-stack-system.json",
   "bounds_cert": "code/profiles/bounds-cert.json",
   "nfr_profile": "code/profiles/standard.nfr.json",
