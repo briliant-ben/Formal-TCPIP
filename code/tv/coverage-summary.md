@@ -31,8 +31,8 @@
 - `ipv4_reass`: `guard_overflow_possible = [0, 1, 2, 3, 4]`, `runtime_byte_cap_rules = [3]` (fail-stop `FSA_ERR_OVERFLOW` / `FSA_ERR_BYTE_CAP` explicitly modeled in Lean refinement theorem).
 - `ipv6_reass`: `guard_overflow_possible = [0, 1, 2, 3, 4]`, `runtime_byte_cap_rules = [4]` (fail-stop `FSA_ERR_OVERFLOW` / `FSA_ERR_BYTE_CAP` explicitly modeled in Lean refinement theorem).
 
-- Pinned `Formal-Spec-Agent` commit: `52167a7dbcb5b8b0c7a23a978d6f650748411098`
-- Runtime CBMC harnesses (`tv-runtime-cbmc`): `18/18` harnesses syntax-checked via Clang (`-fsyntax-only`); CBMC itself `not_run` / `contract_dependent` (verified by FSA `tests/test_tv_m3_seq32.py`).
+- Pinned `Formal-Spec-Agent` commit: `31e5678a3e3e26cf0f89f5fc558ebb0b45658213`
+- Runtime CBMC harnesses (`tv-runtime-cbmc` / `make stack-tv-cbmc`, CBMC `5.95.1`): **`18/18` pass** (`--unwinding-assertions --object-bits 10`, zero bugs in `fsa_lib_runtime.h`): **`9` `external_tool_proved`** (unbounded scalar primitives) + **`9` `bounded`** (`fsa_mul`: 11×11 64-bit signed boundary/overflow matrix; `fsa_checksum16v`: 2×18 B covering the 16-byte loop; 7 bounded-buffer helpers), `0` `contract_dependent`.
 
 ### Deferred Modules (Known Generator Blockers — Next Phase)
 - `dhcpv4_client` (64 rules, 1 `*_cert`): `emitsMatchIR` `rfl` unfolds ~300-byte computed-checksum packet literals (~124s / heartbeat exhaustion); needs checksum local-variable abstraction/rewriting instead of `rfl`.

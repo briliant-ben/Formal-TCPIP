@@ -1,5 +1,5 @@
 .DEFAULT_GOAL := help
-.PHONY: help test stack-build stack-tiny stack-cortex-m stack-test stack-asan stack-tsan stack-fuzz stack-libfuzzer stack-cov stack-demo stack-bench stack-tap stack-http-tls stack-composition stack-nfr stack-tv-inventory stack-tv stack-tv-negative stack-tv-system stack-regen stack-formal stack-release clean
+.PHONY: help test stack-build stack-tiny stack-cortex-m stack-test stack-asan stack-tsan stack-fuzz stack-libfuzzer stack-cov stack-demo stack-bench stack-tap stack-http-tls stack-composition stack-nfr stack-tv-inventory stack-tv stack-tv-negative stack-tv-system stack-tv-cbmc stack-regen stack-formal stack-release clean
 
 PYTHON ?= python3
 LEAN ?= lean
@@ -41,6 +41,7 @@ help:
 	@echo "  make stack-regen  FRAMEWORK=../Formal-Spec-Agent"
 	@echo "  make stack-tv       MODULE=frame_pool FRAMEWORK=../Formal-Spec-Agent LEAN=$(LEAN) OUT=/tmp/tcpip-stack-out"
 	@echo "  make stack-tv-negative FRAMEWORK=../Formal-Spec-Agent LEAN=$(LEAN) OUT=/tmp/tcpip-stack-out"
+	@echo "  make stack-tv-cbmc  FRAMEWORK=../Formal-Spec-Agent OUT=/tmp/tcpip-stack-out"
 	@echo "  make stack-formal FRAMEWORK=../Formal-Spec-Agent LEAN=$(LEAN) OUT=/tmp/tcpip-stack-out"
 	@echo "  make stack-release VERSION=$(VERSION) OUT=/tmp/tcpip-stack-out"
 
@@ -122,6 +123,10 @@ stack-tv-negative:
 stack-tv-system:
 	@test -n "$(FRAMEWORK)" || (echo "Set FRAMEWORK to Formal-Spec-Agent path"; exit 2)
 	$(PYTHON) code/tools/run_tv.py --system --framework "$(FRAMEWORK)" --lean "$(LEAN)" --clang "$(CLANG)" --out "$(OUT)/tv-system"
+
+stack-tv-cbmc:
+	@test -n "$(FRAMEWORK)" || (echo "Set FRAMEWORK to Formal-Spec-Agent path"; exit 2)
+	PYTHONPATH="$(FRAMEWORK)" $(PYTHON) -S -m formal_spec_agent tv-runtime-cbmc --runtime-header code/generated/stack/fsa_lib_runtime.h --out "$(OUT)/tv-cbmc" --clang "$(CLANG)" --run
 
 stack-nfr:
 	@if [ -n "$(FRAMEWORK)" ]; then \

@@ -5,7 +5,7 @@
 [generated/stack/](generated/stack/) is generated directly from
 `model/tcpip-stack-system.json` and the 18 IR `0.6` modules via `Formal-Spec-Agent`
 `system-codegen` (`fsa-system-v1` + `c99-lib-v1`), pinned in
-[stack_framework.json](stack_framework.json) (`52167a7dbcb5b8b0c7a23a978d6f650748411098`):
+[stack_framework.json](stack_framework.json) (`31e5678a3e3e26cf0f89f5fc558ebb0b45658213`):
 
 - `include/`: public C/C++ headers (`extern "C"` guarded):
   - [include/tcpip_config.h](include/tcpip_config.h): compile-time profile header (`TCPIP_PROFILE_TINY` vs Standard Dual-Stack) overriding slot capacities, `bus_pool` size, and optional module toggles.
@@ -48,6 +48,7 @@ make stack-tv MODULE=ipv4_reass FRAMEWORK=../Formal-Spec-Agent LEAN=/path/to/lea
 make stack-tv MODULE=ipv6_reass FRAMEWORK=../Formal-Spec-Agent LEAN=/path/to/lean OUT=/tmp/tcpip-tv-out
 make stack-tv-negative FRAMEWORK=../Formal-Spec-Agent LEAN=/path/to/lean OUT=/tmp/tcpip-tv-out
 make stack-tv-system FRAMEWORK=../Formal-Spec-Agent LEAN=/path/to/lean OUT=/tmp/tcpip-tv-out
+make stack-tv-cbmc FRAMEWORK=../Formal-Spec-Agent OUT=/tmp/tcpip-tv-out
 python3 code/tools/package_release.py --version 1.1.0 --out /tmp/formal-tcpip-release
 ```
 
